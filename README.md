@@ -33,6 +33,8 @@ device is missing (it always keeps live preview).
   with per-EP tuning (FP16, persistent TensorRT engine cache, full graph
   optimization). See [Performance](docs/performance.md).
 - **PTZ backends** — VISCA over USB, VISCA over IP, ONVIF, and NDI.
+- **Multilingual UI** — English and Brazilian Portuguese; pick one under **View → Language**
+  (see [Translations](docs/translations.md)).
 - **In-app updates** — checks GitHub Releases and downloads the matching asset for
   your OS to launch the installer/new AppImage. Stable builds by default; opt into
   pre-releases under **Help → Updates**.
@@ -99,6 +101,7 @@ your OS asset, AutoPTZ opens the release page instead.
 | [Building](docs/building.md)           | PyInstaller bundles → DMG / Windows installer / AppImage. |
 | [Architecture](docs/architecture.md)   | Module map and the per-frame data flow. |
 | [Troubleshooting](docs/troubleshooting.md) | Common issues (no boxes, wrong camera, slow tracking). |
+| [Translations](docs/translations.md)   | UI languages (English, Português do Brasil) and how to add or update one. |
 | [Contributing](CONTRIBUTING.md)        | Dev setup, lint/type/test gates, branch policy. |
 
 ## License And Models

@@ -13,6 +13,8 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from PySide6.QtCore import QT_TRANSLATE_NOOP
+
 log = logging.getLogger(__name__)
 
 MARK_SESSION_KEY = "mark_session"
@@ -56,7 +58,7 @@ CLIP_LIBRARY: dict[str, ClipMetadata] = {
     "crowd": ClipMetadata(
         id="crowd",
         filename="mark_crowd_30.mp4",
-        label="Crowd Crossing — 30 fps (re-ID)",
+        label=QT_TRANSLATE_NOOP("MarkSession", "Crowd Crossing — 30 fps (re-ID)"),
         native_fps=30.0,
         purpose="crowd",
         native_resolution=(1280, 720),
@@ -65,7 +67,7 @@ CLIP_LIBRARY: dict[str, ClipMetadata] = {
     "pedestrians": ClipMetadata(
         id="pedestrians",
         filename=_CLIP_FILENAME,
-        label="Pedestrians — 30 fps",
+        label=QT_TRANSLATE_NOOP("MarkSession", "Pedestrians — 30 fps"),
         native_fps=30.0,
         purpose="tracking",
         native_resolution=(1920, 1080),
@@ -74,7 +76,7 @@ CLIP_LIBRARY: dict[str, ClipMetadata] = {
     "cinematic_24": ClipMetadata(
         id="cinematic_24",
         filename="mark_people_24.mp4",
-        label="Cinematic People — 24 fps",
+        label=QT_TRANSLATE_NOOP("MarkSession", "Cinematic People — 24 fps"),
         native_fps=24.0,
         purpose="framing",
         native_resolution=(1920, 1080),
@@ -83,7 +85,7 @@ CLIP_LIBRARY: dict[str, ClipMetadata] = {
     "cinematic_60": ClipMetadata(
         id="cinematic_60",
         filename="mark_people_60.mp4",
-        label="Cinematic People — 60 fps",
+        label=QT_TRANSLATE_NOOP("MarkSession", "Cinematic People — 60 fps"),
         native_fps=60.0,
         purpose="high-fps",
         native_resolution=(1920, 1080),
@@ -92,7 +94,7 @@ CLIP_LIBRARY: dict[str, ClipMetadata] = {
     "faces": ClipMetadata(
         id="faces",
         filename="mark_faces_30.mp4",
-        label="Faces — 30 fps (recognition)",
+        label=QT_TRANSLATE_NOOP("MarkSession", "Faces — 30 fps (recognition)"),
         native_fps=30.0,
         purpose="face",
         native_resolution=(1280, 720),

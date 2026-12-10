@@ -27,6 +27,8 @@ import threading
 import warnings
 from typing import Any
 
+from PySide6.QtCore import QCoreApplication
+
 log = logging.getLogger(__name__)
 
 
@@ -153,22 +155,24 @@ def _start_engine_after_macos_camera_preflight(client: object, bridge: object | 
         if getattr(sys, "frozen", False):
             # Packaged app: it has the camera-usage entitlement and can be granted
             # directly in the Camera privacy pane.
-            message = (
-                f"Camera access is {reason}. Grant access in System Settings > "
-                "Privacy & Security > Camera, then restart AutoPTZ."
-            )
+            message = QCoreApplication.translate(
+                "App",
+                "Camera access is {reason}. Grant access in System Settings > "
+                "Privacy & Security > Camera, then restart AutoPTZ.",
+            ).format(reason=reason)
         else:
             # Source run: the bare Python binary has no NSCameraUsageDescription, so
             # macOS can't show the consent prompt for it — it attributes camera use
             # to the *terminal* that launched AutoPTZ. Grant camera access to that
             # terminal app (Terminal / iTerm / VS Code / PyCharm …), or run the
             # packaged AutoPTZ app, then restart.
-            message = (
+            message = QCoreApplication.translate(
+                "App",
                 "Camera access is unavailable when running AutoPTZ from source: the "
                 "Python interpreter can't request camera permission directly. Grant "
                 "camera access to the terminal app you launched it from (System "
                 "Settings > Privacy & Security > Camera), or use the packaged AutoPTZ "
-                "app, then restart."
+                "app, then restart.",
             )
         log.warning(message)
         try:
@@ -312,6 +316,12 @@ def run(argv: list[str] | None = None) -> int:
 
     # Persistent config store — creates the DB on first run.
     store = ConfigStore()
+
+    # UI language (View → Language).  Must be installed before any widget is built,
+    # because strings are translated at construction time.
+    from autoptz.ui import i18n
+
+    i18n.install_translators(app, i18n.stored_preference(store))
 
     client = EngineClient(store=store)
     frames = ShmFrameSource()
@@ -487,7 +497,9 @@ def run(argv: list[str] | None = None) -> int:
                 client.errorOccurred.emit(f"Engine failed to load: {error}")
                 return
             if not ready:
-                window.statusBar().showMessage("Preparing engine...", 1000)
+                window.statusBar().showMessage(
+                    QCoreApplication.translate("App", "Preparing engine..."), 1000
+                )
                 QTimer.singleShot(100, _auto_start_when_engine_ready)
                 return
             _start_engine_after_macos_camera_preflight(client, camera_access)

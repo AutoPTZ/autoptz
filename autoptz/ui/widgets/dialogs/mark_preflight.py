@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from PySide6.QtCore import QT_TRANSLATE_NOOP, QCoreApplication
 from PySide6.QtWidgets import (
     QButtonGroup,
     QComboBox,
@@ -34,33 +35,35 @@ from autoptz.benchmark.ndi_sim import ndi_sim_available
 from autoptz.ui import theme as T
 from autoptz.ui.mark_session import CLIP_LIBRARY, DEFAULT_CLIP_ID, MarkSession
 
-_INTRO = (
+_INTRO = QT_TRANSLATE_NOOP(
+    "MarkPreflight",
     "AutoPTZ Mark is a quick simulation: it adds fake cameras one at a time and "
     "measures how many your computer can run smoothly. Each camera runs the real "
-    "AutoPTZ pipeline on a built-in scene."
+    "AutoPTZ pipeline on a built-in scene.",
 )
 # Appended to the intro only when the bundled clip is present, so the copy never
 # promises "real people from a video clip" in a build that lacks the asset.
-_INTRO_CLIP = (
+_INTRO_CLIP = QT_TRANSLATE_NOOP(
+    "MarkPreflight",
     " By default it plays real people from a built-in video clip; if that clip "
-    "isn't installed it falls back to drawn people automatically."
+    "isn't installed it falls back to drawn people automatically.",
 )
 
 # Dropdown options as (label, value).  The value is what lands in MarkSession.
 _MAX_CAMERA_OPTS: list[tuple[str, int]] = [
-    ("1 camera", 1),
-    ("2 cameras", 2),
-    ("4 cameras", 4),
-    ("6 cameras", 6),
-    ("8 cameras", 8),
-    ("12 cameras", 12),
-    ("16 cameras", 16),
+    (QT_TRANSLATE_NOOP("MarkPreflight", "1 camera"), 1),
+    (QT_TRANSLATE_NOOP("MarkPreflight", "2 cameras"), 2),
+    (QT_TRANSLATE_NOOP("MarkPreflight", "4 cameras"), 4),
+    (QT_TRANSLATE_NOOP("MarkPreflight", "6 cameras"), 6),
+    (QT_TRANSLATE_NOOP("MarkPreflight", "8 cameras"), 8),
+    (QT_TRANSLATE_NOOP("MarkPreflight", "12 cameras"), 12),
+    (QT_TRANSLATE_NOOP("MarkPreflight", "16 cameras"), 16),
 ]
 _STEP_OPTS: list[tuple[str, float]] = [
-    ("Recommended (10 s)", 10.0),
-    ("5 seconds", 5.0),
-    ("15 seconds", 15.0),
-    ("20 seconds", 20.0),
+    (QT_TRANSLATE_NOOP("MarkPreflight", "Recommended (10 s)"), 10.0),
+    (QT_TRANSLATE_NOOP("MarkPreflight", "5 seconds"), 5.0),
+    (QT_TRANSLATE_NOOP("MarkPreflight", "15 seconds"), 15.0),
+    (QT_TRANSLATE_NOOP("MarkPreflight", "20 seconds"), 20.0),
 ]
 # Target FPS / Resolution are no longer a fixed global set: they are rebuilt from
 # the selected scene's availability table (MarkSession.available_variants()) so the
@@ -69,7 +72,11 @@ _STEP_OPTS: list[tuple[str, float]] = [
 #
 # The fps order we surface (and the friendly base label for each).
 _FPS_ORDER: list[float] = [24.0, 30.0, 60.0]
-_FPS_BASE_LABEL: dict[float, str] = {24.0: "24 fps", 30.0: "30 fps", 60.0: "60 fps"}
+_FPS_BASE_LABEL: dict[float, str] = {
+    24.0: QT_TRANSLATE_NOOP("MarkPreflight", "24 fps"),
+    30.0: QT_TRANSLATE_NOOP("MarkPreflight", "30 fps"),
+    60.0: QT_TRANSLATE_NOOP("MarkPreflight", "60 fps"),
+}
 # Variant ``res`` tuple (w, h) → the MarkSession resolution key + friendly base label.
 _RES_KEY_FROM_SIZE: dict[tuple[int, int], str] = {
     (1280, 720): "720p",
@@ -78,23 +85,23 @@ _RES_KEY_FROM_SIZE: dict[tuple[int, int], str] = {
 }
 _RES_BASE_LABEL: dict[str, str] = {
     "720p": "720p (HD)",
-    "1080p": "1080p (Full HD)",
-    "4k": "4K (Ultra HD)",
+    "1080p": QT_TRANSLATE_NOOP("MarkPreflight", "1080p (Full HD)"),
+    "4k": QT_TRANSLATE_NOOP("MarkPreflight", "4K (Ultra HD)"),
 }
 # The order resolutions are surfaced, smallest → largest.
 _RES_ORDER: list[str] = ["720p", "1080p", "4k"]
 # Friendly word for each capability tag, for the per-scene capability hint.
 _CAPABILITY_WORD: dict[str, str] = {
-    "tracking": "tracking",
-    "reid": "re-ID",
-    "center-stage": "Center Stage",
-    "face": "face recognition",
+    "tracking": QT_TRANSLATE_NOOP("MarkPreflight", "tracking"),
+    "reid": QT_TRANSLATE_NOOP("MarkPreflight", "re-ID"),
+    "center-stage": QT_TRANSLATE_NOOP("MarkPreflight", "Center Stage"),
+    "face": QT_TRANSLATE_NOOP("MarkPreflight", "face recognition"),
 }
 _MODEL_OPTS: list[tuple[str, str]] = [
-    ("Auto", "auto"),
-    ("Nano (fastest)", "nano"),
-    ("Small (recommended)", "small"),
-    ("Medium (most accurate)", "medium"),
+    (QT_TRANSLATE_NOOP("MarkPreflight", "Auto"), "auto"),
+    (QT_TRANSLATE_NOOP("MarkPreflight", "Nano (fastest)"), "nano"),
+    (QT_TRANSLATE_NOOP("MarkPreflight", "Small (recommended)"), "small"),
+    (QT_TRANSLATE_NOOP("MarkPreflight", "Medium (most accurate)"), "medium"),
 ]
 # Scene options (label, clip id) built from the bundled clip library.  The clips
 # play at their own native fps; Target FPS above stays the pass-floor concept.
@@ -105,10 +112,18 @@ _CLIP_OPTS: list[tuple[str, str]] = [(meta.label, meta.id) for meta in CLIP_LIBR
 _ETA_OVERHEAD_S = 10.0
 
 
+def _tr_label(text: str) -> str:
+    """Translate a ``QT_TRANSLATE_NOOP`` label (own table or the clip library)."""
+    out = QCoreApplication.translate("MarkPreflight", text)
+    if out == text:
+        out = QCoreApplication.translate("MarkSession", text)
+    return out
+
+
 def _add_options(combo: QComboBox, opts: list[tuple[str, Any]], current: Any) -> None:
     """Populate *combo* with (label, value) options and select *current*."""
     for label, value in opts:
-        combo.addItem(label, value)
+        combo.addItem(_tr_label(label), value)
     idx = combo.findData(current)
     combo.setCurrentIndex(idx if idx >= 0 else 0)
 
@@ -119,9 +134,11 @@ def _fps_label(fps: float, fps_tag: str) -> str:
     Native / resampled cadences are real (the master is sub-sampled at worst), so
     they read plainly; only fabricated (frame-duplicated) fps carries the tag.
     """
-    base = _FPS_BASE_LABEL.get(fps, f"{int(fps)} fps")
+    base = _tr_label(_FPS_BASE_LABEL.get(fps, f"{int(fps)} fps"))
     if fps_tag == "interpolated":
-        return f"{base} (frame-duplicated)"
+        return QCoreApplication.translate("MarkPreflight", "{base} (frame-duplicated)").format(
+            base=base
+        )
     return base
 
 
@@ -131,9 +148,9 @@ def _res_label(res_key: str, res_tag: str) -> str:
     Native / downscaled sizes show their real pixels, so they read plainly; only
     upscaled (fabricated pixel) resolutions carry the "(upscaled)" tag.
     """
-    base = _RES_BASE_LABEL.get(res_key, res_key)
+    base = _tr_label(_RES_BASE_LABEL.get(res_key, res_key))
     if res_tag == "upscaled":
-        return f"{base} (upscaled)"
+        return QCoreApplication.translate("MarkPreflight", "{base} (upscaled)").format(base=base)
     return base
 
 
@@ -148,7 +165,7 @@ class MarkPreflightDialog(QDialog):
     ) -> None:
         super().__init__(parent)
         d = defaults or MarkSession()
-        self.setWindowTitle("Run AutoPTZ Mark")
+        self.setWindowTitle(QCoreApplication.translate("MarkPreflightDialog", "Run AutoPTZ Mark"))
         self.setModal(True)
         self.setMinimumWidth(460)
 
@@ -159,19 +176,36 @@ class MarkPreflightDialog(QDialog):
         # Honest about the source: only promise "real people from a clip" when the
         # bundled clip is actually present; otherwise say it falls back to drawn people.
         clip_ok = MarkSession().clip_available()
-        intro = QLabel(_INTRO + (_INTRO_CLIP if clip_ok else ""))
+        intro = QLabel(
+            QCoreApplication.translate("MarkPreflight", _INTRO)
+            + (QCoreApplication.translate("MarkPreflight", _INTRO_CLIP) if clip_ok else "")
+        )
         intro.setWordWrap(True)
         intro.setStyleSheet(f"color: {T.CURRENT.subtext};")
         col.addWidget(intro)
 
         # ── profile ────────────────────────────────────────────────────────────
-        profile_box = QGroupBox("What to run")
+        profile_box = QGroupBox(QCoreApplication.translate("MarkPreflightDialog", "What to run"))
         profile_col = QVBoxLayout(profile_box)
         self._profile_group = QButtonGroup(self)
-        self._simple_radio = QRadioButton("Simple Follow — find and track one person")
-        self._pose_radio = QRadioButton("Pose Follow — add pose aiming")
-        self._full_radio = QRadioButton("Full — find, track, and frame people")
-        self._streams_radio = QRadioButton("Streams — show video only (no tracking)")
+        self._simple_radio = QRadioButton(
+            QCoreApplication.translate(
+                "MarkPreflightDialog", "Simple Follow — find and track one person"
+            )
+        )
+        self._pose_radio = QRadioButton(
+            QCoreApplication.translate("MarkPreflightDialog", "Pose Follow — add pose aiming")
+        )
+        self._full_radio = QRadioButton(
+            QCoreApplication.translate(
+                "MarkPreflightDialog", "Full — find, track, and frame people"
+            )
+        )
+        self._streams_radio = QRadioButton(
+            QCoreApplication.translate(
+                "MarkPreflightDialog", "Streams — show video only (no tracking)"
+            )
+        )
         self._profile_group.addButton(self._simple_radio)
         self._profile_group.addButton(self._pose_radio)
         self._profile_group.addButton(self._full_radio)
@@ -193,26 +227,37 @@ class MarkPreflightDialog(QDialog):
         # Only two sources: the bundled clip (real decode) and real NDI senders.
         # The old "Synthetic — drawn people" option is removed — the drawn scene now
         # survives only as the env-gated ground-truth scene, never a user source.
-        source_box = QGroupBox("Test video")
+        source_box = QGroupBox(QCoreApplication.translate("MarkPreflightDialog", "Test video"))
         source_col = QVBoxLayout(source_box)
         self._source_group = QButtonGroup(self)
         clip_label = (
-            "Built-in clip — real people (recommended)"
+            QCoreApplication.translate(
+                "MarkPreflightDialog", "Built-in clip — real people (recommended)"
+            )
             if clip_ok
-            else "Built-in clip — not installed (uses drawn people)"
+            else QCoreApplication.translate(
+                "MarkPreflightDialog", "Built-in clip — not installed (uses drawn people)"
+            )
         )
         self._clip_radio = QRadioButton(clip_label)
         ndi_ok = ndi_sim_available()
         ndi_text = (
-            "Simulated NDI streams (created on this computer)"
+            QCoreApplication.translate(
+                "MarkPreflightDialog", "Simulated NDI streams (created on this computer)"
+            )
             if ndi_ok
-            else "Simulated NDI streams (requires cyndilib)"
+            else QCoreApplication.translate(
+                "MarkPreflightDialog", "Simulated NDI streams (requires cyndilib)"
+            )
         )
         self._ndi_radio = QRadioButton(ndi_text)
         self._ndi_radio.setToolTip(
-            "Broadcasts temporary NDI senders on this computer and receives them "
-            "through the real NDI pipeline — it does NOT use NDI cameras already on "
-            "your network. Measures the actual NDI decode + capture path at scale."
+            QCoreApplication.translate(
+                "MarkPreflightDialog",
+                "Broadcasts temporary NDI senders on this computer and receives them "
+                "through the real NDI pipeline — it does NOT use NDI cameras already on "
+                "your network. Measures the actual NDI decode + capture path at scale.",
+            )
         )
         self._ndi_radio.setEnabled(ndi_ok)
         self._source_group.addButton(self._clip_radio)
@@ -233,34 +278,44 @@ class MarkPreflightDialog(QDialog):
 
         self._max_combo = QComboBox()
         _add_options(self._max_combo, _MAX_CAMERA_OPTS, int(d.max_cameras))
-        params.addRow("Max cameras", self._max_combo)
+        params.addRow(
+            QCoreApplication.translate("MarkPreflightDialog", "Max cameras"), self._max_combo
+        )
 
         # Target FPS / Resolution start empty; _on_scene_changed() (called at the
         # end of __init__) fills them from the selected scene's availability table.
         # The session defaults are the *desired* initial selection, preserved when
         # the chosen scene actually offers them.
         self._fps_combo = QComboBox()
-        params.addRow("Target FPS", self._fps_combo)
+        params.addRow(
+            QCoreApplication.translate("MarkPreflightDialog", "Target FPS"), self._fps_combo
+        )
 
         self._step_combo = QComboBox()
         _add_options(self._step_combo, _STEP_OPTS, float(d.dwell_s))
-        params.addRow("Time per step", self._step_combo)
-        step_hint = QLabel("How long each level is measured.")
+        params.addRow(
+            QCoreApplication.translate("MarkPreflightDialog", "Time per step"), self._step_combo
+        )
+        step_hint = QLabel(
+            QCoreApplication.translate("MarkPreflightDialog", "How long each level is measured.")
+        )
         step_hint.setStyleSheet(f"color: {T.CURRENT.subtext}; font-size: {T.fs(11)}px;")
         params.addRow("", step_hint)
 
         self._res_combo = QComboBox()
-        params.addRow("Resolution", self._res_combo)
+        params.addRow(
+            QCoreApplication.translate("MarkPreflightDialog", "Resolution"), self._res_combo
+        )
 
         self._model_combo = QComboBox()
         _add_options(self._model_combo, _MODEL_OPTS, str(d.model).strip().lower())
-        params.addRow("Model", self._model_combo)
+        params.addRow(QCoreApplication.translate("MarkPreflightDialog", "Model"), self._model_combo)
 
         # Scene: which bundled clip to play.  An empty default → the library default.
         self._clip_combo = QComboBox()
         clip_default = str(d.clip_id).strip() or DEFAULT_CLIP_ID
         _add_options(self._clip_combo, _CLIP_OPTS, clip_default)
-        params.addRow("Scene", self._clip_combo)
+        params.addRow(QCoreApplication.translate("MarkPreflightDialog", "Scene"), self._clip_combo)
 
         # The capability hint sits directly under the Scene row: it names the AI
         # features the chosen scene meaningfully exercises (tracking / re-ID / …).
@@ -286,7 +341,7 @@ class MarkPreflightDialog(QDialog):
             QDialogButtonBox.StandardButton.Cancel | QDialogButtonBox.StandardButton.Ok
         )
         ok_btn = buttons.button(QDialogButtonBox.StandardButton.Ok)
-        ok_btn.setText("Start")
+        ok_btn.setText(QCoreApplication.translate("MarkPreflightDialog", "Start"))
         # Start confirms before accepting (entering Mark suspends the live app), so
         # the box's ``accepted`` (emitted on Ok) routes through our confirm slot
         # instead of the default ``accept`` — only a Yes proceeds.
@@ -419,9 +474,13 @@ class MarkPreflightDialog(QDialog):
     def _update_capability_hint(self) -> None:
         """Refresh the per-scene capability hint from the scene's capability tags."""
         tags = MarkSession(clip_id=self._selected_clip_id()).capability_tags()
-        words = [_CAPABILITY_WORD.get(t, t) for t in tags]
+        words = [_tr_label(_CAPABILITY_WORD.get(t, t)) for t in tags]
         if words:
-            self._capability_hint.setText("Tests: " + " + ".join(words))
+            self._capability_hint.setText(
+                QCoreApplication.translate("MarkPreflight", "Tests: {features}").format(
+                    features=" + ".join(words)
+                )
+            )
         else:
             self._capability_hint.setText("")
 
@@ -429,8 +488,10 @@ class MarkPreflightDialog(QDialog):
         """Confirm the run suspends AutoPTZ, then accept."""
         choice = QMessageBox.question(
             self,
-            "Run AutoPTZ Mark?",
-            "This suspends AutoPTZ and runs the simulation. Continue?",
+            QCoreApplication.translate("MarkPreflightDialog", "Run AutoPTZ Mark?"),
+            QCoreApplication.translate(
+                "MarkPreflightDialog", "This suspends AutoPTZ and runs the simulation. Continue?"
+            ),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.Yes,
         )
@@ -472,5 +533,8 @@ class MarkPreflightDialog(QDialog):
         mins, rem = divmod(int(round(secs)), 60)
         human = f"{mins} min {rem} s" if mins else f"{rem} s"
         self._eta_label.setText(
-            f"Estimated time: up to {human} (it stops early once your computer can't keep up)."
+            QCoreApplication.translate(
+                "MarkPreflightDialog",
+                "Estimated time: up to {human} (it stops early once your computer can't keep up).",
+            ).format(human=human)
         )

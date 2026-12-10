@@ -37,7 +37,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QMetaObject, QRect, Qt, Signal, Slot
+from PySide6.QtCore import QCoreApplication, QMetaObject, QRect, Qt, Signal, Slot
 from PySide6.QtGui import QAction, QActionGroup, QColor, QDesktopServices, QPainter, QPen
 from PySide6.QtWidgets import (
     QDialog,
@@ -116,11 +116,16 @@ class _MarkRampChart(QWidget):
         self._floor: float = 24.0
         self.setMinimumHeight(168)
         self.setToolTip(
-            "Minimum delivered FPS by camera count. Points pass only when they meet the "
-            "target FPS and report zero steady-state app-induced capture drops. Drops "
-            "during explicit source add/remove transitions are reported separately."
+            QCoreApplication.translate(
+                "_MarkRampChart",
+                "Minimum delivered FPS by camera count. Points pass only when they meet the "
+                "target FPS and report zero steady-state app-induced capture drops. Drops "
+                "during explicit source add/remove transitions are reported separately.",
+            )
         )
-        self.setAccessibleName("AutoPTZ Mark performance chart")
+        self.setAccessibleName(
+            QCoreApplication.translate("_MarkRampChart", "AutoPTZ Mark performance chart")
+        )
         self.setAccessibleDescription(self.toolTip())
 
     def set_steps(self, steps: list[StepResult], floor: float) -> None:
@@ -143,7 +148,7 @@ class _MarkRampChart(QWidget):
             painter.drawText(
                 QRect(pad, pad, max(1, w - 2 * pad), 18),
                 Qt.AlignmentFlag.AlignLeft,
-                "Min delivered FPS",
+                QCoreApplication.translate("_MarkRampChart", "Min delivered FPS"),
             )
             summary = self._summary_text()
             painter.setPen(QPen(QColor(T.CURRENT.subtext), 1))
@@ -222,15 +227,31 @@ class _MarkRampChart(QWidget):
 
     def _summary_text(self) -> str:
         if not self._steps:
-            return "target fps + zero steady drops required"
+            return QCoreApplication.translate(
+                "_MarkRampChart", "target fps + zero steady drops required"
+            )
         step = self._steps[-1]
         steady = int(getattr(step, "steady_state_app_induced_drops", 0) or 0)
         allowed = int(getattr(step, "source_mutation_allowed_drops", 0) or 0)
-        drop_text = "0 steady drops" if steady == 0 else f"{steady} steady drops"
+        drop_text = (
+            QCoreApplication.translate("_MarkRampChart", "0 steady drops")
+            if steady == 0
+            else QCoreApplication.translate("_MarkRampChart", "{count} steady drops").format(
+                count=steady
+            )
+        )
         if allowed:
-            drop_text = f"{drop_text} (+{allowed} source-change)"
-        verdict = "pass" if step.sustained else "fail"
-        return f"{int(step.cameras)} cam | min {step.min_fps:.1f} fps | {drop_text} | {verdict}"
+            drop_text = QCoreApplication.translate(
+                "_MarkRampChart", "{drops} (+{allowed} source-change)"
+            ).format(drops=drop_text, allowed=allowed)
+        verdict = (
+            QCoreApplication.translate("_MarkRampChart", "pass")
+            if step.sustained
+            else QCoreApplication.translate("_MarkRampChart", "fail")
+        )
+        return QCoreApplication.translate(
+            "_MarkRampChart", "{cameras} cam | min {fps:.1f} fps | {drops} | {verdict}"
+        ).format(cameras=int(step.cameras), fps=step.min_fps, drops=drop_text, verdict=verdict)
 
 
 class MarkWindow(MainWindow):
@@ -379,37 +400,55 @@ class MarkWindow(MainWindow):
         """
         bar = self.menuBar()
 
-        view = bar.addMenu("&View")
+        view = bar.addMenu(QCoreApplication.translate("MarkWindow", "&View"))
         self._build_appearance_menu(view)
         self._build_scale_menu(view)
         view.addSeparator()
         # Panel toggles (Properties is hidden in Mark, but Details + Logs are real).
-        panels = view.addMenu("Panels")
+        panels = view.addMenu(QCoreApplication.translate("MarkWindow", "Panels"))
         for key in ("camera_info", "logs"):
             dock = self._docks.get(key)
             if dock is not None:
                 panels.addAction(dock.toggleViewAction())
 
-        helpm = bar.addMenu("&Help")
-        helpm.addAction(_action(self, "About AutoPTZ Mark", self._show_about_mark))
+        helpm = bar.addMenu(QCoreApplication.translate("MarkWindow", "&Help"))
+        helpm.addAction(
+            _action(
+                self,
+                QCoreApplication.translate("MarkWindow", "About AutoPTZ Mark"),
+                self._show_about_mark,
+            )
+        )
         helpm.addSeparator()
         # A second, always-visible path to the deliberate Return / Quit choice
         # (the primary one is the control panel's "Exit Mark" button).
-        helpm.addAction(_action(self, "Exit AutoPTZ Mark…", self._request_exit))
+        helpm.addAction(
+            _action(
+                self,
+                QCoreApplication.translate("MarkWindow", "Exit AutoPTZ Mark…"),
+                self._request_exit,
+            )
+        )
 
     def _build_appearance_menu(self, view: Any) -> None:
         """View → Appearance: the light/dark/system theme picker (inherited concept)."""
-        appearance = view.addMenu("Appearance")
+        appearance = view.addMenu(QCoreApplication.translate("MarkWindow", "Appearance"))
         appearance.setToolTipsVisible(True)
         group = QActionGroup(self)
         group.setExclusive(True)
         current = _safe(lambda: str(self._client.themeMode), "dark")
         tips = {
-            "system": "Follow the OS light/dark setting.",
-            "dark": "Dark broadcast palette (easiest on the eyes).",
-            "light": "Light palette for bright rooms.",
+            "system": QCoreApplication.translate("MarkWindow", "Follow the OS light/dark setting."),
+            "dark": QCoreApplication.translate(
+                "MarkWindow", "Dark broadcast palette (easiest on the eyes)."
+            ),
+            "light": QCoreApplication.translate("MarkWindow", "Light palette for bright rooms."),
         }
-        for mode, label in (("system", "System"), ("dark", "Dark"), ("light", "Light")):
+        for mode, label in (
+            ("system", QCoreApplication.translate("MarkWindow", "System")),
+            ("dark", QCoreApplication.translate("MarkWindow", "Dark")),
+            ("light", QCoreApplication.translate("MarkWindow", "Light")),
+        ):
             act = QAction(label, self, checkable=True)
             act.setChecked(mode == current)
             act.setToolTip(tips[mode])
@@ -458,7 +497,7 @@ class MarkWindow(MainWindow):
         card_col = QVBoxLayout(chart_card)
         card_col.setContentsMargins(0, 0, 0, 0)
         card_col.setSpacing(0)
-        chart_title = QLabel("FPS BY CAMERA COUNT")
+        chart_title = QLabel(QCoreApplication.translate("MarkWindow", "FPS BY CAMERA COUNT"))
         chart_title.setObjectName("chartTitle")
         card_col.addWidget(chart_title)
         card_col.addWidget(self._chart)
@@ -477,7 +516,7 @@ class MarkWindow(MainWindow):
         info_dock = self._docks.get("camera_info")
         if isinstance(info_dock, QDockWidget):
             info_dock.setWidget(self._details)
-            info_dock.setWindowTitle("Details")
+            info_dock.setWindowTitle(QCoreApplication.translate("MarkWindow", "Details"))
             info_dock.setVisible(True)
             info_dock.raise_()
 
@@ -613,7 +652,7 @@ class MarkWindow(MainWindow):
         self._result = None
         self._chart.set_steps([], self._effective_floor())
         self._controls.set_running(True)
-        self._controls.set_verdict("Starting…")
+        self._controls.set_verdict(QCoreApplication.translate("MarkWindow", "Starting…"))
         controller = MarkRampController(
             profile=self._session.profile,
             floor_fps=self._session.target_fps(),
@@ -632,7 +671,7 @@ class MarkWindow(MainWindow):
     def stop_run(self) -> None:
         if self._controller is not None:
             self._controller.stop()
-            self._controls.set_verdict("Stopping…")
+            self._controls.set_verdict(QCoreApplication.translate("MarkWindow", "Stopping…"))
 
     def _quality_drops(self, quality: dict[str, Any]) -> int:
         finalized = {cid: acc.finalize().to_dict() for cid, acc in quality.items()}
@@ -777,7 +816,9 @@ class MarkWindow(MainWindow):
 
     def _on_progress(self, step_index: int, total: int, eta_s: float) -> None:
         self._controls.set_verdict(
-            f"Ramping… step {step_index} of {total} (ETA ~{int(round(eta_s))} s)"
+            QCoreApplication.translate(
+                "MarkWindow", "Ramping… step {step} of {total} (ETA ~{eta} s)"
+            ).format(step=step_index, total=total, eta=int(round(eta_s)))
         )
 
     def _on_step(self, step: StepResult) -> None:
@@ -815,8 +856,16 @@ class MarkWindow(MainWindow):
         # locks on (idempotent — same seed re-commits the same per-position targets).
         self._engine.auto_track_targets(seed=0xA17)
         if step.per_camera_fps:
-            verb = "sustaining" if step.sustained else "dropped at"
-            self._controls.set_verdict(f"{verb} {step.cameras} cam(s) @ {step.min_fps:.1f} fps")
+            template = (
+                QCoreApplication.translate(
+                    "MarkWindow", "sustaining {cameras} cam(s) @ {fps:.1f} fps"
+                )
+                if step.sustained
+                else QCoreApplication.translate(
+                    "MarkWindow", "dropped at {cameras} cam(s) @ {fps:.1f} fps"
+                )
+            )
+            self._controls.set_verdict(template.format(cameras=step.cameras, fps=step.min_fps))
 
     def _on_finished(self, result: BenchmarkResult) -> None:
         # Slice 5: the live per-step quality was folded into the chart's enriched
@@ -946,9 +995,9 @@ class MarkWindow(MainWindow):
         default_path = str(Path(base) / f"autoptz-mark-{stamp}.json")
         path, chosen_filter = QFileDialog.getSaveFileName(
             self,
-            "Save AutoPTZ Mark results",
+            QCoreApplication.translate("MarkWindow", "Save AutoPTZ Mark results"),
             default_path,
-            "JSON (*.json);;CSV (*.csv);;All Files (*)",
+            QCoreApplication.translate("MarkWindow", "JSON (*.json);;CSV (*.csv);;All Files (*)"),
         )
         if not path:
             return None  # Cancel → keep self._result for save-on-exit; no auto-persist
@@ -979,9 +1028,11 @@ class MarkWindow(MainWindow):
         self._teardown_controller()
         self._controls.set_running(False)
         if message.lower() == "cancelled":
-            self._controls.set_verdict("Stopped.")
+            self._controls.set_verdict(QCoreApplication.translate("MarkWindow", "Stopped."))
         else:
-            self._controls.set_verdict(f"Error: {message}")
+            self._controls.set_verdict(
+                QCoreApplication.translate("MarkWindow", "Error: {message}").format(message=message)
+            )
 
     # ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -1047,7 +1098,9 @@ class MarkWindow(MainWindow):
 
     def _refresh_idle_status(self) -> None:
         self._controls.set_verdict(
-            f"Ready — profile {self._session.profile}, up to {self._session.max_cameras} cameras."
+            QCoreApplication.translate(
+                "MarkWindow", "Ready — profile {profile}, up to {cameras} cameras."
+            ).format(profile=self._session.profile, cameras=self._session.max_cameras)
         )
         self._chart.set_steps([], self._effective_floor())
 

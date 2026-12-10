@@ -11,7 +11,7 @@ import logging
 from collections.abc import Callable
 from typing import Any
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QCoreApplication, Qt, QTimer
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QWidget
 
 from autoptz.ui import theme as T
@@ -46,14 +46,18 @@ class StatusBar(QWidget):
         # Passive engine-state indicator (running/stopped + execution provider).
         # Start/Stop lives in the Engine menu, so there's no button here.
         self._engine_dot = QLabel("●")
-        self._engine_label = QLabel("Engine stopped")
+        self._engine_label = QLabel(QCoreApplication.translate("StatusBar", "Engine stopped"))
         row.addWidget(self._engine_dot)
         row.addWidget(self._engine_label)
 
         if cameras_popup is not None:
             row.addWidget(self._make_sep())
-            cam_btn = QPushButton("＋ Camera  ▾")
-            cam_btn.setToolTip("Add a camera, or enable/disable discovered ones.")
+            cam_btn = QPushButton(QCoreApplication.translate("StatusBar", "＋ Camera  ▾"))
+            cam_btn.setToolTip(
+                QCoreApplication.translate(
+                    "StatusBar", "Add a camera, or enable/disable discovered ones."
+                )
+            )
             # Pass the button so the menu anchors under it (and stays put on Rescan).
             cam_btn.clicked.connect(lambda: cameras_popup(cam_btn))
             row.addWidget(cam_btn)
@@ -75,14 +79,18 @@ class StatusBar(QWidget):
         if left_toggle is not None:
             self._left_btn = QPushButton("◧")
             self._left_btn.setCheckable(True)
-            self._left_btn.setToolTip("Show or hide the left Properties panel.")
+            self._left_btn.setToolTip(
+                QCoreApplication.translate("StatusBar", "Show or hide the left Properties panel.")
+            )
             self._left_btn.toggled.connect(left_toggle)
             row.addWidget(self._left_btn)
         if right_toggle is not None:
             self._right_btn = QPushButton("◨")
             self._right_btn.setCheckable(True)
             self._right_btn.setToolTip(
-                "Show or hide the right Camera Info / People / Services panel."
+                QCoreApplication.translate(
+                    "StatusBar", "Show or hide the right Camera Info / People / Services panel."
+                )
             )
             self._right_btn.toggled.connect(right_toggle)
             row.addWidget(self._right_btn)
@@ -90,9 +98,11 @@ class StatusBar(QWidget):
         self._logs_btn: QPushButton | None = None
         if logs_toggle is not None:
             row.addWidget(self._make_sep())
-            self._logs_btn = QPushButton("Logs  ▾")
+            self._logs_btn = QPushButton(QCoreApplication.translate("StatusBar", "Logs  ▾"))
             self._logs_btn.setCheckable(True)
-            self._logs_btn.setToolTip("Show or hide the log console.")
+            self._logs_btn.setToolTip(
+                QCoreApplication.translate("StatusBar", "Show or hide the log console.")
+            )
             self._logs_btn.toggled.connect(self._on_logs_toggled)
             row.addWidget(self._logs_btn)
 
@@ -131,7 +141,11 @@ class StatusBar(QWidget):
             was_blocked = self._logs_btn.blockSignals(True)
             self._logs_btn.setChecked(shown)
             self._logs_btn.blockSignals(was_blocked)
-            self._logs_btn.setText("Logs  ▴" if shown else "Logs  ▾")
+            self._logs_btn.setText(
+                QCoreApplication.translate("StatusBar", "Logs  ▴")
+                if shown
+                else QCoreApplication.translate("StatusBar", "Logs  ▾")
+            )
 
     def _on_logs_toggled(self, shown: bool) -> None:
         self.set_logs_visible(shown)
@@ -151,7 +165,11 @@ class StatusBar(QWidget):
         ep = (_safe(lambda: self._client.engineEp, "") or "").replace("ExecutionProvider", "")
         self._engine_dot.setStyleSheet(f"color: {T.TRACKING if running else T.CURRENT.muted};")
         self._engine_label.setText(
-            f"Engine running{('  ·  ' + ep) if ep else ''}" if running else "Engine stopped"
+            QCoreApplication.translate("StatusBar", "Engine running{ep}").format(
+                ep=("  ·  " + ep) if ep else ""
+            )
+            if running
+            else QCoreApplication.translate("StatusBar", "Engine stopped")
         )
         self._refresh_metrics()
         self._refresh_summary()
@@ -161,31 +179,47 @@ class StatusBar(QWidget):
         color = {"healthy": T.TRACKING, "degraded": T.WARNING, "error": T.ERROR}.get(
             state, T.CURRENT.muted
         )
-        cams = f"{n} cam" if n == 1 else f"{n} cams"
+        cams = (
+            QCoreApplication.translate("StatusBar", "{count} cam").format(count=n)
+            if n == 1
+            else QCoreApplication.translate("StatusBar", "{count} cams").format(count=n)
+        )
         if not bool(_safe(lambda: self._client.engineRunning, False)):
-            self._summary.setText(f"{cams}")
+            self._summary.setText(cams)
             return
         label = {
-            "healthy": "Healthy",
-            "degraded": "Degraded",
-            "error": "Error",
-            "idle": "Idle",
+            "healthy": QCoreApplication.translate("StatusBar", "Healthy"),
+            "degraded": QCoreApplication.translate("StatusBar", "Degraded"),
+            "error": QCoreApplication.translate("StatusBar", "Error"),
+            "idle": QCoreApplication.translate("StatusBar", "Idle"),
         }.get(state, "Idle")
         self._summary.setText(
-            f'{cams} · {avg:.0f} fps avg · <span style="color:{color}">●</span> {label}'
+            QCoreApplication.translate(
+                "StatusBar",
+                '{cams} · {avg:.0f} fps avg · <span style="color:{color}">●</span> {label}',
+            ).format(cams=cams, avg=avg, color=color, label=label)
         )
         self._summary.setTextFormat(Qt.TextFormat.RichText)
 
     def _refresh_metrics(self) -> None:
         m = _safe(lambda: self._client.systemMetrics(), {}) or {}
         if not bool(m.get("available", False)):
-            self._metrics.setText("CPU -- · System Mem -- · App -- · App Mem --")
+            self._metrics.setText(
+                QCoreApplication.translate(
+                    "StatusBar", "CPU -- · System Mem -- · App -- · App Mem --"
+                )
+            )
             return
         self._metrics.setText(
-            f"CPU {float(m.get('cpu_percent', 0.0)):.0f}% · "
-            f"System Mem {float(m.get('mem_percent', 0.0)):.0f}% · "
-            f"App {float(m.get('app_cpu_percent', 0.0)):.1f}% · "
-            f"App Mem {float(m.get('app_mem_percent', 0.0)):.1f}%"
+            QCoreApplication.translate(
+                "StatusBar",
+                "CPU {cpu:.0f}% · System Mem {mem:.0f}% · App {app_cpu:.1f}% · App Mem {app_mem:.1f}%",
+            ).format(
+                cpu=float(m.get("cpu_percent", 0.0)),
+                mem=float(m.get("mem_percent", 0.0)),
+                app_cpu=float(m.get("app_cpu_percent", 0.0)),
+                app_mem=float(m.get("app_mem_percent", 0.0)),
+            )
         )
 
     def _aggregate(self) -> tuple[int, float, str]:

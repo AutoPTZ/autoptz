@@ -20,7 +20,7 @@ score-only verdict; Phase 3 supplies the human rating word and math reason.
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QCoreApplication, Qt, Signal
 from PySide6.QtWidgets import (
     QDialog,
     QHBoxLayout,
@@ -55,7 +55,9 @@ class MarkCompletionDialog(QDialog):
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
-        self.setWindowTitle("AutoPTZ Mark — Results")
+        self.setWindowTitle(
+            QCoreApplication.translate("MarkCompletionDialog", "AutoPTZ Mark — Results")
+        )
         self.setModal(True)
         self.setMinimumWidth(440)
         self._choice: str | None = None
@@ -64,7 +66,7 @@ class MarkCompletionDialog(QDialog):
         col.setContentsMargins(24, 24, 24, 24)
         col.setSpacing(8)
 
-        title = QLabel("Benchmark complete")
+        title = QLabel(QCoreApplication.translate("MarkCompletionDialog", "Benchmark complete"))
         title.setAlignment(Qt.AlignmentFlag.AlignHCenter)
         title.setStyleSheet("font-size: 20px; font-weight: 700;")
         col.addWidget(title)
@@ -93,13 +95,17 @@ class MarkCompletionDialog(QDialog):
 
         col.addSpacing(8)
         btn_row = QHBoxLayout()
-        save_btn = QPushButton("Save results…")
+        save_btn = QPushButton(QCoreApplication.translate("MarkCompletionDialog", "Save results…"))
         save_btn.clicked.connect(self._on_save)
-        self._open_btn = QPushButton("Open results")
+        self._open_btn = QPushButton(
+            QCoreApplication.translate("MarkCompletionDialog", "Open results")
+        )
         self._open_btn.clicked.connect(self._on_open)
-        quit_btn = QPushButton("Quit AutoPTZ")
+        quit_btn = QPushButton(QCoreApplication.translate("MarkCompletionDialog", "Quit AutoPTZ"))
         quit_btn.clicked.connect(self._on_quit)
-        return_btn = QPushButton("Return to AutoPTZ")
+        return_btn = QPushButton(
+            QCoreApplication.translate("MarkCompletionDialog", "Return to AutoPTZ")
+        )
         return_btn.setProperty("accent", True)
         return_btn.setDefault(True)
         return_btn.clicked.connect(self._on_return)
@@ -117,7 +123,11 @@ class MarkCompletionDialog(QDialog):
     def set_saved(self, saved: bool) -> None:
         """Enable / disable *Open results* (the window calls this after a save lands)."""
         self._open_btn.setEnabled(bool(saved))
-        self._open_btn.setToolTip("" if saved else "Save results first.")
+        self._open_btn.setToolTip(
+            ""
+            if saved
+            else QCoreApplication.translate("MarkCompletionDialog", "Save results first.")
+        )
 
     # ── choices ──────────────────────────────────────────────────────────────────
 
