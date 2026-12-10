@@ -6,6 +6,8 @@
 
 **AI-driven PTZ camera tracking — detect people, lock onto a target, and move the camera to follow them automatically.**
 
+**English** · [Português (Brasil)](README.pt-BR.md)
+
 [Installation](docs/installation.md) · [Configuration](docs/configuration.md) · [Performance](docs/performance.md) · [Building](docs/building.md) · [Architecture](docs/architecture.md) · [Troubleshooting](docs/troubleshooting.md)
 
 </div>
@@ -102,6 +104,7 @@ your OS asset, AutoPTZ opens the release page instead.
 | [Architecture](docs/architecture.md)   | Module map and the per-frame data flow. |
 | [Troubleshooting](docs/troubleshooting.md) | Common issues (no boxes, wrong camera, slow tracking). |
 | [Translations](docs/translations.md)   | UI languages (English, Português do Brasil) and how to add or update one. |
+| [Português (Brasil)](README.pt-BR.md)  | Portuguese README, installation, configuration and troubleshooting (`docs/pt-BR/`). |
 | [Contributing](CONTRIBUTING.md)        | Dev setup, lint/type/test gates, branch policy. |
 
 ## License And Models
