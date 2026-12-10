@@ -5,7 +5,7 @@ from __future__ import annotations
 import sys
 from collections.abc import Callable
 
-from PySide6.QtCore import Qt, QUrl
+from PySide6.QtCore import QCoreApplication, Qt, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QDialog,
@@ -37,7 +37,7 @@ class UpdateDialog(QDialog):
         self._info = info
         self._on_skip = on_skip
         self._on_install = on_install
-        self.setWindowTitle("Update Available")
+        self.setWindowTitle(QCoreApplication.translate("UpdateDialog", "Update Available"))
         self.setModal(True)
         self.setMinimumWidth(460)
 
@@ -53,12 +53,19 @@ class UpdateDialog(QDialog):
         header.addWidget(mark, 0, Qt.AlignmentFlag.AlignTop)
 
         heading = QVBoxLayout()
-        title = QLabel(f"AutoPTZ {info.version} is available")
+        title = QLabel(
+            QCoreApplication.translate("UpdateDialog", "AutoPTZ {version} is available").format(
+                version=info.version
+            )
+        )
         title.setStyleSheet("font-size: 18px; font-weight: 700;")
         heading.addWidget(title)
-        sub = QLabel(
-            f"You have {current_version}." + (" (pre-release)" if info.is_prerelease else "")
+        sub_text = QCoreApplication.translate("UpdateDialog", "You have {version}.").format(
+            version=current_version
         )
+        if info.is_prerelease:
+            sub_text += QCoreApplication.translate("UpdateDialog", " (pre-release)")
+        sub = QLabel(sub_text)
         sub.setStyleSheet(f"color: {T.CURRENT.subtext};")
         heading.addWidget(sub)
         header.addLayout(heading, 1)
@@ -75,23 +82,39 @@ class UpdateDialog(QDialog):
             col.addWidget(notes)
 
         buttons = QHBoxLayout()
-        skip = QPushButton("Skip This Version")
+        skip = QPushButton(QCoreApplication.translate("UpdateDialog", "Skip This Version"))
         skip.clicked.connect(self._skip)
         buttons.addWidget(skip)
         buttons.addStretch(1)
-        later = QPushButton("Later")
+        later = QPushButton(QCoreApplication.translate("UpdateDialog", "Later"))
         later.clicked.connect(self.reject)
         buttons.addWidget(later)
         has_asset = info.asset_for_platform() is not None
-        download = QPushButton("Download & Install" if has_asset else "Open Releases Page")
+        download = QPushButton(
+            QCoreApplication.translate("UpdateDialog", "Download & Install")
+            if has_asset
+            else QCoreApplication.translate("UpdateDialog", "Open Releases Page")
+        )
         download.setProperty("accent", True)
         if has_asset:
             download.setToolTip(
-                "Download the update with a progress bar, then install it and "
-                "restart AutoPTZ" + (" — no setup wizard." if sys.platform == "win32" else ".")
+                QCoreApplication.translate(
+                    "UpdateDialog",
+                    "Download the update with a progress bar, then install it and "
+                    "restart AutoPTZ — no setup wizard.",
+                )
+                if sys.platform == "win32"
+                else QCoreApplication.translate(
+                    "UpdateDialog",
+                    "Download the update with a progress bar, then install it and restart AutoPTZ.",
+                )
             )
         else:
-            download.setToolTip("Open the release page because this OS has no matching asset.")
+            download.setToolTip(
+                QCoreApplication.translate(
+                    "UpdateDialog", "Open the release page because this OS has no matching asset."
+                )
+            )
         download.clicked.connect(self._download)
         buttons.addWidget(download)
         col.addLayout(buttons)

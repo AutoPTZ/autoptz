@@ -1,5 +1,7 @@
 # Contributing to AutoPTZ
 
+**English** · [Português (Brasil)](CONTRIBUTING.pt-BR.md)
+
 Thanks for helping! This guide covers local setup and the checks CI enforces.
 
 ## Setup
@@ -48,6 +50,13 @@ to strict annotations (see the `tests.*` mypy override).
 - Large modules are being split into focused submodules (e.g.
   `engine/worker/`) — prefer adding new cohesive code in its own module over
   growing the giants.
+
+## User-visible text and translations
+
+Wrap UI strings in `QCoreApplication.translate("Context", "English text")` (see
+[docs/translations.md](docs/translations.md)), then run `python tools/i18n.py update`,
+translate the new entries in `autoptz/ui/translations/*.ts`, and run
+`python tools/i18n.py release`. `tests/test_i18n.py` enforces this.
 
 ## Branching
 

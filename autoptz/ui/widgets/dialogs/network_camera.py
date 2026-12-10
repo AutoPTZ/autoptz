@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from PySide6.QtCore import QCoreApplication
 from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
@@ -30,7 +31,7 @@ class NetworkCameraDialog(QDialog):
     def __init__(self, client: Any, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._client = client
-        self.setWindowTitle("Add Network Camera")
+        self.setWindowTitle(QCoreApplication.translate("NetworkCameraDialog", "Add Network Camera"))
         self.setModal(True)
         self.setMinimumWidth(420)
 
@@ -45,24 +46,24 @@ class NetworkCameraDialog(QDialog):
         self._protocol = QComboBox()
         self._protocol.addItems(["RTSP", "ONVIF"])
         self._protocol.currentTextChanged.connect(self._on_protocol)
-        form.addRow("Protocol", self._protocol)
+        form.addRow(QCoreApplication.translate("NetworkCameraDialog", "Protocol"), self._protocol)
 
         self._ip = QLineEdit()
         self._ip.setPlaceholderText("192.168.1.50")
-        form.addRow("IP address", self._ip)
+        form.addRow(QCoreApplication.translate("NetworkCameraDialog", "IP address"), self._ip)
         self._port = QLineEdit(str(_DEFAULT_PORT["RTSP"]))
-        form.addRow("Port", self._port)
+        form.addRow(QCoreApplication.translate("NetworkCameraDialog", "Port"), self._port)
         self._path = QLineEdit()
         self._path.setPlaceholderText("/stream1")
-        form.addRow("Stream path", self._path)
+        form.addRow(QCoreApplication.translate("NetworkCameraDialog", "Stream path"), self._path)
         self._user = QLineEdit()
-        form.addRow("Username", self._user)
+        form.addRow(QCoreApplication.translate("NetworkCameraDialog", "Username"), self._user)
         self._password = QLineEdit()
         self._password.setEchoMode(QLineEdit.EchoMode.Password)
-        form.addRow("Password", self._password)
+        form.addRow(QCoreApplication.translate("NetworkCameraDialog", "Password"), self._password)
         self._name = QLineEdit()
-        self._name.setPlaceholderText("optional")
-        form.addRow("Display name", self._name)
+        self._name.setPlaceholderText(QCoreApplication.translate("NetworkCameraDialog", "optional"))
+        form.addRow(QCoreApplication.translate("NetworkCameraDialog", "Display name"), self._name)
         col.addLayout(form)
 
         self._preview = QLabel("—")
@@ -80,7 +81,9 @@ class NetworkCameraDialog(QDialog):
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Cancel | QDialogButtonBox.StandardButton.Ok
         )
-        buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Add")
+        buttons.button(QDialogButtonBox.StandardButton.Ok).setText(
+            QCoreApplication.translate("NetworkCameraDialog", "Add")
+        )
         buttons.accepted.connect(self._accept)
         buttons.rejected.connect(self.reject)
         col.addWidget(buttons)
@@ -125,16 +128,24 @@ class NetworkCameraDialog(QDialog):
     def _accept(self) -> None:
         ip = self._ip.text().strip()
         if not ip or " " in ip:
-            self._error.setText("Enter a valid IP/host (no spaces).")
+            self._error.setText(
+                QCoreApplication.translate(
+                    "NetworkCameraDialog", "Enter a valid IP/host (no spaces)."
+                )
+            )
             return
         port = self._port.text().strip()
         if port and (not port.isdigit() or not (1 <= int(port) <= 65535)):
-            self._error.setText("Port must be 1–65535.")
+            self._error.setText(
+                QCoreApplication.translate("NetworkCameraDialog", "Port must be 1–65535.")
+            )
             return
         uri = self._build_uri()
         try:
             self._client.addCamera(uri, self._name.text().strip())
         except Exception:  # noqa: BLE001
-            self._error.setText("Could not add the camera.")
+            self._error.setText(
+                QCoreApplication.translate("NetworkCameraDialog", "Could not add the camera.")
+            )
             return
         self.accept()

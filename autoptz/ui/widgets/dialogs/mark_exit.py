@@ -14,6 +14,7 @@ the option never lies about what it will do.
 
 from __future__ import annotations
 
+from PySide6.QtCore import QCoreApplication
 from PySide6.QtWidgets import (
     QCheckBox,
     QDialog,
@@ -36,7 +37,7 @@ class MarkExitDialog(QDialog):
 
     def __init__(self, *, has_result: bool = False, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Exit AutoPTZ Mark")
+        self.setWindowTitle(QCoreApplication.translate("MarkExitDialog", "Exit AutoPTZ Mark"))
         self.setModal(True)
         self.setMinimumWidth(400)
         self._choice: str | None = None
@@ -45,31 +46,42 @@ class MarkExitDialog(QDialog):
         col.setContentsMargins(24, 24, 24, 24)
         col.setSpacing(12)
 
-        title = QLabel("Leaving AutoPTZ Mark")
+        title = QLabel(QCoreApplication.translate("MarkExitDialog", "Leaving AutoPTZ Mark"))
         title.setStyleSheet("font-size: 18px; font-weight: 700;")
         col.addWidget(title)
 
-        blurb = QLabel("Return to AutoPTZ to resume the live app, or quit AutoPTZ entirely.")
+        blurb = QLabel(
+            QCoreApplication.translate(
+                "MarkExitDialog",
+                "Return to AutoPTZ to resume the live app, or quit AutoPTZ entirely.",
+            )
+        )
         blurb.setWordWrap(True)
         blurb.setStyleSheet(f"color: {T.CURRENT.subtext};")
         col.addWidget(blurb)
 
-        self._save_box = QCheckBox("Save results before exiting")
+        self._save_box = QCheckBox(
+            QCoreApplication.translate("MarkExitDialog", "Save results before exiting")
+        )
         # Enable BEFORE checking so the box never lands in a checked-but-disabled
         # state (a setChecked-before-setEnabled ordering can leave that flicker).
         self._save_box.setEnabled(has_result)
         self._save_box.setChecked(has_result)
         if not has_result:
-            self._save_box.setToolTip("Run a benchmark first to have results to save.")
+            self._save_box.setToolTip(
+                QCoreApplication.translate(
+                    "MarkExitDialog", "Run a benchmark first to have results to save."
+                )
+            )
         col.addWidget(self._save_box)
 
         col.addSpacing(4)
         btn_row = QHBoxLayout()
-        cancel = QPushButton("Cancel")
+        cancel = QPushButton(QCoreApplication.translate("MarkExitDialog", "Cancel"))
         cancel.clicked.connect(self.reject)
-        quit_btn = QPushButton("Quit AutoPTZ")
+        quit_btn = QPushButton(QCoreApplication.translate("MarkExitDialog", "Quit AutoPTZ"))
         quit_btn.clicked.connect(self._on_quit)
-        return_btn = QPushButton("Return to AutoPTZ")
+        return_btn = QPushButton(QCoreApplication.translate("MarkExitDialog", "Return to AutoPTZ"))
         return_btn.setProperty("accent", True)
         return_btn.setDefault(True)
         return_btn.clicked.connect(self._on_return)

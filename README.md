@@ -6,6 +6,8 @@
 
 **AI-driven PTZ camera tracking — detect people, lock onto a target, and move the camera to follow them automatically.**
 
+**English** · [Português (Brasil)](README.pt-BR.md)
+
 [Installation](docs/installation.md) · [Configuration](docs/configuration.md) · [Performance](docs/performance.md) · [Building](docs/building.md) · [Architecture](docs/architecture.md) · [Troubleshooting](docs/troubleshooting.md)
 
 </div>
@@ -33,6 +35,8 @@ device is missing (it always keeps live preview).
   with per-EP tuning (FP16, persistent TensorRT engine cache, full graph
   optimization). See [Performance](docs/performance.md).
 - **PTZ backends** — VISCA over USB, VISCA over IP, ONVIF, and NDI.
+- **Multilingual UI** — English and Brazilian Portuguese; pick one under **View → Language**
+  (see [Translations](docs/translations.md)).
 - **In-app updates** — checks GitHub Releases and downloads the matching asset for
   your OS to launch the installer/new AppImage. Stable builds by default; opt into
   pre-releases under **Help → Updates**.
@@ -99,6 +103,8 @@ your OS asset, AutoPTZ opens the release page instead.
 | [Building](docs/building.md)           | PyInstaller bundles → DMG / Windows installer / AppImage. |
 | [Architecture](docs/architecture.md)   | Module map and the per-frame data flow. |
 | [Troubleshooting](docs/troubleshooting.md) | Common issues (no boxes, wrong camera, slow tracking). |
+| [Translations](docs/translations.md)   | UI languages (English, Português do Brasil) and how to add or update one. |
+| [Português (Brasil)](README.pt-BR.md)  | Full Portuguese documentation set: README, guides, flags and contributing (`docs/pt-BR/`, `CONTRIBUTING.pt-BR.md`). |
 | [Contributing](CONTRIBUTING.md)        | Dev setup, lint/type/test gates, branch policy. |
 
 ## License And Models

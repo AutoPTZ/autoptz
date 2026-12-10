@@ -17,7 +17,15 @@ import logging
 import threading
 from typing import Any
 
-from PySide6.QtCore import QByteArray, QObject, Qt, QTimer, Signal
+from PySide6.QtCore import (
+    QT_TRANSLATE_NOOP,
+    QByteArray,
+    QCoreApplication,
+    QObject,
+    Qt,
+    QTimer,
+    Signal,
+)
 from PySide6.QtGui import QAction, QActionGroup, QCloseEvent, QGuiApplication
 from PySide6.QtWidgets import (
     QDockWidget,
@@ -114,7 +122,7 @@ class MainWindow(QMainWindow):
         self._ndi_scanning = False
         self._ndi_task: _ScanTask | None = None
 
-        self.setWindowTitle("AutoPTZ")
+        self.setWindowTitle(QCoreApplication.translate("MainWindow", "AutoPTZ"))
         self.setDockNestingEnabled(True)
         self.resize(1320, 820)
 
@@ -261,19 +269,39 @@ class MainWindow(QMainWindow):
         if self._log_model is not None:
             self._logs: QWidget = LogsPanel(self._client, self._log_model)
         else:
-            self._logs = QLabel("Logs unavailable")
+            self._logs = QLabel(QCoreApplication.translate("MainWindow", "Logs unavailable"))
 
         specs = [
-            ("properties", "Properties", self._properties, Qt.DockWidgetArea.LeftDockWidgetArea),
+            (
+                "properties",
+                QCoreApplication.translate("MainWindow", "Properties"),
+                self._properties,
+                Qt.DockWidgetArea.LeftDockWidgetArea,
+            ),
             (
                 "camera_info",
-                "Camera Info",
+                QCoreApplication.translate("MainWindow", "Camera Info"),
                 self._camera_info,
                 Qt.DockWidgetArea.RightDockWidgetArea,
             ),
-            ("people", "People", self._people, Qt.DockWidgetArea.RightDockWidgetArea),
-            ("services", "Services", self._services, Qt.DockWidgetArea.RightDockWidgetArea),
-            ("logs", "Logs", self._logs, Qt.DockWidgetArea.BottomDockWidgetArea),
+            (
+                "people",
+                QCoreApplication.translate("MainWindow", "People"),
+                self._people,
+                Qt.DockWidgetArea.RightDockWidgetArea,
+            ),
+            (
+                "services",
+                QCoreApplication.translate("MainWindow", "Services"),
+                self._services,
+                Qt.DockWidgetArea.RightDockWidgetArea,
+            ),
+            (
+                "logs",
+                QCoreApplication.translate("MainWindow", "Logs"),
+                self._logs,
+                Qt.DockWidgetArea.BottomDockWidgetArea,
+            ),
         ]
         for key, title, widget, area in specs:
             dock = QDockWidget(title, self)
@@ -366,31 +394,36 @@ class MainWindow(QMainWindow):
     def _build_menus(self) -> None:
         bar = self.menuBar()
 
-        engine = bar.addMenu("&Engine")
+        engine = bar.addMenu(QCoreApplication.translate("MainWindow", "&Engine"))
         engine.setToolTipsVisible(True)
         # Keep the tracking-stop action's enabled state honest as cameras come
         # and go, not only on engine start/stop.
         engine.aboutToShow.connect(self._refresh_engine_state)
         self._act_start = _action(
             self,
-            "Start",
+            QCoreApplication.translate("MainWindow", "Start"),
             self._client.userStartEngine,
             "Ctrl+E",
-            "Start the detection/tracking engine and open all enabled cameras.",
+            QCoreApplication.translate(
+                "MainWindow", "Start the detection/tracking engine and open all enabled cameras."
+            ),
         )
         self._act_stop = _action(
             self,
-            "Stop",
+            QCoreApplication.translate("MainWindow", "Stop"),
             self._client.userStopEngine,
             "Ctrl+Shift+E",
-            "Stop the engine and release all cameras.",
+            QCoreApplication.translate("MainWindow", "Stop the engine and release all cameras."),
         )
         self._act_restart = _action(
             self,
-            "Restart",
+            QCoreApplication.translate("MainWindow", "Restart"),
             self._client.restartEngine,
             "Ctrl+Shift+R",
-            "Restart the engine — re-applies model and execution-provider settings.",
+            QCoreApplication.translate(
+                "MainWindow",
+                "Restart the engine — re-applies model and execution-provider settings.",
+            ),
         )
         engine.addAction(self._act_start)
         engine.addAction(self._act_stop)
@@ -399,46 +432,58 @@ class MainWindow(QMainWindow):
         engine.addAction(
             _action(
                 self,
-                "Models...",
+                QCoreApplication.translate("MainWindow", "Models..."),
                 self._open_model_manager,
                 tip=(
-                    "Open model setup with selectable detector/pose models, "
-                    "cache status, download/remove actions, and reminder settings."
+                    QCoreApplication.translate(
+                        "MainWindow",
+                        "Open model setup with selectable detector/pose models, "
+                        "cache status, download/remove actions, and reminder settings.",
+                    )
                 ),
             )
         )
         engine.addSeparator()
         self._act_stop_tracking = _action(
             self,
-            "Stop All Tracking",
+            QCoreApplication.translate("MainWindow", "Stop All Tracking"),
             self._stop_all_tracking,
             "Ctrl+Shift+T",
-            "Turn off person tracking on every camera at once. Cameras keep "
-            "streaming; only the auto-follow is disabled.",
+            QCoreApplication.translate(
+                "MainWindow",
+                "Turn off person tracking on every camera at once. Cameras keep "
+                "streaming; only the auto-follow is disabled.",
+            ),
         )
         engine.addAction(self._act_stop_tracking)
 
         # Cameras — rebuilt on open so device checks stay live.  Populated once
         # now so the native (macOS) menu bar shows it instead of hiding an empty
         # menu.
-        self._cameras_menu = bar.addMenu("&Cameras")
+        self._cameras_menu = bar.addMenu(QCoreApplication.translate("MainWindow", "&Cameras"))
         self._cameras_menu.aboutToShow.connect(
             lambda: self._populate_cameras_menu(self._cameras_menu)
         )
         self._populate_cameras_menu(self._cameras_menu)
 
-        view = bar.addMenu("&View")
-        appearance = view.addMenu("Appearance")
+        view = bar.addMenu(QCoreApplication.translate("MainWindow", "&View"))
+        appearance = view.addMenu(QCoreApplication.translate("MainWindow", "Appearance"))
         appearance.setToolTipsVisible(True)
         group = QActionGroup(self)
         group.setExclusive(True)
         current = _safe(lambda: str(self._client.themeMode), "dark")
         tips = {
-            "system": "Follow the OS light/dark setting.",
-            "dark": "Dark broadcast palette (easiest on the eyes).",
-            "light": "Light palette for bright rooms.",
+            "system": QCoreApplication.translate("MainWindow", "Follow the OS light/dark setting."),
+            "dark": QCoreApplication.translate(
+                "MainWindow", "Dark broadcast palette (easiest on the eyes)."
+            ),
+            "light": QCoreApplication.translate("MainWindow", "Light palette for bright rooms."),
         }
-        for mode, label in (("system", "System"), ("dark", "Dark"), ("light", "Light")):
+        for mode, label in (
+            ("system", QCoreApplication.translate("MainWindow", "System")),
+            ("dark", QCoreApplication.translate("MainWindow", "Dark")),
+            ("light", QCoreApplication.translate("MainWindow", "Light")),
+        ):
             act = QAction(label, self, checkable=True)
             act.setChecked(mode == current)
             act.setToolTip(tips[mode])
@@ -446,20 +491,41 @@ class MainWindow(QMainWindow):
             group.addAction(act)
             appearance.addAction(act)
 
+        self._build_language_menu(view)
         self._build_scale_menu(view)
 
         view.addSeparator()
-        overlays = view.addMenu("Overlays")
+        overlays = view.addMenu(QCoreApplication.translate("MainWindow", "Overlays"))
         overlays.setToolTipsVisible(True)
         cur = _safe(lambda: self._client.overlays(), {}) or {}
         for key, label, tip in (
-            ("detection", "Detection boxes", "Show a box around every detected person."),
-            ("faces", "Face boxes", "Show face-recognition boxes with the matched name."),
-            ("pose", "Pose skeleton", "Draw the tracked person's body skeleton."),
+            (
+                "detection",
+                QCoreApplication.translate("MainWindow", "Detection boxes"),
+                QCoreApplication.translate(
+                    "MainWindow", "Show a box around every detected person."
+                ),
+            ),
+            (
+                "faces",
+                QCoreApplication.translate("MainWindow", "Face boxes"),
+                QCoreApplication.translate(
+                    "MainWindow", "Show face-recognition boxes with the matched name."
+                ),
+            ),
+            (
+                "pose",
+                QCoreApplication.translate("MainWindow", "Pose skeleton"),
+                QCoreApplication.translate(
+                    "MainWindow", "Draw the tracked person's body skeleton."
+                ),
+            ),
             (
                 "prediction",
-                "Motion prediction",
-                "Debug overlay: draw the target prediction ghost/lead indicator.",
+                QCoreApplication.translate("MainWindow", "Motion prediction"),
+                QCoreApplication.translate(
+                    "MainWindow", "Debug overlay: draw the target prediction ghost/lead indicator."
+                ),
             ),
         ):
             act = QAction(label, self, checkable=True)
@@ -470,16 +536,24 @@ class MainWindow(QMainWindow):
 
         # Quick collapse/expand of the two side panels (mirrored on the status bar).
         view.addSeparator()
-        self._act_toggle_left = QAction("Show Left Panel", self, checkable=True)
+        self._act_toggle_left = QAction(
+            QCoreApplication.translate("MainWindow", "Show Left Panel"), self, checkable=True
+        )
         self._act_toggle_left.setShortcut("Ctrl+Alt+[")
-        self._act_toggle_left.setToolTip("Show or hide the left Properties panel.")
+        self._act_toggle_left.setToolTip(
+            QCoreApplication.translate("MainWindow", "Show or hide the left Properties panel.")
+        )
         self._act_toggle_left.setStatusTip(self._act_toggle_left.toolTip())
         self._act_toggle_left.toggled.connect(self._set_left_panel_visible)
         view.addAction(self._act_toggle_left)
-        self._act_toggle_right = QAction("Show Right Panel", self, checkable=True)
+        self._act_toggle_right = QAction(
+            QCoreApplication.translate("MainWindow", "Show Right Panel"), self, checkable=True
+        )
         self._act_toggle_right.setShortcut("Ctrl+Alt+]")
         self._act_toggle_right.setToolTip(
-            "Show or hide the right Camera Info / People / Services panel."
+            QCoreApplication.translate(
+                "MainWindow", "Show or hide the right Camera Info / People / Services panel."
+            )
         )
         self._act_toggle_right.setStatusTip(self._act_toggle_right.toolTip())
         self._act_toggle_right.toggled.connect(self._set_right_panel_visible)
@@ -488,38 +562,53 @@ class MainWindow(QMainWindow):
         # Panels (dock toggles) and Layouts are view concerns, so they live under
         # View rather than as separate top-level menus.
         view.addSeparator()
-        panels = view.addMenu("Panels")
+        panels = view.addMenu(QCoreApplication.translate("MainWindow", "Panels"))
         for key in ("properties", "camera_info", "people", "services", "logs"):
             panels.addAction(self._docks[key].toggleViewAction())
 
-        self._layouts_menu = view.addMenu("Layouts")
+        self._layouts_menu = view.addMenu(QCoreApplication.translate("MainWindow", "Layouts"))
         self._layouts_menu.setToolTipsVisible(True)
         self._layouts_menu.aboutToShow.connect(self._populate_layouts_menu)
 
-        helpm = bar.addMenu("&Help")
-        updates = helpm.addMenu("Updates")
+        helpm = bar.addMenu(QCoreApplication.translate("MainWindow", "&Help"))
+        updates = helpm.addMenu(QCoreApplication.translate("MainWindow", "Updates"))
         updates.setToolTipsVisible(True)
         updates.addAction(
             _action(
                 self,
-                "Check Now…",
+                QCoreApplication.translate("MainWindow", "Check Now…"),
                 self._updates.check_now,
-                tip="Check GitHub for a newer AutoPTZ release.",
+                tip=QCoreApplication.translate(
+                    "MainWindow", "Check GitHub for a newer AutoPTZ release."
+                ),
             )
         )
         updates.addSeparator()
-        self._act_auto_check = QAction("Check Automatically on Startup", self, checkable=True)
+        self._act_auto_check = QAction(
+            QCoreApplication.translate("MainWindow", "Check Automatically on Startup"),
+            self,
+            checkable=True,
+        )
         self._act_auto_check.setChecked(self._updates.auto_check_enabled)
         self._act_auto_check.setToolTip(
-            "Check GitHub for a newer release once a day when AutoPTZ starts."
+            QCoreApplication.translate(
+                "MainWindow", "Check GitHub for a newer release once a day when AutoPTZ starts."
+            )
         )
         self._act_auto_check.setStatusTip(self._act_auto_check.toolTip())
         self._act_auto_check.toggled.connect(self._updates.set_auto_check)
         updates.addAction(self._act_auto_check)
-        self._act_prereleases = QAction("Include Pre-release (Beta) Updates", self, checkable=True)
+        self._act_prereleases = QAction(
+            QCoreApplication.translate("MainWindow", "Include Pre-release (Beta) Updates"),
+            self,
+            checkable=True,
+        )
         self._act_prereleases.setChecked(self._updates.include_prereleases)
         self._act_prereleases.setToolTip(
-            "Also offer beta / release-candidate builds when checking for updates."
+            QCoreApplication.translate(
+                "MainWindow",
+                "Also offer beta / release-candidate builds when checking for updates.",
+            )
         )
         self._act_prereleases.setStatusTip(self._act_prereleases.toolTip())
         self._act_prereleases.toggled.connect(self._updates.set_include_prereleases)
@@ -528,26 +617,76 @@ class MainWindow(QMainWindow):
         helpm.addAction(
             _action(
                 self,
-                "Run AutoPTZ Mark…",
+                QCoreApplication.translate("MainWindow", "Run AutoPTZ Mark…"),
                 self._start_mark,
-                tip="Benchmark this machine with simulated cameras (3DMark-style).",
+                tip=QCoreApplication.translate(
+                    "MainWindow", "Benchmark this machine with simulated cameras (3DMark-style)."
+                ),
             )
         )
         self._act_experimental = _action(
             self,
-            "Experimental Features…",
+            QCoreApplication.translate("MainWindow", "Experimental Features…"),
             self._open_experimental_features,
             tip=(
-                "Turn optional engine features on or off (e.g. the shared "
-                "detection server). Most changes apply after a restart."
+                QCoreApplication.translate(
+                    "MainWindow",
+                    "Turn optional engine features on or off (e.g. the shared "
+                    "detection server). Most changes apply after a restart.",
+                )
             ),
         )
         helpm.addAction(self._act_experimental)
-        helpm.addAction(_action(self, "About AutoPTZ", self._show_about))
+        helpm.addAction(
+            _action(
+                self, QCoreApplication.translate("MainWindow", "About AutoPTZ"), self._show_about
+            )
+        )
+
+    def _build_language_menu(self, view: QMenu) -> None:
+        """View → Language: system default + every shipped translation.
+
+        Strings are translated while the UI is built, so the change is saved now and
+        applied the next time AutoPTZ starts (the user is told so).
+        """
+        from autoptz.ui import i18n
+
+        menu = view.addMenu(QCoreApplication.translate("MainWindow", "Language"))
+        menu.setToolTipsVisible(True)
+        group = QActionGroup(self)
+        group.setExclusive(True)
+        current = _safe(lambda: str(self._client.languagePreference()), i18n.SYSTEM)
+        choices = [
+            (i18n.SYSTEM, QCoreApplication.translate("MainWindow", "System default")),
+            *i18n.LANGUAGES,
+        ]
+        for code, label in choices:
+            act = QAction(label, self, checkable=True)
+            act.setChecked(code == current)
+            act.setToolTip(
+                QCoreApplication.translate(
+                    "MainWindow", "Takes effect the next time AutoPTZ starts."
+                )
+            )
+            act.triggered.connect(lambda _c, c=code: self._on_language_chosen(c))
+            group.addAction(act)
+            menu.addAction(act)
+
+    def _on_language_chosen(self, code: str) -> None:
+        from PySide6.QtWidgets import QMessageBox
+
+        _safe(lambda: self._client.setLanguagePreference(code), None)
+        QMessageBox.information(
+            self,
+            QCoreApplication.translate("MainWindow", "Language"),
+            QCoreApplication.translate(
+                "MainWindow", "The language will change the next time you start AutoPTZ."
+            ),
+        )
 
     def _build_scale_menu(self, view: QMenu) -> None:
         """View → UI Scale: discrete steps + Zoom In/Out/Reset shortcuts."""
-        scale = view.addMenu("UI Scale")
+        scale = view.addMenu(QCoreApplication.translate("MainWindow", "UI Scale"))
         scale.setToolTipsVisible(True)
         self._scale_group = QActionGroup(self)
         self._scale_group.setExclusive(True)
@@ -557,8 +696,16 @@ class MainWindow(QMainWindow):
             else (1.0,)
         )
         for s in steps:
-            act = QAction(f"{round(s * 100)}%", self, checkable=True)
-            act.setToolTip("Scale all text and controls by this amount.")
+            act = QAction(
+                f"{round(s * 100)}%",
+                self,
+                checkable=True,
+            )
+            act.setToolTip(
+                QCoreApplication.translate(
+                    "MainWindow", "Scale all text and controls by this amount."
+                )
+            )
             act.triggered.connect(lambda _c, f=s: self._set_scale(f))
             self._scale_group.addAction(act)
             scale.addAction(act)
@@ -566,12 +713,27 @@ class MainWindow(QMainWindow):
         self._refresh_scale_checks()
 
         view.addSeparator()
-        zin = _action(self, "Zoom In", lambda: self._nudge_scale(1), "Ctrl+=")
-        zin.setToolTip("Make text and controls larger.")
-        zout = _action(self, "Zoom Out", lambda: self._nudge_scale(-1), "Ctrl+-")
-        zout.setToolTip("Make text and controls smaller.")
-        zreset = _action(self, "Reset Zoom", lambda: self._nudge_scale(0), "Ctrl+0")
-        zreset.setToolTip("Return to 100%.")
+        zin = _action(
+            self,
+            QCoreApplication.translate("MainWindow", "Zoom In"),
+            lambda: self._nudge_scale(1),
+            "Ctrl+=",
+        )
+        zin.setToolTip(QCoreApplication.translate("MainWindow", "Make text and controls larger."))
+        zout = _action(
+            self,
+            QCoreApplication.translate("MainWindow", "Zoom Out"),
+            lambda: self._nudge_scale(-1),
+            "Ctrl+-",
+        )
+        zout.setToolTip(QCoreApplication.translate("MainWindow", "Make text and controls smaller."))
+        zreset = _action(
+            self,
+            QCoreApplication.translate("MainWindow", "Reset Zoom"),
+            lambda: self._nudge_scale(0),
+            "Ctrl+0",
+        )
+        zreset.setToolTip(QCoreApplication.translate("MainWindow", "Return to 100%."))
         for act in (zin, zout, zreset):
             act.setEnabled(self._theme is not None)
             view.addAction(act)
@@ -621,11 +783,15 @@ class MainWindow(QMainWindow):
 
         # USB / built-in / Continuity cameras live in their own submenu so the
         # source kinds read clearly; check to add, uncheck to remove.
-        usb = menu.addMenu("USB Cameras")
+        usb = menu.addMenu(QCoreApplication.translate("MainWindow", "USB Cameras"))
         usb.setToolTipsVisible(True)
         devices = list(getattr(self, "_usb_devices_cache", []) or [])
         if not devices:
-            label = "Scanning for USB cameras…" if self._usb_scanning else "No USB cameras found"
+            label = (
+                QCoreApplication.translate("MainWindow", "Scanning for USB cameras…")
+                if self._usb_scanning
+                else QCoreApplication.translate("MainWindow", "No USB cameras found")
+            )
             none = usb.addAction(label)
             none.setEnabled(False)
         for dev in devices:
@@ -648,13 +814,19 @@ class MainWindow(QMainWindow):
             )
             if dev.get("is_continuity"):
                 act.setToolTip(
-                    "iPhone Continuity Camera. Matched by device id so reconnects "
-                    "stay correct, but it disappears when the phone sleeps/locks."
+                    QCoreApplication.translate(
+                        "MainWindow",
+                        "iPhone Continuity Camera. Matched by device id so reconnects "
+                        "stay correct, but it disappears when the phone sleeps/locks.",
+                    )
                 )
             else:
                 act.setToolTip(
-                    "Local USB / built-in webcam. Lowest latency; CPU cost scales "
-                    "with resolution and frame rate."
+                    QCoreApplication.translate(
+                        "MainWindow",
+                        "Local USB / built-in webcam. Lowest latency; CPU cost scales "
+                        "with resolution and frame rate.",
+                    )
                 )
             act.toggled.connect(lambda checked, d=dev: self._toggle_usb_camera(d, checked))
             usb.addAction(act)
@@ -663,22 +835,27 @@ class MainWindow(QMainWindow):
             usb.addAction(
                 _action(
                     self,
-                    "Rescan",
+                    QCoreApplication.translate("MainWindow", "Rescan"),
                     self._rescan_usb,
-                    tip="Re-probe connected USB cameras.",
+                    tip=QCoreApplication.translate("MainWindow", "Re-probe connected USB cameras."),
                 )
             )
             self._refresh_usb_async()
 
         menu.addSeparator()
-        ndi = menu.addMenu("NDI Sources")
+        ndi = menu.addMenu(QCoreApplication.translate("MainWindow", "NDI Sources"))
         ndi.setToolTipsVisible(True)
         if not _safe(lambda: self._client.ndiAvailable(), False):
             # Honest, persistent reason instead of a fleeting "none found" message.
-            unavail = ndi.addAction("NDI unavailable — install cyndilib")
+            unavail = ndi.addAction(
+                QCoreApplication.translate("MainWindow", "NDI unavailable — install cyndilib")
+            )
             unavail.setEnabled(False)
             unavail.setToolTip(
-                "NDI discovery needs the 'cyndilib' package. Install it, then reopen this menu."
+                QCoreApplication.translate(
+                    "MainWindow",
+                    "NDI discovery needs the 'cyndilib' package. Install it, then reopen this menu.",
+                )
             )
         else:
             # List discovered sources directly (check to add, uncheck to remove),
@@ -695,17 +872,27 @@ class MainWindow(QMainWindow):
             ]
             hidden = len(all_sources) - len(sources)
             if not sources:
-                msg = "Scanning for NDI sources…" if self._ndi_scanning else "No NDI sources found"
+                msg = (
+                    QCoreApplication.translate("MainWindow", "Scanning for NDI sources…")
+                    if self._ndi_scanning
+                    else QCoreApplication.translate("MainWindow", "No NDI sources found")
+                )
                 placeholder = ndi.addAction(msg)
                 placeholder.setEnabled(False)
             if hidden:
                 note = ndi.addAction(
-                    f"{hidden} AutoPTZ output(s) from this Mac hidden (feedback loop)"
+                    QCoreApplication.translate(
+                        "MainWindow",
+                        "{hidden} AutoPTZ output(s) from this Mac hidden (feedback loop)",
+                    ).format(hidden=hidden)
                 )
                 note.setEnabled(False)
                 note.setToolTip(
-                    "These are AutoPTZ's own NDI output feeds from this computer. "
-                    "Re-adding them as cameras would make AutoPTZ watch itself."
+                    QCoreApplication.translate(
+                        "MainWindow",
+                        "These are AutoPTZ's own NDI output feeds from this computer. "
+                        "Re-adding them as cameras would make AutoPTZ watch itself.",
+                    )
                 )
             for src in sources:
                 name = str(src.get("name", src.get("uri", "?")))
@@ -713,8 +900,11 @@ class MainWindow(QMainWindow):
                 act = QAction(name, self, checkable=True)
                 act.setChecked(self._find_camera(uri, "") is not None)
                 act.setToolTip(
-                    "NDI network video source. Network-dependent and heavier to "
-                    "decode than a local USB camera."
+                    QCoreApplication.translate(
+                        "MainWindow",
+                        "NDI network video source. Network-dependent and heavier to "
+                        "decode than a local USB camera.",
+                    )
                 )
                 act.toggled.connect(lambda checked, s=src: self._toggle_ndi_camera(s, checked))
                 ndi.addAction(act)
@@ -723,9 +913,11 @@ class MainWindow(QMainWindow):
                 ndi.addAction(
                     _action(
                         self,
-                        "Rescan",
+                        QCoreApplication.translate("MainWindow", "Rescan"),
                         self._rescan_ndi,
-                        tip="Re-scan the network for NDI sources.",
+                        tip=QCoreApplication.translate(
+                            "MainWindow", "Re-scan the network for NDI sources."
+                        ),
                     )
                 )
                 # Refresh the cache in the background so the next open is current.
@@ -735,10 +927,13 @@ class MainWindow(QMainWindow):
         menu.addAction(
             _action(
                 self,
-                "Add Network Camera…",
+                QCoreApplication.translate("MainWindow", "Add Network Camera…"),
                 self._add_network_camera,
-                tip="Add an RTSP / ONVIF IP camera by URL. Decoding a network stream "
-                "uses more CPU than a local USB camera.",
+                tip=QCoreApplication.translate(
+                    "MainWindow",
+                    "Add an RTSP / ONVIF IP camera by URL. Decoding a network stream "
+                    "uses more CPU than a local USB camera.",
+                ),
             )
         )
 
@@ -791,7 +986,7 @@ class MainWindow(QMainWindow):
         if getattr(self, "_scan_ctx", None) is not None:
             return  # a scan is already running
         dlg = QProgressDialog(label, "", 0, 0, self)  # range 0,0 → busy spinner
-        dlg.setWindowTitle("Searching…")
+        dlg.setWindowTitle(QCoreApplication.translate("MainWindow", "Searching…"))
         dlg.setCancelButton(None)  # no cancel: the scans are short and uncancellable
         dlg.setWindowModality(Qt.WindowModal)
         dlg.setMinimumDuration(0)
@@ -824,7 +1019,7 @@ class MainWindow(QMainWindow):
             self._open_cameras_menu()
 
         self._run_scan(
-            "Re-probing USB cameras…",
+            QCoreApplication.translate("MainWindow", "Re-probing USB cameras…"),
             lambda: _safe(lambda: self._client.scanUSBCameras(), []) or [],
             _done,
         )
@@ -876,19 +1071,26 @@ class MainWindow(QMainWindow):
     def _rescan_ndi(self) -> None:
         """User-triggered NDI rescan with a visible busy indicator."""
         if not _safe(lambda: self._client.ndiAvailable(), False):
-            self.statusBar().showMessage("NDI unavailable — install cyndilib.", 8000)
+            self.statusBar().showMessage(
+                QCoreApplication.translate("MainWindow", "NDI unavailable — install cyndilib."),
+                8000,
+            )
             return
 
         def _done(sources: list) -> None:
             self._ndi_sources_cache = sources
             if not sources:
                 self.statusBar().showMessage(
-                    "No NDI sources found on the network (is an NDI source running?).", 6000
+                    QCoreApplication.translate(
+                        "MainWindow",
+                        "No NDI sources found on the network (is an NDI source running?).",
+                    ),
+                    6000,
                 )
             self._open_cameras_menu()  # reopen with the refreshed NDI list
 
         self._run_scan(
-            "Searching the network for NDI sources…",
+            QCoreApplication.translate("MainWindow", "Searching the network for NDI sources…"),
             lambda: _safe(lambda: self._client.scanNDISources(), []) or [],
             _done,
         )
@@ -1030,10 +1232,20 @@ class MainWindow(QMainWindow):
         from PySide6.QtCore import Qt as _Qt
         from PySide6.QtWidgets import QProgressDialog
 
-        version = str(getattr(info, "version", "") or "new version")
+        version = str(
+            getattr(info, "version", "") or QCoreApplication.translate("MainWindow", "new version")
+        )
         self._close_update_progress()
-        dlg = QProgressDialog(f"Downloading AutoPTZ {version}…", "", 0, 100, self)
-        dlg.setWindowTitle("Updating AutoPTZ")
+        dlg = QProgressDialog(
+            QCoreApplication.translate("MainWindow", "Downloading AutoPTZ {version}…").format(
+                version=version
+            ),
+            "",
+            0,
+            100,
+            self,
+        )
+        dlg.setWindowTitle(QCoreApplication.translate("MainWindow", "Updating AutoPTZ"))
         dlg.setWindowModality(_Qt.WindowModality.WindowModal)
         dlg.setCancelButton(None)  # the download runs to completion in the background
         dlg.setAutoClose(False)
@@ -1043,7 +1255,11 @@ class MainWindow(QMainWindow):
         dlg.setValue(0)
         self._update_progress = dlg
         dlg.show()
-        self.statusBar().showMessage(f"Downloading AutoPTZ {version}…")
+        self.statusBar().showMessage(
+            QCoreApplication.translate("MainWindow", "Downloading AutoPTZ {version}…").format(
+                version=version
+            )
+        )
 
     def _on_update_download_progress(self, done: int, total: int) -> None:
         dlg = self._update_progress
@@ -1053,10 +1269,18 @@ class MainWindow(QMainWindow):
             pct = max(0, min(100, int(done * 100 / total)))
             dlg.setRange(0, 100)
             dlg.setValue(pct)
-            dlg.setLabelText(f"Downloading AutoPTZ update…  {done >> 20} / {total >> 20} MB")
+            dlg.setLabelText(
+                QCoreApplication.translate(
+                    "MainWindow", "Downloading AutoPTZ update…  {done} / {total} MB"
+                ).format(done=done >> 20, total=total >> 20)
+            )
         else:
             dlg.setRange(0, 0)  # unknown size → keep the busy indicator
-            dlg.setLabelText(f"Downloading AutoPTZ update…  {done >> 20} MB")
+            dlg.setLabelText(
+                QCoreApplication.translate(
+                    "MainWindow", "Downloading AutoPTZ update…  {done} MB"
+                ).format(done=done >> 20)
+            )
 
     def _close_update_progress(self) -> None:
         dlg = self._update_progress
@@ -1074,20 +1298,27 @@ class MainWindow(QMainWindow):
         path = getattr(result, "path", None)
         if path is None:
             self._on_update_download_failed(
-                "The update downloaded, but no installer path was returned."
+                QCoreApplication.translate(
+                    "MainWindow", "The update downloaded, but no installer path was returned."
+                )
             )
             return
         dlg = self._update_progress
         if dlg is not None:
             dlg.setRange(0, 100)
             dlg.setValue(100)
-            dlg.setLabelText("Installing update… AutoPTZ will restart.")
+            dlg.setLabelText(
+                QCoreApplication.translate("MainWindow", "Installing update… AutoPTZ will restart.")
+            )
         try:
             launch_update(path)
         except Exception as exc:  # noqa: BLE001
             self._on_update_download_failed(str(exc))
             return
-        self.statusBar().showMessage("Update started. AutoPTZ will close now.", 5000)
+        self.statusBar().showMessage(
+            QCoreApplication.translate("MainWindow", "Update started. AutoPTZ will close now."),
+            5000,
+        )
         QTimer.singleShot(700, self._close_update_progress)
         QTimer.singleShot(900, QApplication.quit)
 
@@ -1098,8 +1329,11 @@ class MainWindow(QMainWindow):
         self.statusBar().clearMessage()
         QMessageBox.warning(
             self,
-            "Update Failed",
-            f"{message}\n\nYou can still download the installer from the Releases page.",
+            QCoreApplication.translate("MainWindow", "Update Failed"),
+            QCoreApplication.translate(
+                "MainWindow",
+                "{message}\n\nYou can still download the installer from the Releases page.",
+            ).format(message=message),
         )
 
     def _on_update_check_started(self, manual: bool) -> None:
@@ -1117,7 +1351,9 @@ class MainWindow(QMainWindow):
                 bar.setTextVisible(False)
                 self.statusBar().addWidget(bar)
                 self._update_check_busy = bar
-            self.statusBar().showMessage("Checking for updates…")
+            self.statusBar().showMessage(
+                QCoreApplication.translate("MainWindow", "Checking for updates…")
+            )
         else:
             bar = self._update_check_busy
             self._update_check_busy = None
@@ -1134,12 +1370,20 @@ class MainWindow(QMainWindow):
 
             QMessageBox.information(
                 self,
-                "Check for Updates",
-                f"You're on the latest version.\n\nAutoPTZ {_app_version()} is up to date.",
+                QCoreApplication.translate("MainWindow", "Check for Updates"),
+                QCoreApplication.translate(
+                    "MainWindow",
+                    "You're on the latest version.\n\nAutoPTZ {app_version} is up to date.",
+                ).format(app_version=_app_version()),
             )
         else:
             # Startup check: visible (so it's clearly working) but unobtrusive.
-            self.statusBar().showMessage(f"AutoPTZ {_app_version()} is up to date.", 6000)
+            self.statusBar().showMessage(
+                QCoreApplication.translate(
+                    "MainWindow", "AutoPTZ {app_version} is up to date."
+                ).format(app_version=_app_version()),
+                6000,
+            )
 
     def _on_update_check_failed(self, reason: str, manual: bool) -> None:
         self._set_update_check_busy(False)
@@ -1148,38 +1392,57 @@ class MainWindow(QMainWindow):
 
             box = QMessageBox(self)
             box.setIcon(QMessageBox.Icon.Warning)
-            box.setWindowTitle("Couldn't Check for Updates")
+            box.setWindowTitle(
+                QCoreApplication.translate("MainWindow", "Couldn't Check for Updates")
+            )
             box.setText(reason)
             box.setInformativeText(
-                "AutoPTZ couldn't reach the update server, so it can't tell whether "
-                "you're on the latest version. Check your internet connection and try again."
+                QCoreApplication.translate(
+                    "MainWindow",
+                    "AutoPTZ couldn't reach the update server, so it can't tell whether "
+                    "you're on the latest version. Check your internet connection and try again.",
+                )
             )
-            retry = box.addButton("Retry", QMessageBox.ButtonRole.AcceptRole)
-            box.addButton("Close", QMessageBox.ButtonRole.RejectRole)
+            retry = box.addButton(
+                QCoreApplication.translate("MainWindow", "Retry"), QMessageBox.ButtonRole.AcceptRole
+            )
+            box.addButton(
+                QCoreApplication.translate("MainWindow", "Close"), QMessageBox.ButtonRole.RejectRole
+            )
             box.exec()
             if box.clickedButton() is retry:
                 self._updates.check_now()
         else:
             # Startup check failure: don't interrupt; surface briefly + log.
-            self.statusBar().showMessage("Couldn't check for updates (offline?).", 6000)
+            self.statusBar().showMessage(
+                QCoreApplication.translate("MainWindow", "Couldn't check for updates (offline?)."),
+                6000,
+            )
 
     # ── saved dock layouts ───────────────────────────────────────────────────────
 
     def _populate_layouts_menu(self) -> None:
         menu = self._layouts_menu
         menu.clear()
-        save = _action(self, "Save Current Layout…", self._save_layout)
+        save = _action(
+            self,
+            QCoreApplication.translate("MainWindow", "Save Current Layout…"),
+            self._save_layout,
+        )
         save.setToolTip(
-            "A layout captures which panels are open, their docked positions, "
-            "sizes, and the active section tab."
+            QCoreApplication.translate(
+                "MainWindow",
+                "A layout captures which panels are open, their docked positions, "
+                "sizes, and the active section tab.",
+            )
         )
         save.setStatusTip(save.toolTip())
         menu.addAction(save)
         layouts = _safe(lambda: self._client.getSetting("dock_layouts", {}), {}) or {}
         if layouts:
             menu.addSeparator()
-            recall = menu.addMenu("Recall")
-            delete = menu.addMenu("Delete")
+            recall = menu.addMenu(QCoreApplication.translate("MainWindow", "Recall"))
+            delete = menu.addMenu(QCoreApplication.translate("MainWindow", "Delete"))
             for name in sorted(layouts):
                 recall.addAction(_action(self, name, lambda n=name: self._recall_layout(n)))
                 delete.addAction(_action(self, name, lambda n=name: self._delete_layout(n)))
@@ -1187,7 +1450,11 @@ class MainWindow(QMainWindow):
     def _save_layout(self) -> None:
         from PySide6.QtWidgets import QInputDialog
 
-        name, ok = QInputDialog.getText(self, "Save Layout", "Layout name:")
+        name, ok = QInputDialog.getText(
+            self,
+            QCoreApplication.translate("MainWindow", "Save Layout"),
+            QCoreApplication.translate("MainWindow", "Layout name:"),
+        )
         if not ok or not name.strip():
             return
         layouts = dict(_safe(lambda: self._client.getSetting("dock_layouts", {}), {}) or {})
@@ -1330,7 +1597,12 @@ class MainWindow(QMainWindow):
             except Exception:  # noqa: BLE001
                 log.debug("stop tracking failed for %s", cid, exc_info=True)
         if stopped:
-            self.statusBar().showMessage(f"Stopped tracking on {stopped} camera(s).", 4000)
+            self.statusBar().showMessage(
+                QCoreApplication.translate(
+                    "MainWindow", "Stopped tracking on {stopped} camera(s)."
+                ).format(stopped=stopped),
+                4000,
+            )
 
     # ── engine state ───────────────────────────────────────────────────────────
 
@@ -1358,12 +1630,16 @@ class MainWindow(QMainWindow):
             bar.setVisible(False)
             return
         if total > 0:
-            banner.setText(f"{phase or 'Starting engine'} ({started}/{total})")
+            banner.setText(
+                QCoreApplication.translate("MainWindow", "{phase} ({started}/{total})").format(
+                    phase=_translate_phase(phase), started=started, total=total
+                )
+            )
             # Determinate while cameras open; full once they're all up (warmup).
             progress.setRange(0, total)
             progress.setValue(min(started, total))
         else:
-            banner.setText(phase or "Starting engine")
+            banner.setText(_translate_phase(phase))
             # No camera count yet → indeterminate "working" sweep.
             progress.setRange(0, 0)
         bar.setVisible(True)
@@ -1377,7 +1653,11 @@ class MainWindow(QMainWindow):
     def _on_model_download_progress(self, label: str, value: int, total: int) -> None:
         total = max(1, int(total))
         value = max(0, min(total, int(value)))
-        self.statusBar().showMessage(f"{label} ({value}/{total})")
+        self.statusBar().showMessage(
+            QCoreApplication.translate("MainWindow", "{label} ({value}/{total})").format(
+                label=label, value=value, total=total
+            )
+        )
 
     def _on_model_download_finished(self, ok: bool, message: str) -> None:
         self.statusBar().showMessage(message, 7000 if ok else 10000)
@@ -1573,6 +1853,21 @@ class _ScanTask(QObject):
             log.debug("scan task failed", exc_info=True)
             result = []
         self.done.emit(result)
+
+
+# Startup phases are produced by the engine (English); mark them for translation.
+_STARTUP_PHASES = (
+    QT_TRANSLATE_NOOP("EngineClient", "Starting engine"),
+    QT_TRANSLATE_NOOP("EngineClient", "Opening cameras"),
+    QT_TRANSLATE_NOOP("EngineClient", "Starting detection"),
+    QT_TRANSLATE_NOOP("EngineClient", "Ready"),
+    QT_TRANSLATE_NOOP("EngineClient", "Startup failed"),
+)
+
+
+def _translate_phase(phase: str) -> str:
+    """Translate an engine startup phase for the banner (``Starting engine`` if empty)."""
+    return QCoreApplication.translate("EngineClient", phase or "Starting engine")
 
 
 def _action(

@@ -8,7 +8,7 @@ release the thumb springs back to centre and a final ``(0, 0)`` is emitted.
 
 from __future__ import annotations
 
-from PySide6.QtCore import QPointF, Qt, QTimer, Signal
+from PySide6.QtCore import QCoreApplication, QPointF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPaintEvent
 from PySide6.QtWidgets import QWidget
 
@@ -30,8 +30,11 @@ class JoystickPad(QWidget):
         self._dragging = False
         self.setCursor(Qt.CursorShape.OpenHandCursor)
         self.setToolTip(
-            "Manual PTZ joystick — drag to pan/tilt the camera; release to stop. "
-            "Holding it briefly pauses auto-tracking."
+            QCoreApplication.translate(
+                "JoystickPad",
+                "Manual PTZ joystick — drag to pan/tilt the camera; release to stop. "
+                "Holding it briefly pauses auto-tracking.",
+            )
         )
         # Re-emit the held vector so continuous-velocity commands keep flowing.
         self._repeat = QTimer(self)

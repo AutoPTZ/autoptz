@@ -12,7 +12,7 @@ import logging
 import re
 from typing import Any
 
-from PySide6.QtCore import QSize, Qt, QTimer
+from PySide6.QtCore import QT_TRANSLATE_NOOP, QCoreApplication, QSize, Qt, QTimer
 from PySide6.QtWidgets import (
     QFormLayout,
     QHBoxLayout,
@@ -66,7 +66,9 @@ class CameraInfoPanel(QWidget):
         self._col.setSpacing(6)
         scroll.setWidget(body)
 
-        self._empty = QLabel("Select a camera to view its info")
+        self._empty = QLabel(
+            QCoreApplication.translate("CameraInfoPanel", "Select a camera to view its info")
+        )
         self._empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._col.addWidget(self._empty)
 
@@ -138,104 +140,154 @@ class CameraInfoPanel(QWidget):
     # ── construction ─────────────────────────────────────────────────────────────
 
     _GROUPS: list[tuple[str, list[str]]] = [
-        ("Tracking", ["Following", "Match", "Lock", "People in view"]),
-        ("Identity", ["Display name", "Source", "Address"]),
         (
-            "Stream",
+            QT_TRANSLATE_NOOP("CameraInfoPanel", "Tracking"),
             [
-                "Resolution",
-                "Live fps",
-                "Health",
-                "Dropped frames",
-                "Est. source drops",
-                "Delivered / source",
-                "Duplicate / stale",
-                "NDI recv drops",
-                "NDI connections",
-                "NDI queue depth",
-                "NDI format",
-                "NDI buffer",
-                "NDI conversion",
-                "NDI copy",
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Following"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Match"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Lock"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "People in view"),
             ],
         ),
         (
-            "Runtime",
+            QT_TRANSLATE_NOOP("CameraInfoPanel", "Identity"),
             [
-                "Target fps",
-                "Frame budget",
-                "Runtime load",
-                "Setting cost",
-                "Quality floor",
-                "Quality active",
-                "Quality reason",
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Display name"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Source"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Address"),
             ],
         ),
         (
-            "Models",
+            QT_TRANSLATE_NOOP("CameraInfoPanel", "Stream"),
             [
-                "Detector model",
-                "Detector tier",
-                "Model switch",
-                "Tracker backend",
-                "Tracker switch",
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Resolution"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Live fps"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Health"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Dropped frames"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Est. source drops"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Delivered / source"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Duplicate / stale"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "NDI recv drops"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "NDI connections"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "NDI queue depth"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "NDI format"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "NDI buffer"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "NDI conversion"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "NDI copy"),
             ],
         ),
         (
-            "Services",
+            QT_TRANSLATE_NOOP("CameraInfoPanel", "Runtime"),
             [
-                "Detector service",
-                "Tracker service",
-                "ReID",
-                "Face",
-                "Pose",
-                "Framing",
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Target fps"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Frame budget"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Runtime load"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Setting cost"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Quality floor"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Quality active"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Quality reason"),
             ],
         ),
         (
-            "Performance",
+            QT_TRANSLATE_NOOP("CameraInfoPanel", "Models"),
             [
-                "Ingest",
-                "Detector stage",
-                "Tracker stage",
-                "Face stage",
-                "Pose stage",
-                "Latency",
-                "End-to-end latency",
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Detector model"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Detector tier"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Model switch"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Tracker backend"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Tracker switch"),
             ],
         ),
-        ("PTZ", ["Backend"]),
-        ("Engine", ["Inference EP"]),
+        (
+            QT_TRANSLATE_NOOP("CameraInfoPanel", "Services"),
+            [
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Detector service"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Tracker service"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "ReID"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Face"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Pose"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Framing"),
+            ],
+        ),
+        (
+            QT_TRANSLATE_NOOP("CameraInfoPanel", "Performance"),
+            [
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Ingest"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Detector stage"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Tracker stage"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Face stage"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Pose stage"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Latency"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "End-to-end latency"),
+            ],
+        ),
+        (
+            QT_TRANSLATE_NOOP("CameraInfoPanel", "PTZ"),
+            [QT_TRANSLATE_NOOP("CameraInfoPanel", "Backend")],
+        ),
+        (
+            QT_TRANSLATE_NOOP("CameraInfoPanel", "Engine"),
+            [QT_TRANSLATE_NOOP("CameraInfoPanel", "Inference EP")],
+        ),
     ]
 
     # Plain-English help for each group, shown via a "?" badge on its header so
     # the live numbers are self-explanatory.
     _GROUP_HELP: dict[str, str] = {
-        "Tracking": "Who the camera is following right now: the locked person (or "
-        "“no target”), the match confidence, lock state, and how many "
-        "people are currently in view.",
-        "Identity": "The camera's display name and where its video comes from "
-        "(source type and address; credentials are hidden).",
-        "Stream": "Live video health: current resolution, measured frames per "
-        "second, an overall health flag, and how many frames have been "
-        "dropped.",
-        "Runtime": "Effective runtime choices: FPS budget, load against that "
-        "budget, active quality level, and the reason for the current "
-        "auto/manual setting.",
-        "Models": "The shared detector model and per-camera tracker backend in "
-        "effect, including any current or recent switch.",
-        "Services": "Enabled/active service state for this selected camera. "
-        "Disabled or stale services keep their last-known timing "
-        "ghosted instead of pretending they are 0 ms.",
-        "Performance": "Per-stage processing time. Rows show last + rolling "
-        "average by default, with Disabled/Stale labels when a "
-        "service is off or no longer fresh.",
-        "PTZ": "The pan/tilt/zoom backend in use for this camera (NDI, ONVIF, "
-        "VISCA-IP/USB, or auto).",
-        "Detection": "The detection settings in effect: quality floor, the "
-        "tracking algorithm, and how often the detector runs (every "
-        "N frames).",
-        "Engine": "The ONNX Runtime execution provider doing inference (e.g. CoreML / CUDA / CPU).",
+        "Tracking": QT_TRANSLATE_NOOP(
+            "CameraInfoPanel",
+            "Who the camera is following right now: the locked person (or "
+            "“no target”), the match confidence, lock state, and how many "
+            "people are currently in view.",
+        ),
+        "Identity": QT_TRANSLATE_NOOP(
+            "CameraInfoPanel",
+            "The camera's display name and where its video comes from "
+            "(source type and address; credentials are hidden).",
+        ),
+        "Stream": QT_TRANSLATE_NOOP(
+            "CameraInfoPanel",
+            "Live video health: current resolution, measured frames per "
+            "second, an overall health flag, and how many frames have been "
+            "dropped.",
+        ),
+        "Runtime": QT_TRANSLATE_NOOP(
+            "CameraInfoPanel",
+            "Effective runtime choices: FPS budget, load against that "
+            "budget, active quality level, and the reason for the current "
+            "auto/manual setting.",
+        ),
+        "Models": QT_TRANSLATE_NOOP(
+            "CameraInfoPanel",
+            "The shared detector model and per-camera tracker backend in "
+            "effect, including any current or recent switch.",
+        ),
+        "Services": QT_TRANSLATE_NOOP(
+            "CameraInfoPanel",
+            "Enabled/active service state for this selected camera. "
+            "Disabled or stale services keep their last-known timing "
+            "ghosted instead of pretending they are 0 ms.",
+        ),
+        "Performance": QT_TRANSLATE_NOOP(
+            "CameraInfoPanel",
+            "Per-stage processing time. Rows show last + rolling "
+            "average by default, with Disabled/Stale labels when a "
+            "service is off or no longer fresh.",
+        ),
+        "PTZ": QT_TRANSLATE_NOOP(
+            "CameraInfoPanel",
+            "The pan/tilt/zoom backend in use for this camera (NDI, ONVIF, VISCA-IP/USB, or auto).",
+        ),
+        "Detection": QT_TRANSLATE_NOOP(
+            "CameraInfoPanel",
+            "The detection settings in effect: quality floor, the "
+            "tracking algorithm, and how often the detector runs (every "
+            "N frames).",
+        ),
+        "Engine": QT_TRANSLATE_NOOP(
+            "CameraInfoPanel",
+            "The ONNX Runtime execution provider doing inference (e.g. CoreML / CUDA / CPU).",
+        ),
     }
 
     def _build_groups(self, col: QVBoxLayout) -> None:
@@ -243,10 +295,10 @@ class CameraInfoPanel(QWidget):
             head = QHBoxLayout()
             head.setContentsMargins(0, 0, 0, 0)
             head.setSpacing(6)
-            head.addWidget(section_label(title))
+            head.addWidget(section_label(QCoreApplication.translate("CameraInfoPanel", title)))
             tip = self._GROUP_HELP.get(title)
             if tip:
-                head.addWidget(HelpBadge(tip))
+                head.addWidget(HelpBadge(QCoreApplication.translate("CameraInfoPanel", tip)))
             head.addStretch(1)
             col.addLayout(head)
             form = QFormLayout()
@@ -255,7 +307,7 @@ class CameraInfoPanel(QWidget):
             form.setVerticalSpacing(4)
             form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)
             for key in keys:
-                k = QLabel(key)
+                k = QLabel(QCoreApplication.translate("CameraInfoPanel", key))
                 self._keys.append(k)
                 self._key_labels[key] = k
                 v = QLabel("—")
@@ -303,7 +355,10 @@ class CameraInfoPanel(QWidget):
         self._set("Display name", cfg.get("name", "—"))
         # Prefer the friendly source kind ("Built-in"/"Continuity Camera"/…) over
         # the bare "usb" type; fall back to the type when no label was captured.
-        self._set("Source", src.get("source_label") or src.get("type", "—"))
+        self._set(
+            "Source",
+            src.get("source_label") or src.get("type", "—"),
+        )
         # For USB the raw address is the opaque usb://N index — show the stable
         # device id instead when we have one; otherwise the sanitized address.
         usb_with_uid = src.get("type") == "usb" and src.get("unique_id")
@@ -312,13 +367,22 @@ class CameraInfoPanel(QWidget):
             str(src.get("unique_id")) if usb_with_uid else _sanitize(src.get("address", "")),
         )
         self._set("Backend", ptz_cfg.get("backend", "auto"))
-        self._set("Tracker backend", track_cfg.get("tracker", "—"))
+        self._set(
+            "Tracker backend",
+            track_cfg.get("tracker", "—"),
+        )
 
         if not running or rec is None:
             for k in self._vals:
                 if k in {"Display name", "Source", "Address", "Backend", "Tracker backend"}:
                     continue
-                self._set(k, "engine stopped" if not running else "—", color=T.CURRENT.muted)
+                self._set(
+                    k,
+                    QCoreApplication.translate("CameraInfoPanel", "engine stopped")
+                    if not running
+                    else "—",
+                    color=T.CURRENT.muted,
+                )
             return
 
         tel = getattr(rec, "telemetry", None)
@@ -328,28 +392,48 @@ class CameraInfoPanel(QWidget):
 
         self._set(
             "Following",
-            (target.get("identity") or f"ID {target.get('track_id')}") if target else "no target",
+            (target.get("identity") or f"ID {target.get('track_id')}")
+            if target
+            else QCoreApplication.translate("CameraInfoPanel", "no target"),
             color=T.TRACKING if target else T.CURRENT.subtext,
         )
         conf = target.get("confidence") if target else None
         self._set(
-            "Match", f"{round(conf * 100)}%" if isinstance(conf, int | float) and conf > 0 else "—"
+            "Match",
+            f"{round(conf * 100)}%" if isinstance(conf, int | float) and conf > 0 else "—",
         )
         status_headline = str(getattr(getattr(tel, "tracking_status", None), "headline", "") or "")
         self._set(
             "Lock",
-            status_headline or ("Locked" if target else "Searching"),
+            status_headline
+            or (
+                QCoreApplication.translate("CameraInfoPanel", "Locked")
+                if target
+                else QCoreApplication.translate("CameraInfoPanel", "Searching")
+            ),
             color=T.TRACKING if target else T.WARNING if status_headline else T.CURRENT.subtext,
         )
         self._set("People in view", str(len(tracks)))
 
         self._set(
             "Resolution",
-            getattr(rec, "resolution", "") or ("waiting for video…" if not streaming else "—"),
+            getattr(rec, "resolution", "")
+            or (
+                QCoreApplication.translate("CameraInfoPanel", "waiting for video…")
+                if not streaming
+                else "—"
+            ),
         )
         fps = float(getattr(rec, "fps", 0.0) or 0.0)
         self._set(
-            "Live fps", f"{fps:.1f} fps" if fps > 0 else ("waiting…" if not streaming else "0 fps")
+            "Live fps",
+            f"{fps:.1f} fps"
+            if fps > 0
+            else (
+                "waiting…"
+                if not streaming
+                else QCoreApplication.translate("CameraInfoPanel", "0 fps")
+            ),
         )
         health = str(getattr(rec, "health", "ok"))
         self._set(
@@ -357,7 +441,10 @@ class CameraInfoPanel(QWidget):
             health,
             color=T.TRACKING if health == "ok" else T.ERROR if health == "error" else T.WARNING,
         )
-        self._set("Dropped frames", str(getattr(rec, "dropped_frames", 0)))
+        self._set(
+            "Dropped frames",
+            str(getattr(rec, "dropped_frames", 0)),
+        )
 
         # Phase 0a per-source delivery telemetry.
         drops_est = int(getattr(rec, "frames_dropped_est", 0) or 0)
@@ -371,7 +458,10 @@ class CameraInfoPanel(QWidget):
         show_rates = src_fps > 0
         self._set_row_visible("Delivered / source", show_rates)
         if show_rates:
-            self._set("Delivered / source", f"{deliv_fps:.1f} / {src_fps:.1f} fps")
+            self._set(
+                "Delivered / source",
+                f"{deliv_fps:.1f} / {src_fps:.1f} fps",
+            )
         duplicate_frames = int(getattr(rec, "duplicate_frames", 0) or 0)
         stale_frames = int(getattr(rec, "stale_frames", 0) or 0)
         show_stale = duplicate_frames > 0 or stale_frames > 0
@@ -396,7 +486,10 @@ class CameraInfoPanel(QWidget):
         show_connections = ndi_connections >= 0
         self._set_row_visible("NDI connections", show_connections)
         if show_connections:
-            self._set("NDI connections", str(ndi_connections))
+            self._set(
+                "NDI connections",
+                str(ndi_connections),
+            )
         # -1 == the source exposes no queue; omit the row entirely so non-NDI /
         # no-queue sources don't show a confusing "-1".
         queue_depth = int(getattr(rec, "ndi_queue_depth", -1))
@@ -417,7 +510,10 @@ class CameraInfoPanel(QWidget):
         show_conversion = conversion_ms > 0.0
         self._set_row_visible("NDI conversion", show_conversion)
         if show_conversion:
-            self._set("NDI conversion", f"{conversion_ms:.2f} ms")
+            self._set(
+                "NDI conversion",
+                f"{conversion_ms:.2f} ms",
+            )
         copy_ms = float(getattr(rec, "ndi_copy_ms", 0.0) or 0.0)
         show_copy = copy_ms > 0.0
         self._set_row_visible("NDI copy", show_copy)
@@ -427,9 +523,19 @@ class CameraInfoPanel(QWidget):
         target_fps = float(getattr(tel, "target_fps", 0.0) or src.get("fps", 30.0) or 30.0)
         budget_ms = float(getattr(tel, "frame_budget_ms", 0.0) or (1000.0 / max(1.0, target_fps)))
         self._set("Target fps", f"{target_fps:.0f} fps")
-        self._set("Frame budget", f"{budget_ms:.1f} ms/frame")
-        self._set("Runtime load", *_runtime_load(tel, budget_ms))
-        self._set("Setting cost", _setting_cost(tel), color=T.CURRENT.subtext)
+        self._set(
+            "Frame budget",
+            f"{budget_ms:.1f} ms/frame",
+        )
+        self._set(
+            "Runtime load",
+            *_runtime_load(tel, budget_ms),
+        )
+        self._set(
+            "Setting cost",
+            _setting_cost(tel),
+            color=T.CURRENT.subtext,
+        )
 
         qs = getattr(tel, "quality_state", None)
         floor = _field(qs, "floor", track_cfg.get("quality_floor", "—"))
@@ -446,10 +552,24 @@ class CameraInfoPanel(QWidget):
         except (TypeError, ValueError):
             pass
         diverged = str(floor) == "auto" and str(active) not in ("auto", "—", "")
-        self._set("Quality active", active_txt, color=T.WARNING if diverged else None)
-        self._set("Quality reason", _field(qs, "reason", "—"), color=T.CURRENT.subtext)
-        self._set("Detector model", _field(qs, "detector_model", "—") or "—")
-        self._set("Detector tier", _field(qs, "detector_tier", "—") or "—")
+        self._set(
+            "Quality active",
+            active_txt,
+            color=T.WARNING if diverged else None,
+        )
+        self._set(
+            "Quality reason",
+            _field(qs, "reason", "—"),
+            color=T.CURRENT.subtext,
+        )
+        self._set(
+            "Detector model",
+            _field(qs, "detector_model", "—") or "—",
+        )
+        self._set(
+            "Detector tier",
+            _field(qs, "detector_tier", "—") or "—",
+        )
         self._set(
             "Model switch",
             _switch_text(getattr(tel, "model_switch", None)),
@@ -472,13 +592,31 @@ class CameraInfoPanel(QWidget):
             text, color = _service_text(tel, key)
             self._set(label, text, color=color)
 
-        self._set("Ingest", *_stage_text(tel, "ingest", "ingest_ms"))
-        self._set("Detector stage", *_stage_text(tel, "detect", "detect_ms"))
-        self._set("Tracker stage", *_stage_text(tel, "track", "track_ms"))
-        self._set("Face stage", *_stage_text(tel, "face", "face_ms"))
-        self._set("Pose stage", *_stage_text(tel, "pose", "pose_ms"))
+        self._set(
+            "Ingest",
+            *_stage_text(tel, "ingest", "ingest_ms"),
+        )
+        self._set(
+            "Detector stage",
+            *_stage_text(tel, "detect", "detect_ms"),
+        )
+        self._set(
+            "Tracker stage",
+            *_stage_text(tel, "track", "track_ms"),
+        )
+        self._set(
+            "Face stage",
+            *_stage_text(tel, "face", "face_ms"),
+        )
+        self._set(
+            "Pose stage",
+            *_stage_text(tel, "pose", "pose_ms"),
+        )
         lat = int(getattr(rec, "latency_ms", 0) or 0)
-        self._set("Latency", f"{lat} ms" if lat > 0 else "—")
+        self._set(
+            "Latency",
+            f"{lat} ms" if lat > 0 else "—",
+        )
         # Phase 0b end-to-end control dead time — 0.0 until the probe runs, so
         # hide the row entirely until there's a real measurement.
         e2e = float(getattr(rec, "end_to_end_ms", 0.0) or 0.0)
