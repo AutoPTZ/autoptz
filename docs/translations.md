@@ -66,8 +66,10 @@ names/descriptions) remain in English.
 
 ## Translated documentation
 
-Brazilian Portuguese versions of the README and of the installation, configuration and
-troubleshooting guides live in [`README.pt-BR.md`](../README.pt-BR.md) and `docs/pt-BR/`. They
-are plain Markdown translations of the English pages (the English version wins on any
-discrepancy); update them when the English originals change. The performance, building,
-architecture and flags pages are English only.
+Brazilian Portuguese versions of the README, CONTRIBUTING and the installation, configuration,
+performance, building, architecture, flags and troubleshooting guides live in
+[`README.pt-BR.md`](../README.pt-BR.md), [`CONTRIBUTING.pt-BR.md`](../CONTRIBUTING.pt-BR.md) and
+`docs/pt-BR/`. They are plain Markdown translations of the English pages (the English version
+wins on any discrepancy); update them when the English originals change. Internal planning and
+research notes (`MASTER-PLAN.md`, `docs/engineering/`, `docs/release/`, `docs/research/`,
+`docs/review/`) are English only.

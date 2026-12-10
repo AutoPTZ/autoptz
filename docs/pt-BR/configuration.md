@@ -62,12 +62,12 @@ ponto de partida validado e adequado para transmissões; um conceito = um contro
 | Ajuste | Padrão | Observações |
 | --- | --- | --- |
 | `force_ep` | auto | Fixa um provedor de execução (por exemplo `CoreMLExecutionProvider`); volta ao automático se não estiver disponível. |
-| `precision` | `auto` | `auto`/`fp32`/`fp16`/`int8`. Os EPs aceleradores usam FP16, a menos que se force fp32; a CPU é sempre fp32; `int8` executa um detector quantizado (veja [Desempenho](../performance.md)). |
+| `precision` | `auto` | `auto`/`fp32`/`fp16`/`int8`. Os EPs aceleradores usam FP16, a menos que se force fp32; a CPU é sempre fp32; `int8` executa um detector quantizado (veja [Desempenho](performance.md)). |
 | `detector_model_tier` | `auto` | Modelo de detector compartilhado por todas as câmeras (painel Serviços). `auto` escolhe Rápido (YOLO11n); `fast`/`balanced`/`medium` correspondem a YOLO11n/s/m — maior detecta melhor, mas custa mais. Na interface aparece como Auto / Rápido / Equilibrado / Preciso. |
 | `max_workers` | `4` | Workers de câmera em paralelo (também influencia o limite de threads por worker). |
 | `intra_op_threads` | auto | Substitui as threads intra-op do ORT por worker (auto = núcleos ÷ câmeras). |
 
-Veja [Desempenho](../performance.md) para saber como esses ajustes interagem com o
+Veja [Desempenho](performance.md) para saber como esses ajustes interagem com o
 seu acelerador.
 
 ## Substituições por variáveis de ambiente
@@ -83,7 +83,7 @@ seu acelerador.
 
 Toda a superfície de flags `AUTOPTZ_*` — incluindo as flags experimentais
 gerenciadas em **Ajuda → Recursos experimentais…** — está documentada em
-[flags.md](../flags.md) (em inglês).
+[flags.md](flags.md).
 
 ## Início automático do motor
 

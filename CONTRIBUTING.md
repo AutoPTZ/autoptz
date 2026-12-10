@@ -1,5 +1,7 @@
 # Contributing to AutoPTZ
 
+**English** · [Português (Brasil)](CONTRIBUTING.pt-BR.md)
+
 Thanks for helping! This guide covers local setup and the checks CI enforces.
 
 ## Setup

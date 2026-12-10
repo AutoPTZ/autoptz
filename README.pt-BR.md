@@ -8,15 +8,14 @@
 
 [English](README.md) · **Português (Brasil)**
 
-[Instalação](docs/pt-BR/installation.md) · [Configuração](docs/pt-BR/configuration.md) · [Desempenho](docs/performance.md) · [Compilação](docs/building.md) · [Arquitetura](docs/architecture.md) · [Solução de problemas](docs/pt-BR/troubleshooting.md)
+[Instalação](docs/pt-BR/installation.md) · [Configuração](docs/pt-BR/configuration.md) · [Desempenho](docs/pt-BR/performance.md) · [Compilação](docs/pt-BR/building.md) · [Arquitetura](docs/pt-BR/architecture.md) · [Solução de problemas](docs/pt-BR/troubleshooting.md)
 
 </div>
 
 ---
 
 > Esta é a tradução em português do [README original](README.md). Em caso de
-> divergência, vale a versão em inglês. As páginas sem versão em português
-> (Desempenho, Compilação, Arquitetura) abrem em inglês.
+> divergência, vale a versão em inglês.
 
 O AutoPTZ é um aplicativo de desktop multiplataforma (Qt Widgets nativo / PySide6)
 que executa, para cada câmera, um pipeline de visão em tempo real — **detectar →
@@ -39,7 +38,7 @@ visualização ao vivo sempre continua funcionando).
 - **Roda em qualquer lugar, com rapidez** — o ONNX Runtime escolhe o melhor
   acelerador de cada plataforma (Apple CoreML, NVIDIA TensorRT/CUDA, DirectML no
   Windows, Intel OpenVINO, CPU) com ajustes por EP (FP16, cache persistente de
-  engines do TensorRT, otimização completa do grafo). Veja [Desempenho](docs/performance.md).
+  engines do TensorRT, otimização completa do grafo). Veja [Desempenho](docs/pt-BR/performance.md).
 - **Backends PTZ** — VISCA via USB, VISCA via IP, ONVIF e NDI.
 - **Interface multilíngue** — inglês e português do Brasil; escolha em
   **Exibir → Idioma** (veja [Traduções](docs/translations.md)).
@@ -89,14 +88,14 @@ python tools/install.py --accelerator cpu --editable
 ```
 
 Só é possível ter um wheel `onnxruntime*` instalado por vez — veja
-[Desempenho](docs/performance.md).
+[Desempenho](docs/pt-BR/performance.md).
 
 ## Instaladores
 
 Os instaladores prontos são publicados na
 [página de Releases](https://github.com/AutoPTZ/autoptz/releases): um `.dmg` para
 macOS, um instalador (`.exe`) para Windows e um `AppImage` para Linux. Para
-compilá-los você mesmo, veja [docs/building.md](docs/building.md).
+compilá-los você mesmo, veja [docs/pt-BR/building.md](docs/pt-BR/building.md).
 
 Depois de instalar, **Ajuda → Atualizações → Verificar agora…** baixa o arquivo
 correspondente ao seu sistema, abre-o e fecha o AutoPTZ para que a atualização
@@ -109,12 +108,13 @@ página do release.
 | --- | --- |
 | [Instalação](docs/pt-BR/installation.md)   | A partir do código-fonte e instaladores prontos, por plataforma. |
 | [Configuração](docs/pt-BR/configuration.md) | Todos os ajustes: nível do detector, intervalo de detecção, enquadramento, suavização, ganhos do PTZ. |
-| [Desempenho](docs/performance.md)           | Matriz de dispositivos/precisão multiplataforma e o benchmark `ep_compare` (em inglês). |
-| [Compilação](docs/building.md)              | Pacotes PyInstaller → DMG / instalador do Windows / AppImage (em inglês). |
-| [Arquitetura](docs/architecture.md)         | Mapa de módulos e fluxo de dados por quadro (em inglês). |
+| [Desempenho](docs/pt-BR/performance.md)     | Matriz de dispositivos/precisão multiplataforma e o benchmark `ep_compare`. |
+| [Compilação](docs/pt-BR/building.md)        | Pacotes PyInstaller → DMG / instalador do Windows / AppImage. |
+| [Arquitetura](docs/pt-BR/architecture.md)   | Mapa de módulos e fluxo de dados por quadro. |
 | [Solução de problemas](docs/pt-BR/troubleshooting.md) | Problemas comuns (sem caixas, câmera errada, rastreamento lento). |
 | [Traduções](docs/translations.md)           | Idiomas da interface (inglês, português do Brasil) e como adicionar ou atualizar um. |
-| [Contribuindo](CONTRIBUTING.md)             | Ambiente de desenvolvimento, verificações de lint/tipos/testes, política de branches (em inglês). |
+| [Contribuindo](CONTRIBUTING.pt-BR.md)       | Ambiente de desenvolvimento, verificações de lint/tipos/testes, política de branches. |
+| [Flags de ambiente](docs/pt-BR/flags.md)    | Todas as variáveis `AUTOPTZ_*` lidas pelo app. |
 
 ## Licença e modelos
 

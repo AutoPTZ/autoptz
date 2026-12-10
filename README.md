@@ -104,7 +104,7 @@ your OS asset, AutoPTZ opens the release page instead.
 | [Architecture](docs/architecture.md)   | Module map and the per-frame data flow. |
 | [Troubleshooting](docs/troubleshooting.md) | Common issues (no boxes, wrong camera, slow tracking). |
 | [Translations](docs/translations.md)   | UI languages (English, Português do Brasil) and how to add or update one. |
-| [Português (Brasil)](README.pt-BR.md)  | Portuguese README, installation, configuration and troubleshooting (`docs/pt-BR/`). |
+| [Português (Brasil)](README.pt-BR.md)  | Full Portuguese documentation set: README, guides, flags and contributing (`docs/pt-BR/`, `CONTRIBUTING.pt-BR.md`). |
 | [Contributing](CONTRIBUTING.md)        | Dev setup, lint/type/test gates, branch policy. |
 
 ## License And Models

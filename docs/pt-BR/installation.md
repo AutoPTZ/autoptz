@@ -102,7 +102,7 @@ ou `requirements/openvino.txt`.
   `--accelerator nvidia` somente em máquinas com CUDA 12.x + cuDNN 9.x (e
   TensorRT 10.x, se quiser usar o TensorRT).
 - **Linux** — instale as bibliotecas de sistema do Qt: `libegl1 libgl1
-  libxkbcommon0 libdbus-1-3` e o conjunto `libxcb-*` (veja `docs/building.md`).
+  libxkbcommon0 libdbus-1-3` e o conjunto `libxcb-*` (veja [building.md](building.md)).
 
 ### Configuração dos modelos
 
