@@ -127,7 +127,9 @@ def test_network_ptz_status_never_uses_position_query():
     )
     status = camera._ptz_state()
     assert not calls and status.backend == "visca_ip"
-    assert transport_label("auto", SimpleNamespace(ptz=status)) == "Auto → VISCA IP · Traditional TCP"
+    assert (
+        transport_label("auto", SimpleNamespace(ptz=status)) == "Auto → VISCA IP · Traditional TCP"
+    )
 
 
 def test_transcode_eviction_skips_builds_and_telemetry_cap_preserves_old_data(tmp_path):
