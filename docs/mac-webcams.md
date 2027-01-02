@@ -17,7 +17,7 @@ Per-source webcams send video only, up to 1280 × 720 at 30 fps. The full shot f
 
 ## Platform checks
 
-- **Mac** — The extension and sender build for Intel and Apple Silicon. The extension targets macOS 13 or newer. The main app has [separate runtime requirements](installation.md). A signed development installation delivered [five simultaneous feeds on Apple Silicon](research/live-hardware.md#signed-mac-webcam-test). Intel hardware and a distributable build still need testing.
+- **Mac** — The extension and sender build for Intel and Apple Silicon. The extension targets macOS 13 or newer. The main app has [separate runtime requirements](installation.md). A notarized RC2 test build delivered [five simultaneous feeds on Apple Silicon](research/live-hardware.md#five-webcams-in-obs). The Intel package passed signature and notarization checks. We have not tested it on Intel hardware.
 - **Windows** — The picker suggests the first unused installed filter on enable. You can also enter an exact name. Windows keeps the filter name when you rename the source. Install additional filters if you run out. AutoPTZ does not install a system driver.
 - **Linux** — Each enabled source requests its own device with `v4l2loopback-ctl`. AutoPTZ checks the label before trying to delete a device it created. Close readers first if the kernel reports that a device is busy. For preconfigured systems without device creation access, use **Use existing loopback** for one shot.
 - Windows and Linux routing have automated tests with simulated drivers. Hardware checks are pending. For source installs using Unity Capture, v4l2loopback or the OBS driver, run `python -m pip install pyvirtualcam==0.15.0` inside the project environment.

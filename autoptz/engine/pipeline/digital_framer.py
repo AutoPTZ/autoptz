@@ -198,6 +198,8 @@ class DigitalFramer:
     _vy: float = 0.0
     _vh: float = 0.0
     _missing_since: float | None = None
+    _return_since: float | None = None
+    _return_until: float | None = None
     _tighten_after: float = 0.0
     zoom_floor: float = 0.0
     _portrait_key: tuple[int, str, int] | None = None
@@ -263,7 +265,8 @@ class DigitalFramer:
         self.subject_bottom = None
         self._portrait = None
         self._portrait_key = None
-        self._missing_since = None
+        self._missing_since = self._return_since = None
+        self._return_until = None
         self._tighten_after = 0.0
         self._vx = self._vy = self._vh = 0.0
         self._crop = None
@@ -316,6 +319,9 @@ class DigitalFramer:
             y = min(y, max(0.0, self.subject_top - self.headroom * h))
             tgt = (x, y, w, h)
         tgt = self._apply_lead(bbox, tgt, frame_w, frame_h)
+        # On re-entry a head can first appear well outside the held shot.
+        # Approach it continuously instead of snapping to the edge guard.
+        previous = self._crop
         result = self._step(tgt)
         if self.subject_top is not None and self._crop is not None:
             # During a fast approach the slow zoom filter can lag behind the
@@ -331,23 +337,88 @@ class DigitalFramer:
             if safe_y != y:
                 self._vy = 0.0
                 self._crop = (x, safe_y, w, h)
-                return (result[0], round(safe_y), result[2], result[3])
+                result = (result[0], round(safe_y), result[2], result[3])
+        if self._return_until is not None and previous is not None:
+            return self._ease_return(previous, frame_w, frame_h)
         return result
 
+    def _ease_return(
+        self, previous: tuple[float, float, float, float], frame_w: int, frame_h: int
+    ) -> tuple[int, int, int, int]:
+        """Limit even the final crown and feet corrections during reacquisition."""
+        assert self._crop is not None
+        x, y, w, h = self._crop
+        px, py, pw, ph = previous
+        step = 0.025 * self._periods
+        dx = x + (w - pw) / 2 - px
+        dy = y + (h - ph) / 2 - py
+        max_h = ph * exp(0.027 * self._periods)
+        if h <= max_h and abs(dx) <= pw * step and abs(dy) <= ph * step:
+            if (self._last_time or 0.0) >= (self._return_until or 0.0):
+                self._return_until = None
+        else:
+            h = min(h, max_h)
+            w = h * self.out_aspect
+            x = px + (pw - w) / 2 + _clamp(dx, -pw * step, pw * step)
+            y = py + (ph - h) / 2 + _clamp(dy, -ph * step, ph * step)
+            x = _clamp(x, 0, max(0, frame_w - w))
+            y = _clamp(y, 0, max(0, frame_h - h))
+            self._crop = (x, y, w, h)
+        return round(x), round(y), round(w), round(h)
+
+    def awaiting_return(self, missing: bool) -> bool:
+        """Ignore isolated redetections, without delaying first acquisition."""
+        if missing:
+            self._return_since = None
+            return True
+        if self._missing_since is None:
+            return False
+        now = self._last_time or 0.0
+        if self._return_since is None:
+            self._return_since = now
+        if now - self._return_since < 0.16:
+            return True
+        # A partial detection can be stable for several frames before the
+        # entire person appears. Keep the limiter through that transition.
+        self._return_until = now + 0.65
+        self._tighten_after = now + 0.35
+        self._missing_since = self._return_since = None
+        return False
+
     def coast(self, frame_w: int, frame_h: int) -> tuple[int, int, int, int]:
-        """Keep the last shot through brief occlusion, then ease wide."""
+        """Hold, then widen about the last subject instead of panning to centre."""
         now = self._last_time or 0.0
         if self._missing_since is None:
             self._missing_since = now
-        self.protected_height = 0.0
-        if self._crop is not None and now - self._missing_since < 0.65:
             self._vx = self._vy = self._vh = 0.0
-            return self._step(self._crop)
-        return self.full_frame(frame_w, frame_h)
+            self._prev_subj_c = None
+            self._subj_vel = (0.0, 0.0)
+        self.protected_height = 0.0
+        if self._crop is None:
+            return self.full_frame(frame_w, frame_h)
+        x, y, w, h = self._crop
+        elapsed = now - self._missing_since
+        if elapsed > 1.15:
+            # Keep the same optical centre until a sensor boundary intervenes.
+            # A 2× shot takes about 2.6 seconds to return to wide.
+            factor = min(
+                frame_w / w,
+                frame_h / h,
+                exp(0.009 * self._periods * min(1.0, (elapsed - 1.15) / 0.4)),
+            )
+            x = _clamp(x - w * (factor - 1) / 2, 0, max(0, frame_w - w * factor))
+            y = _clamp(y - h * (factor - 1) / 2, 0, max(0, frame_h - h * factor))
+            w, h = w * factor, h * factor
+            self._crop = (x, y, w, h)
+        return round(x), round(y), round(w), round(h)
 
     def full_frame(self, frame_w: int, frame_h: int) -> tuple[int, int, int, int]:
         """Ease the crop back toward the whole frame (no target to follow)."""
         self.set_sensor_size(frame_w, frame_h)
+        self._return_until = None
+        self._missing_since = self._return_since = None
+        self._tighten_after = 0.0
+        self.protected_height = 0.0
         # No subject to lead — forget the velocity so the next acquisition starts
         # clean instead of carrying stale motion.
         self._portrait = None

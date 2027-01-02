@@ -616,6 +616,7 @@ class CameraWorker:
         # the subject gestures), these survive momentary dropouts so framing
         # holds the torso box instead of snapping to the arms-inflated bbox.
         # Written only on successful estimates; cleared on target change/loss.
+        self._crop_pose: tuple[int, float, list[Any], tuple[float, float, float]] | None = None
         self._last_good_kps: list[Any] | None = None
         self._last_good_kps_track_id: int | None = None
         self._last_pose_good_t = 0.0
@@ -3385,6 +3386,14 @@ class CameraWorker:
                 self._recovery_detections = (
                     self._last_detections if self._unified_pose_active else None
                 )
+            # Full body motor aiming requires hips. A desk hides them, but
+            # owned head and shoulders still provide a reliable digital crop.
+            if kps and self.config.tracking.aim_body_mode == "torso":
+                from autoptz.engine.pipeline.framing import crop_landmarks
+
+                landmarks = crop_landmarks(kps)
+                if landmarks and self._pose_owned_by_track(kps, track, tracks):
+                    self._crop_pose = (track.track_id, now, kps, landmarks)
             if kps is not None and self._pose_keypoints_consistent(
                 kps,
                 track,
@@ -3526,6 +3535,7 @@ class CameraWorker:
         self._pose_attempt_id = None
         self._pose_keypoints = None
         self._pose_kp_track_id = None
+        self._crop_pose = None
         self._last_good_kps = None
         self._last_good_kps_track_id = None
         self._last_pose_good_t = 0.0
@@ -4644,14 +4654,15 @@ class CameraWorker:
                 and pz.digital_auto_zoom
                 and visible.y1 > 0.75 * h
                 and visible.y2 >= 0.98 * h
-                and not self._fresh_target_kps(tid)
             )
             if self._recovery_action(tid, time.monotonic()):
                 target = None
-        if coast and target is not None:
+        following = self._tracking_enabled and self._feature("tracking")
+        if following and framer.awaiting_return(coast or target is None):
             x, y, cw, ch = framer.coast(w, h)
         elif target is not None:
             anchor = None
+            pose = None
             framer.subject_top = None
             if visible is not None:
                 anchor = self._digital_aim_anchor(target, framing)
@@ -4659,13 +4670,37 @@ class CameraWorker:
                 # Full body always sizes from the matched visible person.
                 if framing == "full_body" or visible.x1 <= anchor[0] <= visible.x2:
                     framer.subject_top = float(visible.y1)
+                if self.config.tracking.aim_body_mode == "torso" and self._feature("pose"):
+                    sample = self._crop_pose
+                    if (
+                        sample
+                        and sample[0] == self._digital_primary_track_id
+                        and time.monotonic() - sample[1] < 0.6
+                    ):
+                        centre, crown, shoulder = sample[3]
+                        if (
+                            visible.x1 <= centre <= visible.x2
+                            and visible.y1 < shoulder < visible.y2
+                        ):
+                            pose = sample[2]
+                            # Snap neither to the wrist nor to a moving box
+                            # centre. Headroom already adds the hair margin.
+                            framer.subject_top = max(float(visible.y1), crown)
+                            ay = anchor[1]
+                            if framing == "full_body":
+                                ay = (framer.subject_top + visible.y2) / 2
+                            anchor = (centre, ay)
                 if pz.head_framing and framer.subject_top is not None:
                     anchor = (anchor[0], framer.subject_top)
                     framer.headroom = pz.headroom
             framer.protected_height = 0.0
             framer.subject_bottom = None
             if pz.digital_auto_zoom and framing == "full_body" and visible is not None:
-                framer.fit_visible_body(h, float(visible.y1), float(visible.y2))
+                framer.fit_visible_body(
+                    h,
+                    framer.subject_top if framer.subject_top is not None else float(visible.y1),
+                    float(visible.y2),
+                )
             elif pz.digital_auto_zoom:
                 portrait = None
                 key = None
@@ -4678,7 +4713,7 @@ class CameraWorker:
                     from autoptz.engine.pipeline.framing import portrait_span
 
                     key = (tid, framing, h)
-                    pose = self._fresh_target_kps(tid)
+                    pose = pose or self._fresh_target_kps(tid)
                     if pose:
                         portrait = portrait_span(pose, framer.subject_top, framing, h)
                 framer.auto_size(h, target[1], target[3], key, portrait)
@@ -5069,13 +5104,14 @@ class CameraWorker:
         now = time.monotonic()
         vcam_on = bool(getattr(self.config.ptz, "vcam_out", False))
         ndi_on = bool(getattr(self.config.ptz, "ndi_out", False))
-        # Independent rate gates:
-        #  • preview (~20 fps) — the SHM monitoring tile only; capping it skips the
-        #    per-frame resize/copy on faster sources (overlays come from telemetry).
-        #  • vcam / ndi (~30 fps) — real product feeds, so NOT throttled to the
-        #    preview rate; each sends up to 30 fps when its toggle is on.
+        # A 20 Hz preview samples alternating one- and two-frame steps on
+        # 30 Hz input. Keep a moving crop in cadence with the output.
+        moving_crop = self._tracking_enabled and (
+            self.config.ptz.backend == "digital" or self.config.ptz.hybrid_framing
+        )
+        preview_period = _VCAM_PUSH_MIN_PERIOD_S if moving_crop else _PREVIEW_PUSH_MIN_PERIOD_S
         preview_due = self._shm is not None and _push_due(
-            now, self._last_preview_push_t, _PREVIEW_PUSH_MIN_PERIOD_S
+            now, self._last_preview_push_t, preview_period
         )
         vcam_due = vcam_on and _push_due(now, self._last_vcam_push_t, _VCAM_PUSH_MIN_PERIOD_S)
         ndi_due = ndi_on and _push_due(now, self._last_ndi_push_t, _VCAM_PUSH_MIN_PERIOD_S)
@@ -5116,7 +5152,7 @@ class CameraWorker:
             framed = self._framed_output(frame, now=now, monitor_only=monitor_only)
             if preview_due and self._shm is not None:
                 self._last_preview_push_t = _advance_gate(
-                    now, self._last_preview_push_t, _PREVIEW_PUSH_MIN_PERIOD_S
+                    now, self._last_preview_push_t, preview_period
                 )
                 self._shm.push(self._fit_frame(framed))
             # Output sinks (vcam / NDI) send on their own pump thread: the

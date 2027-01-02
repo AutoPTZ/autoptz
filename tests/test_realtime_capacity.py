@@ -556,3 +556,42 @@ def test_full_body_does_not_punch_in_on_bottom_edge_fragment():
     ]
     cam._framed_output(np.zeros((1080, 1920, 3), np.uint8))
     assert cam._last_digital_crop_rect == (0, 0, 1920, 1080)
+
+
+def test_seated_full_body_ignores_raised_hands_without_visible_hips():
+    from autoptz.engine.pipeline.framing import Keypoint
+    from autoptz.engine.ptz.digital import DigitalPTZBackend
+
+    cam = worker()
+    cam.config = CameraConfig(
+        name="USB",
+        tracking={"framing": "full_body"},
+        ptz={"backend": "digital", "head_framing": True, "headroom": 0.11, "digital_max_zoom": 4},
+    )
+    cam._ptz_backend = DigitalPTZBackend()
+    cam._tracking_enabled = True
+    cam._target_track_id = 1
+    frame = np.zeros((1080, 1920, 3), np.uint8)
+    pose = [Keypoint(0, 0, 0)] * 17
+    pose[0] = Keypoint(960, 745, 0.95)
+    pose[5:7] = [Keypoint(866, 820, 0.95), Keypoint(1054, 820, 0.95)]
+    cam._ensure_pose = lambda: SimpleNamespace(available=True, estimate=lambda *_: pose)
+    crops = []
+    for tick in range(90):
+        raised = 20 <= tick < 60
+        top = 400 if raised else 674
+        left = 210 if raised else 800
+        pose[9] = Keypoint(left, top if raised else 960, 0.9)
+        track = TrackInfo(
+            track_id=1,
+            bbox=BBox(x1=left, y1=top, x2=1120, y2=1074),
+            aim_x=(left + 1120) / 2,
+            aim_y=(top + 1074) / 2,
+            is_target=True,
+        )
+        cam._last_tracks = [track]
+        cam._pose_aim(track, frame, time.monotonic(), tracks=[track])
+        cam._framed_output(frame, now=tick / 30)
+        crops.append(cam._last_digital_crop_rect)
+    assert crops[0][3] < 600
+    assert np.ptp(crops, axis=0).max() <= 3

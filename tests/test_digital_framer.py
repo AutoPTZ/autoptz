@@ -548,3 +548,61 @@ def test_duck_hold_and_smooth_release():
         assert rect[3] <= wide[3] <= rect[3] * 1.023 + 1
         rect = wide
     assert rect == (0, 0, 1920, 1080)
+
+
+def test_reentry_filters_false_lock_then_eases_even_the_edge_guard():
+    f = DigitalFramer(glide=True, headroom=0.11)
+    f.begin_frame(0)
+    held = f.frame_for((240, 650, 460, 1000), 1920, 1080)
+    assert held[0] < 200
+    for i in range(1, 26):
+        f.begin_frame(i / 30)
+        assert f.awaiting_return(missing=i != 10 and i < 21)
+        assert f.coast(1920, 1080) == held
+    for i in range(26, 146):
+        f.begin_frame(i / 30)
+        assert not f.awaiting_return(False)
+        f.subject_top = 35
+        f.min_frac = 0.2
+        f.fit_visible_body(1080, 35, 835)
+        shot = f.frame_for((1300, 35, 1600, 835), 1920, 1080)
+        for axis in (0, 1):
+            shift = shot[axis] - held[axis] + (shot[axis + 2] - held[axis + 2]) / 2
+            assert abs(shift) <= held[axis + 2] * 0.026 + 2
+        assert shot[3] <= held[3] * 1.028 + 1
+        held = shot
+    assert shot[1] <= 35 and shot[0] + shot[2] >= 1600
+    assert f._return_until is None
+
+
+def test_stop_cancels_reacquisition_and_initial_empty_scene_does_not_delay_lock():
+    f = DigitalFramer(glide=True)
+    f.begin_frame(0)
+    f.coast(1920, 1080)
+    assert not f.awaiting_return(False)
+    for i in range(100):
+        f.begin_frame(i / 30)
+        rect = f.frame_for((350, 200, 600, 450), 1920, 1080)
+    f.coast(1920, 1080)
+    f.begin_frame(3.4)
+    assert f.full_frame(1920, 1080)[3] > rect[3]
+    assert not f.awaiting_return(False)
+
+
+def test_reentry_can_show_a_partial_person_before_the_whole_body():
+    previous = None
+    f = DigitalFramer(glide=True, headroom=0.11)
+    for i in range(100):
+        f.begin_frame(i / 30)
+        if f.awaiting_return(10 <= i < 24):
+            shot = f.coast(1920, 1080)
+        else:
+            y = 650 if i < 31 else 40
+            f.subject_top = y
+            f.min_frac = 0.2
+            f.fit_visible_body(1080, y, 1070)
+            shot = f.frame_for((570, y, 1170, 1070), 1920, 1080)
+        if previous is not None:
+            assert shot[3] <= previous[3] * 1.028 + 1
+        previous = shot
+    assert shot[1] <= 40 and shot[1] + shot[3] >= 1070
