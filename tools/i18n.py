@@ -54,6 +54,8 @@ def generate_dynamic_strings() -> None:
                 seen.add(text)
                 lines.append(f"QT_TRANSLATE_NOOP({'ExperimentalFlags'!r}, {text!r})")
     DYNAMIC.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    if formatter := shutil.which("ruff"):
+        subprocess.run([formatter, "format", str(DYNAMIC)], cwd=ROOT, check=True)
 
 
 def sources() -> list[str]:

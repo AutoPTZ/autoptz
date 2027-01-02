@@ -106,7 +106,7 @@
         <translation>O acesso à câmera está {reason}. As câmeras USB ficarão sem sinal. As câmeras NDI/RTSP/ONVIF continuarão funcionando. Conceda acesso em Ajustes do Sistema &gt; Privacidade e Segurança &gt; Câmera e reinicie o AutoPTZ.</translation>
     </message>
     <message>
-        <source>When running AutoPTZ from source without camera access, USB cameras will show no signal. NDI/RTSP/ONVIF cameras are unaffected. Grant camera access to the terminal in System Settings &gt; Privacy &amp; Security &gt; Camera or use the packaged app, then restart AutoPTZ.</source>
+        <source>Camera access is unavailable when running AutoPTZ from source. USB cameras will show no signal. NDI/RTSP/ONVIF cameras are unaffected. Grant camera access to the terminal in System Settings &gt; Privacy &amp; Security &gt; Camera or use the packaged app, then restart AutoPTZ.</source>
         <translation>Ao executar o AutoPTZ a partir do código-fonte sem permissão de acesso à câmera, as câmeras USB ficarão sem sinal. As câmeras NDI/RTSP/ONVIF continuarão funcionando. Conceda acesso ao terminal em Ajustes do Sistema &gt; Privacidade e Segurança &gt; Câmera ou use o aplicativo empacotado e reinicie o AutoPTZ.</translation>
     </message>
     <message>

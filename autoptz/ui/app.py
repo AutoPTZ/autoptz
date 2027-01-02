@@ -167,7 +167,7 @@ def _start_engine_after_macos_camera_preflight(client: object, bridge: object | 
             # packaged AutoPTZ app, then restart.
             message = QCoreApplication.translate(
                 "App",
-                "When running AutoPTZ from source without camera access, USB cameras will show no signal. NDI/RTSP/ONVIF cameras are unaffected. Grant camera access to the terminal in System Settings > Privacy & Security > Camera or use the packaged app, then restart AutoPTZ.",
+                "Camera access is unavailable when running AutoPTZ from source. USB cameras will show no signal. NDI/RTSP/ONVIF cameras are unaffected. Grant camera access to the terminal in System Settings > Privacy & Security > Camera or use the packaged app, then restart AutoPTZ.",
             )
         log.warning(message)
         try:
