@@ -4,13 +4,31 @@ All notable changes to AutoPTZ are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project aims to
 follow [Semantic Versioning](https://semver.org/).
 
-## 2.3.0-rc2 (in development)
+## 2.3.0-rc2 — 2027-01-02
 
-- **Help → Setup guide** covers models, cameras, tracking, outputs and monitoring. Upgrades can reset tracking and experiments without deleting camera connections.
-- New cameras use Auto Crop if motor discovery fails. Automatic zoom widens for a close subject. Portrait shots use visible head and shoulder landmarks when available. Current zoom shows the actual magnification. Fixed zoom stays available.
-- Auto Crop and Hybrid ease into pans and zooms. Full body fits the visible person and returns to the wide shot when tracking loses them.
-- Compact preview and output controls. Signed Mac builds include webcam activation. Windows and Linux still use platform drivers.
-- The installer explains basic tracking and [optional body matching](docs/installation.md#optional-body-matching). RC installs check for newer candidates unless you saved a different preference.
+### Tracking and framing
+
+- New cameras switch to **Auto Crop** when no motor is found. Saved camera settings stay in place.
+- Auto Crop and Hybrid now ease into pans, zooms and direction changes. If someone ducks out, the crop holds for about a second before widening. It waits for a steady detection before following again.
+- **Full body** fits the visible person. With body pose and **Ignore raised arms** enabled, head and shoulder landmarks help keep gestures from shifting the shot, even at a desk.
+- **Maximum zoom** limits how close automatic framing can get. **Current zoom** shows the actual crop. Choose **Fixed zoom** to keep one magnification.
+- Active digital and Hybrid previews can now run at up to 30 fps.
+
+### Setup and controls
+
+- The one-screen guide stays dismissed after you finish or close it. Reopen it from **Help → Setup guide**. The optional reset keeps camera connections and outputs.
+- Double-click a slider to restore its default. Hybrid resets only the selected zone. Frame rate respects the camera limit.
+- Basic tracking works without BoxMOT. See [optional body matching](docs/installation.md#optional-body-matching). RC installs check for newer candidates unless you saved another preference.
+
+### Webcam outputs
+
+- The signed Mac app includes the camera extension. Enable **Outputs → Create webcam** and approve it once. Use **Outputs → Manage** or **Engine → Mac webcams** to stop all feeds or remove the extension.
+- Windows and Linux still need [platform drivers](docs/mac-webcams.md). OBS is optional.
+
+### Known issues
+
+- After first approval on Mac, you may need to reopen AutoPTZ and the receiving app. Extension removal was tested with simulated macOS responses.
+- An earlier five-feed Mac test showed rising resident memory and an inference error during shutdown. Long-session stability remains under investigation.
 
 ## 2.3.0-rc1
 
