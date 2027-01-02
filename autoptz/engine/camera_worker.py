@@ -4599,7 +4599,7 @@ class CameraWorker:
         if framer is None or abs(framer.out_aspect - aspect) > 1e-3:
             from autoptz.engine.pipeline.digital_framer import DigitalFramer
 
-            framer = self._digital_framer = DigitalFramer(out_aspect=aspect)
+            framer = self._digital_framer = DigitalFramer(out_aspect=aspect, glide=True)
         framer.begin_frame(time.monotonic() if now is None else now)
         framer.set_sensor_size(w, h)
         # Crop tightness AND shot-size-aware headroom follow the live "Framing"

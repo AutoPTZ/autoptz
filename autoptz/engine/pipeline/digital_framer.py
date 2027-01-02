@@ -13,8 +13,16 @@ The crop can widen to the whole frame when ``max_frac`` is 1. It stays above
 from __future__ import annotations
 
 from dataclasses import dataclass
+from math import exp
 
 from autoptz.engine.composition import zone_norm
+
+
+def _glide(error: float, velocity: float, omega: float, dt: float) -> tuple[float, float]:
+    """Exact critically damped step. Units are pixels and 30 Hz periods."""
+    tail = exp(-omega * dt)
+    slope = velocity - omega * error
+    return error + (slope * dt - error) * tail, (velocity - omega * slope * dt) * tail
 
 
 def _clamp(v: float, lo: float, hi: float) -> float:
@@ -183,6 +191,12 @@ class DigitalFramer:
     _last_time: float | None = None
     _periods: float = 1.0
 
+    # Production follows with continuous velocity. Keep the simple EMA for
+    # callers that explicitly tune its per-frame weights.
+    glide: bool = False
+    _vx: float = 0.0
+    _vy: float = 0.0
+    _vh: float = 0.0
     zoom_floor: float = 0.0
     _portrait_key: tuple[int, str, int] | None = None
     _portrait_time: float = 0.0
@@ -196,7 +210,9 @@ class DigitalFramer:
         # Allow 6% below the feet in addition to the requested headroom.
         desired = span / max(0.1, 1.0 - self.headroom - 0.06)
         self.min_frac = self.max_frac = min(1.0, max(self.min_frac, desired / height))
-        self.protected_height = max(self.zoom_floor, span / max(0.1, 1.0 - self.headroom))
+        self.protected_height = max(
+            self.zoom_floor, span if self.glide else span / max(0.1, 1.0 - self.headroom)
+        )
 
     def auto_size(
         self,
@@ -245,6 +261,7 @@ class DigitalFramer:
         self.subject_bottom = None
         self._portrait = None
         self._portrait_key = None
+        self._vx = self._vy = self._vh = 0.0
         self._crop = None
         self._following = False
         self._prev_subj_c = None
@@ -299,11 +316,15 @@ class DigitalFramer:
             # During a fast approach the slow zoom filter can lag behind the
             # subject. Protect the crown even inside the movement deadband.
             x, y, w, h = self._crop
-            ceiling = max(0.0, self.subject_top - self.headroom * h)
+            # Headroom is a composition target. Only intervene immediately
+            # when the actual crown is about to leave the frame.
+            margin = min(self.headroom, 0.015) if self.glide else self.headroom
+            ceiling = max(0.0, self.subject_top - margin * h)
             safe_y = min(y, ceiling)
             if self.subject_bottom is not None:
                 safe_y = min(frame_h - h, max(safe_y, self.subject_bottom - h))
             if safe_y != y:
+                self._vy = 0.0
                 self._crop = (x, safe_y, w, h)
                 return (result[0], round(safe_y), result[2], result[3])
         return result
@@ -380,7 +401,18 @@ class DigitalFramer:
         # the fixed-size output resize stretches the subject. Ease HEIGHT through
         # the dead-band + slower size constant, then DERIVE width from the output
         # aspect so the crop stays locked on out_aspect every frame.
-        nh = max(min(th, self.protected_height), self._ease_size(ch, th))
+        eased = self._ease_size(ch, th)
+        if self.glide:
+            # Ease both ends of a zoom. A single noisy box cannot instantly
+            # reverse the lens. Widen faster than we tighten.
+            error = th - ch if eased != ch else 0.0
+            step, self._vh = _glide(error, self._vh, 0.30 if error > 0 else 0.12, self._periods)
+            eased = _clamp(ch + step, min(ch, th), max(ch, th))
+            if abs(eased - ch - step) > 1e-6:
+                self._vh = 0.0
+        nh = max(min(th, self.protected_height), eased)
+        if nh > eased:
+            self._vh = 0.0
         nw = nh * self.out_aspect
 
         # ── Position (x, y): dead-zone hold + hysteresis on the crop CENTRE ─────
@@ -399,7 +431,17 @@ class DigitalFramer:
         elif distance > 1.0:
             self._following = True
 
-        if self._following or recenter:
+        if self.glide:
+            # Keep the previous velocity on release. It decays naturally
+            # inside the hold zone, without a hard stop or a queued frame.
+            follow = self._following or recenter
+            ex = des_cx - held_cx if follow else 0.0
+            ey = des_cy - held_cy if follow else 0.0
+            sx, self._vx = _glide(ex, self._vx, 0.41, self._periods)
+            sy, self._vy = _glide(ey, self._vy, 0.48, self._periods)
+            nx = held_cx + sx - nw * 0.5
+            ny = held_cy + sy - nh * 0.5
+        elif self._following or recenter:
             a = 1 - (1 - self.smooth) ** self._periods
             # Follow the centre, not the corner. Size changes use a slower
             # filter and must never cause an unintended pan in the other axis.

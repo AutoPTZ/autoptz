@@ -493,3 +493,41 @@ def test_stop_returns_to_exact_widest_shot_on_four_three_camera():
     for _ in range(120):
         rect = framer.full_frame(640, 480)
     assert rect == (0, 60, 640, 360)
+
+
+def test_glide_reduces_frame_acceleration_without_extra_pan_delay():
+    import math
+
+    import numpy as np
+
+    def replay(glide):
+        f = DigitalFramer(glide=glide, headroom=0.11)
+        rows = []
+        for i in range(420):
+            t = i / 30
+            noise = (-1) ** i
+            x = 960 + 380 * math.sin(2.7 * t) + noise * 16
+            y = 190 + 85 * math.sin(3.2 * t) + noise * 9
+            height = 330 + 80 * math.cos(3 * t) + noise * 12
+            f.begin_frame(t)
+            f.subject_top = y
+            f.min_frac = 0.20
+            f.fit_visible_body(1080, y, y + height)
+            left, top, w, h = f.frame_for(
+                (x - 150, y, x + 150, y + height),
+                1920,
+                1080,
+                anchor_xy=(x, y),
+                anchor_place=(0.5, 0.11),
+            )
+            assert top <= y + 1 and top + h >= y + height - 1
+            rows.append((left + w / 2, top + h / 2, h, x))
+        data = np.array(rows)
+        lag = np.argmax(np.correlate(data[:, 0] - 960, data[:, 3] - 960, "full")) - len(data) + 1
+        acceleration = np.sqrt(np.mean(np.diff(data[:, :3], n=2, axis=0) ** 2, axis=0))
+        return lag, acceleration
+
+    old_lag, old_accel = replay(False)
+    lag, accel = replay(True)
+    assert 0 <= lag <= old_lag
+    assert np.all(accel < old_accel * 0.65)

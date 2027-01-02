@@ -1737,6 +1737,10 @@ class PropertiesPanel(QWidget):
         self._native_status.setVisible(self._native_out.isChecked() or sys.platform != "darwin")
         if self._native_out.isChecked():
             status = native_status(live)
+            if getattr(
+                getattr(self, "_setup_webcams", None), "state", None
+            ) == "ready" and status in {"Waiting for webcam setup", "Waiting for macOS"}:
+                status = "Webcams enabled. If video does not start, quit and reopen AutoPTZ."
             if sys.platform == "win32" and not self._unity.currentText().strip():
                 status = "Choose an unused Unity Capture device"
             fps = getattr(live, "native_camera_fps", 0.0)

@@ -29,6 +29,7 @@ RC1 has no built-in extension. Use a local browser link with RC1. For signed RC2
 1. Open **AutoPTZ** from Applications. Turn on **Outputs → Create webcam**.
 2. If **Enable webcams** appears, click it once. Approve AutoPTZ under **System Settings → General → Login Items & Extensions → Camera Extensions** or **Privacy & Security**.
 3. Start video. Choose the new camera in your meeting app. Each name includes a short ID, for example **AutoPTZ Lobby · 53DF29**.
+   If AutoPTZ still says it is waiting after approval, quit and reopen AutoPTZ. Then reopen the receiving app.
 4. Repeat **Create webcam** for other sources. Reopen the receiving app after an extension update.
 
 To try five local clips after installation, run the following command. This publishes the demo clips to local video apps while the window is open. Close the window to remove the devices.
