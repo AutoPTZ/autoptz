@@ -27,7 +27,7 @@ Auto Crop is the new name for Center Stage in AutoPTZ. New cameras start in PTZ 
 
 To check the new controls with temporary settings, run `python -m tools.bench.live_wall --cameras 3 --preview --distant --seconds 120`. The second clip uses **Detection settings → Find distant people**. This option is for BoT-SORT on wide shots. It lets weaker candidates start after three matching scans. Leave it off for close shots or if false matches increase. It does not switch the detector or loosen face matching.
 
-**Start with Upper body, Ignore raised arms, Show guide on preview, and a 1.5× zoom limit.** The guides appear only on your monitor. Video sent to OBS stays clean. Check the shot with a full turn and a walk to each edge.
+**Start with Upper body, Ignore raised arms, Show shot guide, and a 1.5× zoom limit.** The guides appear only on your monitor. Video sent to OBS stays clean. Check the shot with a full turn and a walk to each edge.
 
 | Mode | What moves | When to use it |
 | --- | --- | --- |
@@ -37,21 +37,26 @@ To check the new controls with temporary settings, run `python -m tools.bench.li
 
 ### What the shapes mean
 
-Run `python -m tools.bench.live_wall --guides` to see the same clip in three tiles with temporary settings. Hybrid shows the crop plus a motor guide. PTZ shows the original video with a motor guide. The demo has no motor connection. Use **Framing adjustments → When to follow** to change the guides. **Clean preview** shows what viewers get.
+Turn on **Framing adjustments → Position → Show shot guide**. The white pointer stays fixed in the finished picture. With **Set space above the head** on, its tip marks where the top of the person should land. A headroom goal of 18% leaves the top 18% of the image above their head. With that setting off, the pointer marks where the tracking dot should sit.
 
 | Mark | Meaning |
 | --- | --- |
-| Large colored box and dot | The selected person and current aim. The box stays visible when other detection boxes are hidden. Red means following, green means selected and idle. |
-| White cross | Desired placement of the aim point, or the top of the person box when headroom is enabled. |
-| White dashed line | **Headroom** marks the requested gap. **Min. headroom** marks a crop preset's minimum. In plain PTZ, **Top gap** measures the space above the selected box, which may include raised hands. |
-| Solid cyan outline | Crop hold, measured in the output picture. An 8% width gives 4% on each side at mid-height. |
-| Dashed gold outline | Motor hold, measured on the full sensor. |
+| Colored box and dot | The selected person and their current tracking point. Red means following, green means selected and idle. The dot can sit on the chest even when you set a headroom goal. |
+| White dashed line | **Headroom goal** marks the requested gap. **Min. headroom** marks the crop preset's minimum. Plain PTZ shows a **Top gap** reading for the current box without a moving line. |
+| Blue skeleton | Optional pose landmarks. Hiding them in Overlays keeps body framing running. |
+
+**When to follow → Show movement zones** adds the two tuning outlines. You can also drag a width or height slider to briefly see just the outline you are changing. Hiding outlines leaves tracking unchanged.
+
+- The **cyan outline** shows how far the subject can shift before the crop follows. An 8% width gives 4% on each side at mid-height.
+- The **dashed gold outline** shows when the motor leaves a settled hold. It follows the physical sensor. In Hybrid it slides on screen when the crop pans and changes size when the crop zooms. A disconnected motor cannot move.
+
+Run `python -m tools.bench.live_wall --guides` to compare three modes on the same recording. The demo uses a 34% horizontal position and 18% headroom with no motor connection. **Clean preview** shows what viewers get.
 
 Both holds use the same shape. The default oval catches diagonal drift earlier than a rectangle. Older rectangular and blended shapes apply to both. The person box remains rectangular because it shows what the detector found.
 
 **Framing adjustments → Subject position** places a single subject horizontally. For an interview, put a presenter facing right at 33% to leave room for their gaze. Try 67% for the reverse angle or 50% for a centered shot. A group stays centered. Full view with a fixed camera leaves no travel.
 
-In **Hybrid**, choose **Adjust → Camera motor** or **Digital crop**. Each has its own switch and size. The motor guide shifts as the crop moves because the underlying sensor stays fixed. A disconnected motor can only preview its settings. Full view leaves no digital zoom travel at matching aspect ratios.
+In **Hybrid**, choose **Adjust → Camera motor** or **Digital crop**. Each has its own switch and size. Full view leaves no digital zoom travel at matching aspect ratios.
 
 These outlines are movement guides. The crop compares desired and current crop centers. Head protection, subject size, smoothing and picture edges can keep the dot away from the cross. The motor's outer line includes the extra 25% travel required to leave a settled hold. A brief crossing can be ignored. The motor may continue until it settles near center, and edge protection can override a hold. Disabling the custom motor zone leaves a small central tolerance.
 

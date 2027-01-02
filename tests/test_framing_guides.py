@@ -91,3 +91,34 @@ def test_headroom_distinguishes_measured_and_requested_margin():
     assert headroom_mark(PTZConfig(), "face", tel) is None
     assert headroom_mark(PTZConfig(backend="digital"), "face", tel) == (0.06, "Min. headroom")
     assert headroom_mark(PTZConfig(head_framing=True), "face", tel) == (0.11, "Headroom")
+
+
+def test_shot_guide_stays_pixel_identical_as_hybrid_crop_moves(qapp):
+    from PySide6.QtCore import QRectF
+    from PySide6.QtGui import QImage, QPainter
+
+    from autoptz.ui.widgets.framing_guides import paint
+
+    def render(left, zones):
+        cfg = PTZConfig(
+            hybrid_framing=True,
+            framing_guide=True,
+            head_framing=True,
+            headroom=0.18,
+            shot_x=0.34,
+            show_movement_zones=zones,
+        )
+        tel = SimpleNamespace(width=1920, height=1080, digital_crop_rect=(left, 150, 1280, 720))
+        image = QImage(640, 360, QImage.Format.Format_ARGB32)
+        image.fill(0)
+        painter = QPainter(image)
+        try:
+            paint(painter, QRectF(0, 0, 640, 360), cfg, "upper_body", tel)
+        finally:
+            painter.end()
+        return image
+
+    shot = render(100, False)
+    assert shot.pixelColor(218, 60).alpha() > 0
+    assert shot == render(480, False)
+    assert render(100, True) != render(480, True)

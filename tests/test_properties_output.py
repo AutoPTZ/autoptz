@@ -291,6 +291,8 @@ def test_slider_drag_previews_guide_without_sending_live_motor_changes(qtapp, tm
     QTest.mousePress(slider, Qt.MouseButton.LeftButton, pos=slider.rect().center())
     QTest.mouseMove(slider, QPoint(3 * slider.width() // 4, slider.height() // 2))
     assert rec.guide_preview.framing_guide
+    assert rec.guide_preview.show_movement_zones
+    assert not rec.guide_preview.hold_crop
     assert 0.60 < rec.guide_preview.safe_zone_w < 0.77
     assert rec.camera_config.ptz.safe_zone_w == original
     QTest.mouseRelease(
@@ -299,6 +301,11 @@ def test_slider_drag_previews_guide_without_sending_live_motor_changes(qtapp, tm
     assert rec.guide_preview is None
     assert rec.camera_config.ptz.safe_zone_w == slider.value() / 100
     assert not rec.camera_config.ptz.framing_guide
+    assert not rec.camera_config.ptz.show_movement_zones
+    panel._movement_zones.setChecked(True)
+    panel._push()
+    panel.set_camera(cid)
+    assert panel._movement_zones.isChecked() and not panel._guide.isChecked()
     panel.close()
     panel.deleteLater()
 

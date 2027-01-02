@@ -846,8 +846,8 @@ class PropertiesPanel(QWidget):
             "With tracking on, follow the group while no person is selected. Select one person to follow them instead. Fixed zoom can limit who fits.",
         )
         self._guide = self._option(
-            "Show guide on preview",
-            "The white cross marks desired placement. Outlines show movement thresholds, not the output edges. Open Clean preview to check the finished shot.",
+            "Show shot guide",
+            "The white pointer stays where you want the subject. With headroom on, it marks the desired top of the head. Open Clean preview to see the shot without guides.",
         )
         self._portrait = self._option(
             "Set space above the head",
@@ -862,6 +862,12 @@ class PropertiesPanel(QWidget):
         self._check_row(pf, self._group_framing)
         tune = CollapsibleGroup("Framing adjustments", expanded=False)
         _, pf = section("Position", tune)
+        self._check_row(pf, self._guide)
+        self._guide_caption = QLabel()
+        self._guide_caption.setWordWrap(True)
+        self._muted_captions.append(self._guide_caption)
+        pf.addRow(self._guide_caption)
+        self._guide.toggled.connect(self._guide_caption.setVisible)
         self._check_row(pf, self._portrait)
 
         def percent(form, name, low, high, tip):
@@ -946,14 +952,18 @@ class PropertiesPanel(QWidget):
         self._zone_form = zf
         self._zone = self._option(
             "Ignore small movements",
-            "Let the subject move within a central area. A wider area means less following. Turn on the preview guide to see it.",
+            "Let the subject move within a central area. A wider area means less following. Turn on Show movement zones to see the limits.",
             change,
         )
-        self._check_row(zf, self._guide)
+        self._movement_zones = self._option(
+            "Show movement zones",
+            "For tuning only. Hiding the outlines keeps the same following behavior. They never appear in the output.",
+        )
+        self._check_row(zf, self._movement_zones)
         self._zone_key = QLabel()
         self._zone_key.setWordWrap(True)
         zf.addRow(self._zone_key)
-        self._guide.toggled.connect(self._zone_key.setVisible)
+        self._movement_zones.toggled.connect(self._zone_key.setVisible)
         self._zone_editor = QComboBox()
         self._zone_editor.addItems(["Camera motor", "Digital crop"])
         self._zone_editor.currentIndexChanged.connect(self._select_zone)
@@ -1654,6 +1664,7 @@ class PropertiesPanel(QWidget):
             _set_combo_data(self._backend, pz.get("motor_backend", "auto") if digital else backend)
             self._digital_zoom.setChecked(pz.get("digital_auto_zoom", True))
             self._guide.setChecked(pz.get("framing_guide", False))
+            self._movement_zones.setChecked(pz.get("show_movement_zones", False))
             with QSignalBlocker(self._zone_editor):
                 self._zone_editor.setCurrentIndex(0)
             self._zone_mode = not digital
@@ -1768,9 +1779,21 @@ class PropertiesPanel(QWidget):
         if not rec or not rec.camera_config:
             return
         zone = "safe_zone_" if self._zone_mode else "crop_zone_"
+        slider = self.sender()
+        tuning_zone = isinstance(slider, ValueSlider) and slider.parentWidget() in (
+            self._width_field,
+            self._zone_height_field,
+        )
         rec.guide_preview = rec.camera_config.ptz.model_copy(
             update={
                 "framing_guide": True,
+                "show_movement_zones": self._movement_zones.isChecked() or tuning_zone,
+                # During a drag isolate the boundary being edited on the monitor.
+                **(
+                    {"crop_zone_enabled" if self._zone_mode else "safe_zone_enabled": False}
+                    if tuning_zone
+                    else {}
+                ),
                 "head_framing": self._portrait.isChecked(),
                 "headroom": self._headroom.value() / 100,
                 "shot_x": self._shot_x.value() / 100,
@@ -1852,6 +1875,15 @@ class PropertiesPanel(QWidget):
             self._height_field, crop and not wide and not self._portrait.isChecked()
         )
         self._zone_section.setVisible(motor or not wide)
+        self._guide.setEnabled(motor or not wide)
+        self._guide_caption.setText(
+            "Full view leaves no room to crop."
+            if not motor and wide
+            else "The pointer marks where the top of the head should sit. The line shows the requested gap above it."
+            if self._portrait.isChecked()
+            else "The pointer marks where the tracking dot should sit. The dot moves with the person."
+        )
+        self._guide_caption.setVisible(self._guide.isChecked())
         self._x_field.setEnabled(motor or not wide)
         self._portrait.setEnabled(motor or not wide)
         self._head_field.setEnabled(motor or not wide)
@@ -1901,23 +1933,25 @@ class PropertiesPanel(QWidget):
             on = enabled if key == edit_motor else self._zone_draft.get(key, (0, 0, False))[2]
             return "" if on else " (off)"
 
-        lines = ["Box · selected person", "Dot · current aim   + · desired position"]
+        lines = []
         shape = self._cfg.get("ptz", {}).get("safe_zone_roundness", 1)
         label = "oval" if shape == 1 else "rectangle" if shape == 0 else "rounded zone"
         if crop:
-            lines.append(f"Solid cyan {label} · crop" + status(False))
+            lines.append(f"Cyan {label} · crop stays still inside" + status(False))
         if motor:
-            lines.append(f"Dashed gold {label} · motor" + status(True))
+            lines.append(f"Gold {label} · motor stays still inside" + status(True))
+            if crop and not status(True):
+                lines.append("Gold moves on screen as the crop slides across the camera view.")
         self._zone_key.setText("\n".join(lines))
-        self._zone_key.setVisible(self._guide.isChecked())
+        self._zone_key.setVisible(self._movement_zones.isChecked())
         self._zone_hint.setText(
             "Custom motor zone off. The camera keeps a small central tolerance."
             if edit_motor and not enabled
             else "Crop hold is off. The crop still glides."
             if not enabled
-            else "Size uses the full sensor. The dashed line includes 25% extra travel to prevent repeated starts. The camera can keep moving until settled."
+            else "Size uses the full sensor. The motor zone includes 25% extra travel to prevent repeated starts. The camera can keep moving until settled."
             if edit_motor
-            else "Size uses the cropped picture. Small shifts inside the zone are ignored. Headroom and frame edges can keep the dot away from the cross."
+            else "Size uses the cropped picture. Small shifts inside the zone are ignored. Frame edges can limit placement."
         )
 
     def _refresh_pose_hint(self, live) -> None:
@@ -1952,9 +1986,7 @@ class PropertiesPanel(QWidget):
                 "Motor disconnected and Full view selected. Increase digital zoom or connect a motor to follow."
             )
         elif self._hybrid.isChecked() and not linked:
-            self._mode_hint.setText(
-                "Motor disconnected. Only the crop can follow. The dashed guide previews motor settings."
-            )
+            self._mode_hint.setText("Motor disconnected. Only the crop can follow.")
         elif self._ptz_only.isChecked() and not linked:
             self._mode_hint.setText(
                 "Connect a motor under PTZ connection to move the camera. The guide is a preview."
@@ -2061,6 +2093,7 @@ class PropertiesPanel(QWidget):
         pz["hybrid_framing"] = hybrid
         pz["digital_auto_zoom"] = self._digital_zoom.isChecked()
         pz["framing_guide"] = self._guide.isChecked()
+        pz["show_movement_zones"] = self._movement_zones.isChecked()
         pz["head_framing"] = self._portrait.isChecked()
         if round(100 * pz.get("headroom", 0.11)) != self._headroom.value():
             pz["headroom"] = self._headroom.value() / 100

@@ -589,9 +589,9 @@ class CameraTile(QWidget):
         # HUD overlays (only meaningful once we have a frame/telemetry)
         if rec is not None:
             self._target_label_drawn = False
+            self._paint_tracks(p, rec)
             if streaming:
                 self._paint_framing_guide(p, rec)
-            self._paint_tracks(p, rec)
             self._paint_name_pill(p, rec)
             self._paint_fps_chip(p, rec)
             # One status surface at a time: when a target label drew at top-left
@@ -821,9 +821,9 @@ class CameraTile(QWidget):
     def _paint_framing_guide(self, p: QPainter, rec: Any) -> None:
         camera = getattr(rec, "camera_config", None)
         cfg = getattr(rec, "guide_preview", None) or getattr(camera, "ptz", None)
-        if not getattr(cfg, "framing_guide", False) or (
-            cfg.backend == "digital" and cfg.digital_max_zoom == 1
-        ):
+        if not (
+            getattr(cfg, "framing_guide", False) or getattr(cfg, "show_movement_zones", False)
+        ) or (cfg.backend == "digital" and cfg.digital_max_zoom == 1):
             return
         from autoptz.ui.widgets.framing_guides import paint
 

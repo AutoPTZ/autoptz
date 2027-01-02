@@ -71,7 +71,11 @@ def headroom_mark(
 
 
 def paint(p: QPainter, r: QRectF, cfg: PTZConfig, framing: str, tel: TelemetryMsg | None) -> None:
-    dot, crop, motor = layout(cfg, framing, tel)
+    # Sensor coordinates are useful only while tuning. In the normal
+    # monitor, a moving crop must never move the composition reference.
+    dot, crop, motor = layout(cfg, framing, tel if cfg.show_movement_zones else None)
+    if not cfg.show_movement_zones:
+        crop = motor = None
     p.save()
     try:
         p.setClipRect(r)
@@ -103,29 +107,52 @@ def paint(p: QPainter, r: QRectF, cfg: PTZConfig, framing: str, tel: TelemetryMs
                     p.drawEllipse(box)
                 else:
                     p.drawRect(box)
+        if not cfg.framing_guide:
+            return
+        x = r.left() + dot[0] * r.width()
+        y = r.top() + dot[1] * r.height()
         mark = headroom_mark(cfg, framing, tel)
-        if r.width() >= 260 and mark:
+        if mark:
             gap, title = mark
-            label = f"{title} {gap:.0%}"
-            y = r.top() + gap * r.height()
-            p.setPen(QPen(QColor(255, 255, 255, 190), 1, Qt.PenStyle.DashLine))
-            p.drawLine(QPointF(r.left(), y), QPointF(r.right(), y))
-            badge = QRectF(
-                0, 0, p.fontMetrics().horizontalAdvance(label) + 14, p.fontMetrics().height() + 4
-            )
-            badge.moveCenter(
-                QPointF(
-                    r.left() + (0.74 if dot[0] <= 0.5 else 0.26) * r.width(),
-                    max(r.top() + badge.height() / 2, y),
+            measured = title == "Top gap"
+            # A live box measurement can change. Keep its label anchored
+            # and draw a horizontal rule only for an actual framing goal.
+            line_y = r.top() + gap * r.height()
+            if not measured:
+                for color, width in ((QColor(0, 0, 0, 150), 2.5), (QColor("white"), 1.25)):
+                    pen = QPen(color, width)
+                    pen.setDashPattern([5 / width, 4 / width])
+                    p.setPen(pen)
+                    p.drawLine(QPointF(r.left(), line_y), QPointF(r.right(), line_y))
+            if r.width() >= 260 and r.height() >= 125:
+                label = f"{'Headroom goal' if cfg.head_framing else title} {gap:.0%}"
+                badge = QRectF(
+                    0,
+                    0,
+                    p.fontMetrics().horizontalAdvance(label) + 14,
+                    p.fontMetrics().height() + 4,
                 )
+                left = r.right() - badge.width() - 8 if dot[0] <= 0.5 else r.left() + 8
+                top = r.top() + 34 if measured else max(r.top() + 34, line_y - badge.height() / 2)
+                badge.moveTopLeft(QPointF(left, top))
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(QColor(0, 0, 0, 185))
+                p.drawRoundedRect(badge, 4, 4)
+                p.setPen(QColor("white"))
+                p.drawText(badge, Qt.AlignmentFlag.AlignCenter, label)
+        # A single pointer replaces the cross and rings. Its tip is the
+        # target, independent of the actual dot or the person box.
+        direction = 1 if y - r.top() < 13 else -1
+        p.setPen(QPen(QColor(0, 0, 0, 210), 1.5))
+        p.setBrush(QColor("white"))
+        p.drawPolygon(
+            QPolygonF(
+                [
+                    QPointF(x, y),
+                    QPointF(x - 8, y + direction * 11),
+                    QPointF(x + 8, y + direction * 11),
+                ]
             )
-            p.fillRect(badge, QColor(0, 0, 0, 180))
-            p.setPen(QColor("white"))
-            p.drawText(badge, Qt.AlignmentFlag.AlignCenter, label)
-        centre = QPointF(r.x() + dot[0] * r.width(), r.y() + dot[1] * r.height())
-        for color, width in ((QColor(0, 0, 0, 170), 3.0), (QColor("white"), 1.5)):
-            p.setPen(QPen(color, width))
-            p.drawLine(centre - QPointF(6, 0), centre + QPointF(6, 0))
-            p.drawLine(centre - QPointF(0, 6), centre + QPointF(0, 6))
+        )
     finally:
         p.restore()
