@@ -1,5 +1,11 @@
 # Architecture
 
+## Start here
+
+- **First run** lives in `ui/widgets/dialogs/setup_guide.py`. The guide calls existing window actions. Reset uses a list of allowed fields so it cannot overwrite source addresses or motor limits.
+- **New cameras** start with a single discovery request. The worker reports the result through PTZ telemetry. EngineClient stores the mode once. Missing telemetry during startup never counts as a failed probe.
+- **Digital zoom** uses the selected shot to size the crop. The zoom ceiling limits magnification. A close subject can push the crop out to the sensor edges. Fixed zoom uses a constant size.
+
 ## Runtime
 
 A normal desktop launch runs one Qt application and a supervisor with a threaded worker for each camera. A service switch controls a feature across cameras. It does not imply a separate daemon. The model server is an [optional experiment](flags.md).
@@ -29,7 +35,7 @@ Normal UI updates keep one pending telemetry sample per camera. Mark and explici
 | Delivery | `engine/pipeline/output_sender.py` | Treat BGR frames as read-only. Each destination has one replaceable pending frame. Close native devices on the sender thread. |
 | Per-camera controls | `ui/widgets/properties_panel.py` and `camera_controls.py` | Build each group separately. Keep delivery independent of repaint frequency. |
 
-A successful driver write measures submission. Measure reception separately. On macOS repeated accepted writes request latency-sensitive scheduling while allowing system sleep. Backpressure or shutdown releases the activity. The companion checks OS activation and the producer checks device availability.
+A successful driver write measures submission. Measure reception separately. On macOS repeated accepted writes request latency-sensitive scheduling while allowing system sleep. Backpressure or shutdown releases the activity. The main app checks macOS approval. The sender checks device availability.
 
 ## Framing and control
 
@@ -41,7 +47,7 @@ A successful driver write measures submission. Measure reception separately. On 
 
 ## Output boundaries
 
-`pipeline/output_sender.py` isolates slower destinations. `native_camera.py` routes per-source webcams and `mac_camera.py` bridges the Mac producer. The signed Mac companion registers devices separately from the desktop app. `obs_browser.py` serves loopback MJPEG for local viewers. `vcam.py` handles shared virtual-camera output and `ndi_send.py` handles network video. See the [platform guide](mac-webcams.md) and [output costs](live-cameras.md#sending-video-to-obs).
+`pipeline/output_sender.py` isolates slower destinations. `native_camera.py` routes per-source webcams and `mac_camera.py` bridges the Mac producer. The signed app embeds a Core Media I/O extension. Qt sends the activation request through `Activation.m`. The extension registers a device per source. `obs_browser.py` serves loopback MJPEG for local viewers. `vcam.py` handles shared virtual-camera output and `ndi_send.py` handles network video. See the [platform guide](mac-webcams.md) and [output costs](live-cameras.md#sending-video-to-obs).
 
 ## Package map
 

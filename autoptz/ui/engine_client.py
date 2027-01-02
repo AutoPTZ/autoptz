@@ -729,7 +729,9 @@ class EngineClient(QObject):
         cam_config = CameraConfig(
             id=camera_id,
             name=name,
-            ptz=PTZConfig(backend="digital", digital_max_zoom=1.5) if fixed else PTZConfig(),
+            ptz=PTZConfig(backend="digital", digital_max_zoom=1.5)
+            if fixed
+            else PTZConfig(discover_framing=True, digital_max_zoom=2),
             source=SourceConfig(
                 type=source_type,
                 address=source_uri,
@@ -2365,6 +2367,19 @@ class EngineClient(QObject):
     def _on_telemetry_main(self, msg: TelemetryMsg) -> None:
         """Apply telemetry on the owning (GUI) thread."""
         self._model.update_telemetry(msg)
+        rec = self._model.get_record(msg.camera_id)
+        if rec and rec.camera_config and rec.camera_config.ptz.discover_framing:
+            ptz = rec.camera_config.ptz
+            if msg.ptz.discovery_failed or msg.ptz.backend:
+                patch = {"discover_framing": False}
+                if (
+                    msg.ptz.discovery_failed
+                    and ptz.backend == "auto"
+                    and not ptz.hybrid_framing
+                    and not ptz.address
+                ):
+                    patch["backend"] = "digital"
+                self.updateCameraConfigPatch(msg.camera_id, {"ptz": patch})
         # Surface the actually-active inference EP(s). Workers can legitimately
         # report DIFFERENT strings at the same time — cameras on the shared
         # detection server say "model-server" while cameras on the threaded path

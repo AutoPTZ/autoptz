@@ -575,6 +575,7 @@ class CameraWorker:
         # Back-compat: a caller/test may inject either a PTZController (has step())
         # or a bare backend (has move_velocity()) as `ptz_controller`.
         self._ptz: Any | None = None
+        self._discovery_failed = False
         self._ptz_backend: Any | None = ptz_backend
         self._ptz_owned = False  # True when we built the controller ourselves
         # Fixed-rate off-thread command pump (flag-gated, default OFF). When ON the
@@ -4377,7 +4378,9 @@ class CameraWorker:
             # Only USB/UVC sources auto-probe serial ports for a VISCA control
             # port — so a network camera's "auto" never grabs an unrelated
             # USB-serial device.
+            self._discovery_failed = False
             backend = build_backend(self.config.ptz, ndi_name=ndi_name, is_usb=(src_type == "usb"))
+            self._discovery_failed = backend is None and self.config.ptz.discover_framing
             if backend is None:
                 return
             self._ptz_backend = backend
@@ -4681,6 +4684,14 @@ class CameraWorker:
                     framer.subject_top = None
             else:
                 framer.subject_top = None
+            if pz.digital_auto_zoom:
+                # Keep room for panning until the person needs more of the sensor.
+                # A torso box can start below the crown, especially at close range.
+                top = framer.subject_top if framer.subject_top is not None else target[1]
+                needed = (target[3] - top) / max(0.1, 1 - framer.headroom)
+                framer.max_frac = min(1.0, max(framer.max_frac, needed / h))
+                if framer.subject_top is not None:
+                    framer.min_frac = min(1.0, max(framer.min_frac, needed / h))
             x, y, cw, ch = framer.frame_for(
                 target,
                 w,
@@ -6988,7 +6999,7 @@ class CameraWorker:
         """
         backend = self._ptz_backend
         if backend is None or getattr(backend, "connected", True) is False:
-            return PTZState()
+            return PTZState(discovery_failed=self._discovery_failed)
 
         pan, tilt, zoom = self._ptz_last_cmd
 

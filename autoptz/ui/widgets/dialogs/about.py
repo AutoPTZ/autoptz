@@ -70,6 +70,7 @@ class AboutDialog(QDialog):
             QCoreApplication.translate("AboutDialog", "Author"),
             QLabel("Stevenson Chittumuri"),
         )
+        form.addRow("Publisher", QLabel("Prince Labs LLC"))
         ep = QCoreApplication.translate("AboutDialog", "Engine stopped")
         try:
             if client and client.engineRunning:

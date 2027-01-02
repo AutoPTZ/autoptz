@@ -43,6 +43,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSizePolicy,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -530,9 +531,9 @@ class PropertiesPanel(QWidget):
         self._route.setWordWrap(True)
         gf.addRow(QCoreApplication.translate("PropertiesPanel", "Output"), self._route)
         self._preview = None
-        self._preview_button = QPushButton(
-            QCoreApplication.translate("PropertiesPanel", "Clean preview")
-        )
+        self._preview_button = QToolButton()
+        self._preview_button.setText(QCoreApplication.translate("PropertiesPanel", "Clean preview"))
+        self._preview_button.setAutoRaise(True)
         self._preview_button.setToolTip(
             QCoreApplication.translate(
                 "PropertiesPanel",
@@ -541,12 +542,15 @@ class PropertiesPanel(QWidget):
         )
         self._preview_button.setEnabled(self._frames is not None)
         self._preview_button.clicked.connect(self._show_preview)
-        self._route_button = QPushButton(QCoreApplication.translate("PropertiesPanel", "Outputs…"))
+        self._route_button = QToolButton()
+        self._route_button.setText(QCoreApplication.translate("PropertiesPanel", "Outputs…"))
+        self._route_button.setAutoRaise(True)
         self._route_button.clicked.connect(self._show_outputs)
         buttons = QHBoxLayout()
         buttons.setSpacing(6)
-        buttons.addWidget(self._preview_button, 1)
+        buttons.addWidget(self._preview_button)
         buttons.addWidget(self._route_button)
+        buttons.addStretch()
         gf.addRow(buttons)
         g.add_widget(_wrap(gf))
         return g
@@ -949,6 +953,7 @@ class PropertiesPanel(QWidget):
             button.setAccessibleDescription(tip)
             self._follow_mode.addButton(button)
             mode_row.addWidget(button, 1)
+        self._follow_mode.buttonClicked.connect(self._choose_framing)
         self._follow_mode.buttonToggled.connect(lambda _button, on: change() if on else None)
         pz.body.addLayout(mode_row)
         self._mode_hint = QLabel()
@@ -1048,42 +1053,20 @@ class PropertiesPanel(QWidget):
             QCoreApplication.translate("PropertiesPanel", "Digital zoom")
         )
         self._digital_zoom = self._option(
-            QCoreApplication.translate("PropertiesPanel", "Resize crop as people move"),
+            QCoreApplication.translate("PropertiesPanel", "Adjust zoom as people move"),
             "Zoom in digitally when a person moves away. Turn off to keep one magnification. Higher zoom loses detail.",
             change,
         )
         self._check_row(cf, self._digital_zoom)
         self._zoom_limit = QComboBox()
-        for label, value in [
-            (QCoreApplication.translate("PropertiesPanel", "Framing preset"), 0),
-            (QCoreApplication.translate("PropertiesPanel", "Full view"), 1),
-            ("1.5×", 1.5),
-            ("2×", 2),
-            ("3×", 3),
-            ("4×", 4),
-        ]:
-            self._zoom_limit.addItem(label, value)
+        for value in (1.25, 1.5, 2, 2.5, 3, 4, 5, 6):
+            self._zoom_limit.addItem(f"{value:g}×", value)
         self._zoom_limit.currentIndexChanged.connect(change)
         self._zoom_label = QLabel()
-        cf.addRow(
-            self._zoom_label,
-            _with_chip(
-                self._zoom_limit,
-                HelpBadge(
-                    QCoreApplication.translate(
-                        "PropertiesPanel",
-                        "Full view leaves no room for a moving crop. Try 1.5× for gentle reframing. A fixed preset uses its widest shot.",
-                    )
-                ),
-            ),
-        )
-        self._wide_hint = QLabel(
-            QCoreApplication.translate(
-                "PropertiesPanel",
-                "Full view keeps the whole picture. Choose a higher zoom to follow by cropping.",
-            )
-        )
+        cf.addRow(self._zoom_label, self._zoom_limit)
+        self._wide_hint = QLabel()
         self._wide_hint.setWordWrap(True)
+        self._muted_captions.append(self._wide_hint)
         cf.addRow(self._wide_hint)
         self._lens_section, lf = section(
             QCoreApplication.translate("PropertiesPanel", "Camera lens")
@@ -1500,10 +1483,13 @@ class PropertiesPanel(QWidget):
 
     def _on_config_changed(self, camera_id: str) -> None:
         if camera_id == self._camera_id:
+            pending = self._cfg.get("ptz", {}).get("discover_framing")
             # Re-pull just the preset state (cheap; avoids clobbering edits in flight).
             self._cfg = (
                 _safe(lambda: self._client.getCameraConfig(self._camera_id), self._cfg) or self._cfg
             )
+            if pending and self._cfg.get("ptz", {}).get("backend") == "digital":
+                self._center_stage.setChecked(True)
             self._refresh_presets()
 
     def _build_fps_row(self) -> QWidget:
@@ -1613,24 +1599,6 @@ class PropertiesPanel(QWidget):
             group._toggle.click()
         QTimer.singleShot(0, self, lambda: self._scroll.ensureWidgetVisible(group, 0, 12))
 
-    def _open_camera_setup(self):
-        from pathlib import Path
-
-        from PySide6.QtCore import QUrl
-        from PySide6.QtGui import QDesktopServices
-
-        companion = Path("/Applications/AutoPTZ Cameras.app")
-        if companion.is_dir() and QDesktopServices.openUrl(QUrl.fromLocalFile(str(companion))):
-            return
-        QMessageBox.information(
-            self,
-            "Set up Mac webcams",
-            "Install the signed AutoPTZ Cameras companion in Applications on macOS 13 or newer. "
-            "Open it, choose Enable webcams and allow the camera extension in System Settings. "
-            "Then turn on Create webcam for each shot.\n\n"
-            "Share in a browser works without the companion or OBS.",
-        )
-
     def _used_unity_devices(self) -> set[str]:
         devices = set()
         for cid in self._client.cameraModel.camera_ids():
@@ -1699,10 +1667,10 @@ class PropertiesPanel(QWidget):
         self._muted_captions.append(self._native_status)
         pf.addRow(self._native_status)
         if sys.platform == "darwin":
-            self._setup_webcams = QPushButton(
-                QCoreApplication.translate("PropertiesPanel", "Set up Mac webcams…")
-            )
-            self._setup_webcams.clicked.connect(self._open_camera_setup)
+            from .webcam_setup import WebcamSetup
+
+            self._setup_webcams = WebcamSetup()
+            self._setup_webcams.changed.connect(self._refresh_route)
             pf.addRow(self._setup_webcams)
         self._native_out.toggled.connect(lambda: self._refresh_route())
         pf.addRow(section_label(QCoreApplication.translate("PropertiesPanel", "Local link")))
@@ -1752,9 +1720,13 @@ class PropertiesPanel(QWidget):
 
     def _refresh_route(self, live=None):
         routes = []
+        setup_hint = ""
         if hasattr(self, "_setup_webcams"):
-            ready = native_status(live) in {"Sending", "Waiting for a reader"}
-            self._setup_webcams.setVisible(not (ready and self._native_out.isChecked()))
+            setup_hint = self._setup_webcams.describe(
+                self._native_out.isChecked(),
+                native_status(live) in {"Sending", "Waiting for a reader"},
+            )
+        self._native_status.setVisible(self._native_out.isChecked() or sys.platform != "darwin")
         if self._native_out.isChecked():
             status = native_status(live)
             if sys.platform == "win32" and not self._unity.currentText().strip():
@@ -1764,14 +1736,9 @@ class PropertiesPanel(QWidget):
                 status = f"Sending {fps:.1f} fps"
             routes.append(f"Webcam · {status}")
             label = getattr(live, "native_camera_name", "")
-            self._native_status.setText(f"{label} · {status}" if label else status)
+            self._native_status.setText(setup_hint or (f"{label} · {status}" if label else status))
         elif sys.platform == "darwin":
-            self._native_status.setText(
-                QCoreApplication.translate(
-                    "PropertiesPanel",
-                    "One per source. Requires AutoPTZ Cameras on macOS 13 or newer.",
-                )
-            )
+            self._native_status.clear()
         elif sys.platform == "win32":
             self._native_status.setText(
                 QCoreApplication.translate(
@@ -1913,8 +1880,15 @@ class PropertiesPanel(QWidget):
             self._auto_zoom.setChecked(bool(pz.get("auto_zoom", False)))
             self._on_center_stage_toggled()
             limit = float(pz.get("digital_max_zoom", 0))
+            # Retain old saved values only on the camera that used them.
+            while self._zoom_limit.count() > 8:
+                self._zoom_limit.removeItem(8)
             if self._zoom_limit.findData(limit) < 0:
-                self._zoom_limit.addItem(f"Up to {limit:g}×", limit)
+                if limit == 0:
+                    label = "Automatic" if self._digital_zoom.isChecked() else "Saved shot size"
+                else:
+                    label = "1× (no crop)" if limit == 1 else f"{limit:g}×"
+                self._zoom_limit.addItem(label, limit)
             self._zoom_limit.setCurrentIndex(self._zoom_limit.findData(limit))
             self._ndi_name.setText(pz.get("ndi_output_name", ""))
             self._ndi_name.setPlaceholderText("AutoPTZ " + self._name.text())
@@ -1953,14 +1927,27 @@ class PropertiesPanel(QWidget):
         Stable mode depends on the ReID feature (Services). When it's off, Stable
         can't hold via ReID, so we disable the option and note that a still-stored
         Stable selection behaves like Responsive until ReID is turned back on."""
-        reid_on = bool((_safe(lambda: self._client.features(), {}) or {}).get("reid", True))
+        from autoptz.engine.runtime.diagnostics import reid_status
+
+        available = reid_status()["state"] == "ok"
+        reid_on = available and bool(
+            (_safe(lambda: self._client.features(), {}) or {}).get("reid", True)
+        )
+        missing = "Basic tracking is active. Stable needs optional BoxMOT. See Help → Setup guide."
+
         idx = self._tracking_mode.findData("stable")
         model = self._tracking_mode.model()
         item = model.item(idx) if (idx >= 0 and hasattr(model, "item")) else None
         if item is not None:
             item.setEnabled(reid_on)
             item.setToolTip(
-                "" if reid_on else "Turn on Recover after crossings in Services to use Stable"
+                ""
+                if reid_on
+                else (
+                    "Turn on Recover after crossings in Services to use Stable"
+                    if available
+                    else missing
+                )
             )
             item.setData(QColor(T.CURRENT.text), Qt.ItemDataRole.ForegroundRole)
             item.setData(QColor(T.CURRENT.surface), Qt.ItemDataRole.BackgroundRole)
@@ -1975,7 +1962,10 @@ class PropertiesPanel(QWidget):
                 opt.setData(QColor(T.CURRENT.surface), Qt.ItemDataRole.BackgroundRole)
         self._tracking_mode.view().setPalette(self.palette())
         cur = self._tracking_mode.currentData()
-        if not reid_on and cur == "stable":
+        if not available and cur == "stable":
+            self._mode_caption.setText(missing)
+            self._mode_caption.setVisible(True)
+        elif not reid_on and cur == "stable":
             self._mode_caption.setText(
                 QCoreApplication.translate(
                     "PropertiesPanel",
@@ -2055,6 +2045,18 @@ class PropertiesPanel(QWidget):
         tip = _tr(tracker_tip) if tracker_tip else _cost_help("tracker")
         self._tracker.setToolTip(tip)
 
+    def _choose_framing(self, *_):
+        if (
+            self._camera_id
+            and not self._loading
+            and self._cfg.get("ptz", {}).get("discover_framing")
+        ):
+            self._push_timer.stop()
+            self._client.updateCameraConfigPatch(
+                self._camera_id, {"ptz": {"discover_framing": False}}
+            )
+            self._push()
+
     def _on_center_stage_toggled(self, *_: object) -> None:
         motor = not self._center_stage.isChecked()
         crop = not self._ptz_only.isChecked()
@@ -2094,9 +2096,20 @@ class PropertiesPanel(QWidget):
         for widget in (self._baud_label, self._baud_row):
             widget.setVisible(usb)
         self._crop_section.setVisible(crop)
-        self._wide_hint.setVisible(wide)
-        self._digital_zoom.setEnabled(not wide)
-        self._zoom_label.setText("Zoom limit" if self._digital_zoom.isChecked() else "Fixed zoom")
+        automatic = self._digital_zoom.isChecked()
+        self._zoom_label.setText("Maximum zoom" if automatic else "Fixed zoom")
+        value = self._zoom_limit.currentData()
+        if value == 0:
+            self._zoom_limit.setItemText(
+                self._zoom_limit.currentIndex(), "Automatic" if automatic else "Saved shot size"
+            )
+        if wide:
+            hint = "Saved at 1×. Choose 1.5× or higher to let the crop follow."
+        elif automatic:
+            hint = "The shot widens as you come closer. This is the most it can zoom in."
+        else:
+            hint = "Stays at this zoom even up close. Turn on automatic zoom to avoid cutting off the subject."
+        self._wide_hint.setText(hint)
         self._lens_section.setVisible(motor)
         self._shot_form.setRowVisible(self._head_field, self._portrait.isChecked())
         self._shot_form.setRowVisible(
@@ -2105,7 +2118,7 @@ class PropertiesPanel(QWidget):
         self._zone_section.setVisible(motor or not wide)
         self._guide.setEnabled(motor or not wide)
         self._guide_caption.setText(
-            "Full view leaves no room to crop."
+            "1× leaves no room to crop."
             if not motor and wide
             else "The pointer marks where the top of the head should sit. The line shows the requested gap above it."
             if self._portrait.isChecked()
@@ -2227,7 +2240,7 @@ class PropertiesPanel(QWidget):
             self._mode_hint.setText(
                 QCoreApplication.translate(
                     "PropertiesPanel",
-                    "Motor disconnected and Full view selected. Increase digital zoom or connect a motor to follow.",
+                    "Motor disconnected and 1× zoom selected. Increase digital zoom or connect a motor to follow.",
                 )
             )
         elif self._hybrid.isChecked() and not linked:
@@ -2316,6 +2329,7 @@ class PropertiesPanel(QWidget):
         )
 
     def _push(self) -> None:
+        self._push_timer.stop()
         if not self._camera_id or not self._cfg:
             return
         cfg = dict(_safe(lambda: self._client.getCameraConfig(self._camera_id), None) or self._cfg)
@@ -2348,6 +2362,8 @@ class PropertiesPanel(QWidget):
         hybrid = self._hybrid.isChecked()
         motor = self._backend.currentData() or "auto"
         pz = cfg["ptz"]
+        if hybrid or motor != "auto" or self._center_stage.isChecked():
+            pz["discover_framing"] = False
         pz["motor_backend"] = motor
         pz["backend"] = "digital" if self._center_stage.isChecked() else motor
         pz["hybrid_framing"] = hybrid

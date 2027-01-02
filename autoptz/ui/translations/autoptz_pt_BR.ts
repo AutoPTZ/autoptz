@@ -1464,6 +1464,10 @@ O AutoPTZ {app_version} está atualizado.</translation>
         <source>{label} ({value}/{total})</source>
         <translation>{label} ({value}/{total})</translation>
     </message>
+    <message>
+        <source>Setup guide…</source>
+        <translation>Guia de configuração…</translation>
+    </message>
 </context>
 <context>
     <name>MarkCompletionDialog</name>
@@ -2769,26 +2773,6 @@ O AutoPTZ {app_version} está atualizado.</translation>
         <translation>Zoom digital</translation>
     </message>
     <message>
-        <source>Resize crop as people move</source>
-        <translation>Ajustar recorte ao movimento</translation>
-    </message>
-    <message>
-        <source>Framing preset</source>
-        <translation>Enquadramento predefinido</translation>
-    </message>
-    <message>
-        <source>Full view</source>
-        <translation>Visão completa</translation>
-    </message>
-    <message>
-        <source>Full view leaves no room for a moving crop. Try 1.5× for gentle reframing. A fixed preset uses its widest shot.</source>
-        <translation>A visão completa não deixa espaço para deslocar o recorte. Experimente 1,5× para um ajuste suave. Uma predefinição fixa usa o plano mais aberto.</translation>
-    </message>
-    <message>
-        <source>Full view keeps the whole picture. Choose a higher zoom to follow by cropping.</source>
-        <translation>A visão completa mantém toda a imagem. Aumente o zoom para seguir a pessoa com o recorte.</translation>
-    </message>
-    <message>
         <source>Camera lens</source>
         <translation>Lente da câmera</translation>
     </message>
@@ -2861,10 +2845,6 @@ O AutoPTZ {app_version} está atualizado.</translation>
         <translation>Dispositivo</translation>
     </message>
     <message>
-        <source>Set up Mac webcams…</source>
-        <translation>Configurar webcams no Mac…</translation>
-    </message>
-    <message>
         <source>Local link</source>
         <translation>Link local</translation>
     </message>
@@ -2893,10 +2873,6 @@ O AutoPTZ {app_version} está atualizado.</translation>
         <translation>Driver existente</translation>
     </message>
     <message>
-        <source>One per source. Requires AutoPTZ Cameras on macOS 13 or newer.</source>
-        <translation>Uma por fonte. Requer o AutoPTZ Cameras no macOS 13 ou posterior.</translation>
-    </message>
-    <message>
         <source>Install Unity Capture and use a different device name for each source.</source>
         <translation>Instale o Unity Capture e use um nome de dispositivo diferente para cada fonte.</translation>
     </message>
@@ -2907,10 +2883,6 @@ O AutoPTZ {app_version} está atualizado.</translation>
     <message>
         <source>Using Responsive. Turn on Recover after crossings in Services to use Stable.</source>
         <translation>Modo responsivo em uso. Ative Recuperar após cruzamentos em Serviços para usar o modo estável.</translation>
-    </message>
-    <message>
-        <source>Motor disconnected and Full view selected. Increase digital zoom or connect a motor to follow.</source>
-        <translation>Motor desconectado e visão completa selecionada. Aumente o zoom digital ou conecte um motor para seguir a pessoa.</translation>
     </message>
     <message>
         <source>Motor disconnected. Only the crop can follow.</source>
@@ -2927,6 +2899,14 @@ O AutoPTZ {app_version} está atualizado.</translation>
     <message>
         <source>Link copied</source>
         <translation>Link copiado</translation>
+    </message>
+    <message>
+        <source>Adjust zoom as people move</source>
+        <translation>Ajustar o zoom conforme as pessoas se movem</translation>
+    </message>
+    <message>
+        <source>Motor disconnected and 1× zoom selected. Increase digital zoom or connect a motor to follow.</source>
+        <translation>Motor desconectado e zoom de 1×. Aumente o zoom digital ou conecte um motor para acompanhar.</translation>
     </message>
 </context>
 <context>
@@ -3101,6 +3081,177 @@ O AutoPTZ {app_version} está atualizado.</translation>
     <message>
         <source>Turn on Find people to use this service.</source>
         <translation>Ative Detectar pessoas para usar este serviço.</translation>
+    </message>
+</context>
+<context>
+    <name>SetupGuide</name>
+    <message>
+        <source>Windows needs one installed Unity Capture device per shot. Pick a different device for each camera.</source>
+        <translation>O Windows precisa de um dispositivo Unity Capture por saída. Selecione um nome diferente para cada câmera.</translation>
+    </message>
+    <message>
+        <source>On Mac, turn on Create webcam and approve the camera extension if prompted. If this build lacks the extension, use a local link.</source>
+        <translation>No Mac, ative Criar webcam e autorize a extensão de câmera se solicitado. Se a extensão não estiver incluída, use um link local.</translation>
+    </message>
+    <message>
+        <source>Linux needs v4l2loopback and v4l2loopback-ctl. Ask your administrator to load the driver before creating webcams.</source>
+        <translation>No Linux, instale v4l2loopback e v4l2loopback-ctl. Peça ao administrador para carregar o módulo antes de criar webcams.</translation>
+    </message>
+    <message>
+        <source>BoxMOT setup instructions</source>
+        <translation>Como configurar o BoxMOT</translation>
+    </message>
+    <message>
+        <source>Skip guide</source>
+        <translation>Pular guia</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Voltar</translation>
+    </message>
+    <message>
+        <source>Next</source>
+        <translation>Avançar</translation>
+    </message>
+    <message>
+        <source>Moving to AutoPTZ 2.3</source>
+        <translation>Atualização para o AutoPTZ 2.3</translation>
+    </message>
+    <message>
+        <source>We recommend resetting tracking and framing for this version. This stops tracking and clears experimental overrides. Camera names, addresses, passwords, motor connections, limits, saved people and outputs stay in place.
+
+Choose Next to keep all your settings.</source>
+        <translation>Recomendamos restaurar o rastreamento e o enquadramento. Isso interrompe o rastreamento e restaura as opções experimentais. Nomes, endereços, senhas, conexões de motor, limites, pessoas e saídas são preservados.
+
+Selecione Avançar para manter todas as configurações.</translation>
+    </message>
+    <message>
+        <source>Reset tracking…</source>
+        <translation>Redefinir rastreamento…</translation>
+    </message>
+    <message>
+        <source>Download the Fast detector to find people.</source>
+        <translation>Baixe o detector Rápido para encontrar pessoas.</translation>
+    </message>
+    <message>
+        <source>Check that one person detector is installed.</source>
+        <translation>Confira se há um detector de pessoas instalado.</translation>
+    </message>
+    <message>
+        <source>Find people</source>
+        <translation>Encontrar pessoas</translation>
+    </message>
+    <message>
+        <source> Pose helps with body framing. Face recognition is optional. Start with one detector to save space.
+
+Open Manage Models, select the missing files and choose Download. You can return here from Help → Setup guide.</source>
+        <translation> A pose ajuda no enquadramento do corpo. O reconhecimento facial é opcional. Comece com um detector para economizar espaço.
+
+Abra Gerenciar modelos, selecione os arquivos necessários e clique em Baixar. Volte a este guia em Ajuda → Guia de configuração.</translation>
+    </message>
+    <message>
+        <source>Manage Models…</source>
+        <translation>Gerenciar modelos…</translation>
+    </message>
+    <message>
+        <source>Connect a camera</source>
+        <translation>Conectar uma câmera</translation>
+    </message>
+    <message>
+        <source>Choose a local camera, an NDI source or a network address. Allow camera access for local video. Start the engine from Engine if your video is stopped.
+
+Keep this guide open while you use the camera wall.</source>
+        <translation>Escolha uma câmera local, uma fonte NDI ou um endereço de rede. Permita o acesso às câmeras locais. Se o vídeo estiver parado, inicie o motor no menu Motor.
+
+Você pode usar o painel de câmeras com o guia aberto.</translation>
+    </message>
+    <message>
+        <source>Add camera…</source>
+        <translation>Adicionar câmera…</translation>
+    </message>
+    <message>
+        <source>Choose the shot</source>
+        <translation>Escolher o enquadramento</translation>
+    </message>
+    <message>
+        <source>Select a camera. PTZ moves a motor. Auto Crop follows digitally when no motor is found. Hybrid does both.
+
+Choose Frame on for the shot size. Maximum zoom caps how close the crop can get. It widens as you approach.</source>
+        <translation>Selecione uma câmera. PTZ movimenta o motor. O recorte automático acompanha digitalmente se não houver motor. O modo híbrido combina os dois.
+
+Escolha o enquadramento. O zoom máximo limita a aproximação. A imagem se amplia quando você se aproxima.</translation>
+    </message>
+    <message>
+        <source>Show Properties</source>
+        <translation>Mostrar propriedades</translation>
+    </message>
+    <message>
+        <source>Follow one person</source>
+        <translation>Acompanhar uma pessoa</translation>
+    </message>
+    <message>
+        <source>Choose a person on the camera wall and check Track. Keep the camera clear of obstacles. Test Stop before a live session.
+
+Basic tracking works without BoxMOT. BoxMOT helps recognize someone after a crossing. </source>
+        <translation>Selecione uma pessoa no painel de câmeras e confira o rastreamento. Mantenha a câmera livre de obstáculos. Teste a parada antes da transmissão.
+
+O rastreamento básico funciona sem o BoxMOT. Ele ajuda a reconhecer alguém após um cruzamento. </translation>
+    </message>
+    <message>
+        <source>Show Services</source>
+        <translation>Mostrar serviços</translation>
+    </message>
+    <message>
+        <source>Send the finished shot</source>
+        <translation>Enviar a imagem final</translation>
+    </message>
+    <message>
+        <source>Clean preview shows the picture without boxes. For Auto Crop or Hybrid, share this output. OBS is optional. A local link works in a browser on this computer.
+
+</source>
+        <translation>A prévia limpa mostra a imagem sem caixas. Compartilhe essa saída nos modos de recorte automático ou híbrido. O OBS é opcional. Um link local funciona no navegador deste computador.
+
+</translation>
+    </message>
+    <message>
+        <source>Show Outputs</source>
+        <translation>Mostrar saídas</translation>
+    </message>
+    <message>
+        <source>Check before going live</source>
+        <translation>Conferir antes de transmitir</translation>
+    </message>
+    <message>
+        <source>In Camera Info, compare incoming frames and output frames. Add cameras one at a time. If delays grow, try a smaller detector or lower input resolution.
+
+Test a crossing, an approach and a stop. Check the picture in the receiving app.</source>
+        <translation>Em Informações da câmera, compare os quadros recebidos e enviados. Adicione uma câmera por vez. Se o atraso aumentar, tente um detector menor ou reduza a resolução de entrada.
+
+Teste cruzamentos, aproximação e parada. Confira a imagem no aplicativo de destino.</translation>
+    </message>
+    <message>
+        <source>Show Camera Info</source>
+        <translation>Mostrar informações da câmera</translation>
+    </message>
+    <message>
+        <source>SETUP   {} / {}</source>
+        <translation>CONFIGURAÇÃO   {} / {}</translation>
+    </message>
+    <message>
+        <source>Finish</source>
+        <translation>Concluir</translation>
+    </message>
+    <message>
+        <source>Reset tracking?</source>
+        <translation>Redefinir o rastreamento?</translation>
+    </message>
+    <message>
+        <source>Stop tracking on every camera and restore tracking, framing and experiment defaults? Restart AutoPTZ afterward.</source>
+        <translation>Parar o rastreamento em todas as câmeras e restaurar os padrões de rastreamento, enquadramento e recursos experimentais? Reinicie o AutoPTZ depois.</translation>
+    </message>
+    <message>
+        <source>Tracking reset. Restart AutoPTZ to apply experimental defaults. Your cameras and outputs are still saved.</source>
+        <translation>Rastreamento redefinido. Reinicie o AutoPTZ para aplicar os padrões experimentais. As câmeras e saídas continuam salvas.</translation>
     </message>
 </context>
 <context>

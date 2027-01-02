@@ -624,6 +624,13 @@ class MainWindow(QMainWindow):
                 ),
             )
         )
+        helpm.addAction(
+            _action(
+                self,
+                QCoreApplication.translate("MainWindow", "Setup guide…"),
+                self._show_setup_guide,
+            )
+        )
         self._act_experimental = _action(
             self,
             QCoreApplication.translate("MainWindow", "Experimental Features…"),
@@ -1197,6 +1204,18 @@ class MainWindow(QMainWindow):
     def _open_experimental_features(self) -> None:
         ExperimentalFeaturesDialog(self._client, parent=self).exec()
 
+    def _show_setup_guide(self):
+        from .dialogs.setup_guide import SetupGuide
+
+        guide = getattr(self, "_setup_guide", None)
+        if guide is None or not guide.isVisible():
+            if guide is not None:
+                guide.deleteLater()
+            guide = self._setup_guide = SetupGuide(self)
+            guide.show()
+        guide.raise_()
+        guide.activateWindow()
+
     def _maybe_show_model_setup_on_startup(self) -> None:
         from PySide6.QtWidgets import QApplication
 
@@ -1208,9 +1227,17 @@ class MainWindow(QMainWindow):
             return
         if self._shown_optional_setup_prompt:
             return
+        from .dialogs.setup_guide import GUIDE_KEY
+
+        if not self._should_persist_geometry():
+            return
+        if not self._client.getSetting(GUIDE_KEY, False):
+            self._shown_optional_setup_prompt = True
+            self._show_setup_guide()
+            return
         if model_setup_reminder_suppressed(self._client):
             return
-        missing = startup_missing_model_keys()
+        missing = [k for k in startup_missing_model_keys() if k == "detector_fast"]
         if not missing:
             return
         self._shown_optional_setup_prompt = True

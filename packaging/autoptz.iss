@@ -9,7 +9,7 @@
 #ifndef MyAppVersion
   #define MyAppVersion "2.0.0"
 #endif
-#define MyAppPublisher "AutoPTZ"
+#define MyAppPublisher "Prince Labs LLC"
 #define MyAppURL "https://github.com/AutoPTZ/autoptz"
 #define MyAppExeName "AutoPTZ.exe"
 

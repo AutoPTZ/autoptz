@@ -257,7 +257,9 @@ def _probe_auto(
     if ndi_source is not None or (ndi_name or "").strip():
         ndi = _build_ndi(ptz, ndi_source=ndi_source, ndi_name=ndi_name)
         if ndi is not None:
-            return ndi
+            if getattr(ndi, "ptz_supported", True):
+                return ndi
+            ndi.close()
 
     addr = (ptz.address or "").strip()
     if not addr:

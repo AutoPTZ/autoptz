@@ -4,7 +4,14 @@ All notable changes to AutoPTZ are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project aims to
 follow [Semantic Versioning](https://semver.org/).
 
-## 2.3.0-rc1 (candidate)
+## 2.3.0-rc2 (in development)
+
+- **Help → Setup guide** covers models, cameras, tracking, outputs and monitoring. Upgrades can reset tracking and experiments without deleting camera connections.
+- New cameras use Auto Crop if motor discovery fails. Automatic zoom widens for a close subject. Fixed zoom stays available.
+- Compact preview and output controls. Signed Mac builds include webcam activation. Windows and Linux still use platform drivers.
+- The installer explains basic tracking and [optional body matching](docs/installation.md#optional-body-matching). RC installs check for newer candidates unless you saved a different preference.
+
+## 2.3.0-rc1
 
 **Since 2.2.0**, this release changes how cameras share inference, how the motor follows a person and how each shot gets to other apps.
 

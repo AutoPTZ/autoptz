@@ -21,6 +21,8 @@
     <string>AutoPTZ</string>
     <key>CFBundleDisplayName</key>
     <string>AutoPTZ</string>
+    <key>NSHumanReadableCopyright</key>
+    <string>AutoPTZ · Prince Labs LLC and contributors</string>
     <key>CFBundleIdentifier</key>
     <string>com.autoptz.app</string>
     <key>CFBundleExecutable</key>
@@ -60,6 +62,8 @@
     <!-- ── Privacy usage strings (REQUIRED for the features to work) ────── -->
     <!-- macOS BLOCKS camera access (and crashes the app on first use) without
          NSCameraUsageDescription present in the bundle's Info.plist. -->
+    <key>NSSystemExtensionUsageDescription</key>
+    <string>Share selected shots as webcams in other apps.</string>
     <key>NSCameraUsageDescription</key>
     <string>AutoPTZ uses connected cameras to detect and track people for automatic PTZ control.</string>
     <!-- Required on modern macOS for iPhone Continuity Camera device types. -->

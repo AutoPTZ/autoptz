@@ -505,8 +505,10 @@ class ServicesPanel(QWidget):
                         "Requires the detector model — open Manage Models to download it.",
                     )
                 elif component is not None:
+                    from autoptz.engine.runtime.diagnostics import tracking_setup
+
                     reason = (
-                        "Install BoxMOT and its body matching weights."
+                        tracking_setup()
                         if component == "reid"
                         else f"Install the {component} model in Manage Models."
                     )

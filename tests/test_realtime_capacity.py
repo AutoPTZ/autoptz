@@ -435,3 +435,31 @@ def test_direct_is_a_raw_tcp_preset_even_after_using_udp(monkeypatch):
     assert "IP" in transport_label("visca_direct", None)
     regular = factory.build_backend(cfg.ptz.model_copy(update={"backend": "visca_ip"}))
     assert regular.network_transport == "udp" and regular.caps.query_position
+
+
+def test_four_times_is_a_ceiling_when_subject_approaches():
+    from autoptz.engine.ptz.digital import DigitalPTZBackend
+
+    cam = worker()
+    cam.config = CameraConfig(name="A", ptz={"backend": "digital", "digital_max_zoom": 4})
+    cam._ptz_backend = DigitalPTZBackend()
+    cam._tracking_enabled = True
+    cam._target_track_id = 1
+    frame = np.zeros((720, 1280, 3), np.uint8)
+    for tick in range(120):
+        top, bottom = (300, 360) if tick < 20 else (8, 718)
+        cam._last_tracks = [
+            TrackInfo(
+                track_id=1,
+                bbox=BBox(x1=470, y1=top, x2=810, y2=bottom),
+                aim_x=640,
+                aim_y=top + 25,
+                is_target=True,
+            )
+        ]
+        cam._framed_output(frame, now=tick / 30)
+        _, y, _, h = cam._last_digital_crop_rect
+        assert y <= top and h >= 180
+        if tick == 19:
+            assert h < 300
+    assert h >= 690

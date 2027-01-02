@@ -91,8 +91,16 @@ def tracker_status() -> dict[str, str]:
     if _module_present("boxmot"):
         return _entry("tracker", "Tracker", "ok", "BoT-SORT (boxmot)")
     return _entry(
-        "tracker", "Tracker", "warn", "Lightweight IoU fallback · install boxmot for BoT-SORT"
+        "tracker", "Tracker", "warn", "Built-in tracking active. BoxMOT is optional for crossings."
     )
+
+
+def tracking_setup() -> str:
+    if _module_present("boxmot"):
+        return "BoxMOT is installed. Use Stable tracking for body matching. The first use may download OSNet weights."
+    if getattr(sys, "frozen", False):
+        return "This installer uses basic tracking to keep downloads small. For body matching, see the optional BoxMOT setup in the installation guide."
+    return "Optional body matching. From the project folder run python tools/install.py --with-tracking --editable and restart. OSNet downloads on first use."
 
 
 def reid_status() -> dict[str, str]:
@@ -102,7 +110,10 @@ def reid_status() -> dict[str, str]:
             "reid", "ReID (re-acquire)", "ok", "OSNet (boxmot) · required for Stable tracking"
         )
     return _entry(
-        "reid", "ReID (re-acquire)", "off", "needs boxmot / OSNet — Stable tracking unavailable"
+        "reid",
+        "ReID (re-acquire)",
+        "off",
+        "BoxMOT is optional. See Help → Setup guide for body matching.",
     )
 
 

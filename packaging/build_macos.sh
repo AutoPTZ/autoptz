@@ -46,6 +46,10 @@ require_developer_id_signature() {
     local authorities
     authorities="$(codesign -dvv "${target}" 2>&1 | grep -i "^Authority=" || true)"
     printf '%s\n' "${authorities}"
+    if [[ "${SIGN_REQUIRED}" == 1 ]] && ! grep -Fiq 'Authority=Developer ID Application: PRINCE LABS LLC (' <<<"${authorities}"; then
+        echo "Expected the Prince Labs LLC Developer ID Application certificate." >&2
+        return 1
+    fi
     if ! printf '%s\n' "${authorities}" | grep -q "^Authority=Developer ID Application:"; then
         echo "!! ${target} is not signed with a Developer ID Application certificate." >&2
         echo "   Export a 'Developer ID Application' certificate as .p12 and set" >&2
@@ -200,9 +204,10 @@ if [[ -n "${SIGN_IDENTITY}" ]]; then
     # miss Python/PyInstaller binaries with no .dylib/.so suffix, which notarization
     # reports later as "not signed with a valid Developer ID certificate".
     sign_macho_files "${APP}"
+    PYTHON="${PY}" bash packaging/macos-camera/embed.sh "${APP}"
     # Then the app bundle itself, carrying the entitlements.
     codesign --force --options runtime --timestamp \
-        --entitlements packaging/entitlements.plist \
+        --entitlements build/native-camera/host.plist \
         --sign "${SIGN_IDENTITY}" "${APP}"
     codesign --verify --deep --strict --verbose=2 "${APP}"
     # Diagnostic: which certificate actually signed the bundle? Notarization needs

@@ -90,6 +90,7 @@ class PTZState(BaseModel):
     zoom: float = 0.0
     moving: bool = False
     backend: str = ""
+    discovery_failed: bool = False
     network_transport: str = ""
     limits_waiting: bool = False
     state: str = "idle"

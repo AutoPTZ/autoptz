@@ -29,7 +29,7 @@ visualização ao vivo sempre continua funcionando).
 
 - **PTZ** move a câmera. **Recorte automático** acompanha a pessoa dentro da imagem. **Híbrido** combina os dois em uma única saída. Use a prévia limpa para conferir o enquadramento.
 - Em **Conexão PTZ**, escolha **VISCA IP · Direto** para reduzir comandos repetidos ou **Tradicional** para consultar a posição e usar limites de movimento. Se o PTZ via NDI responder bem, mantenha-o. Para VISCA, comece com TCP. Use UDP se a câmera exigir ou se os testes mostrarem menor atraso e paradas confiáveis. Use a porta indicada pelo fabricante e teste a parada antes de rastrear. A conexão USB serial é independente.
-- O OBS é opcional. Ative um link local por câmera ou configure [webcams por plataforma](docs/mac-webcams.md). No Mac, a extensão é uma prévia para desenvolvedores com instalação separada.
+- O OBS é opcional. Ative um link local por câmera ou configure [webcams por plataforma](docs/mac-webcams.md). No Mac, o RC1 não inclui a extensão. A partir do RC2, use a versão assinada e aprove a extensão no próprio AutoPTZ.
 - Para testar com vídeos locais, execute `python -m tools.bench.live_wall --guides`. Veja o [guia de operação](docs/live-cameras.md) em inglês para as medições mais recentes.
 
 ## Destaques

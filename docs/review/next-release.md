@@ -1,6 +1,6 @@
 # Desktop release check
 
-**2.3.0-rc1 · release candidate for testing.** Review [PR #168](https://github.com/AutoPTZ/autoptz/pull/168) and the [build procedure](../building.md#ci-release) before a stable release. The desktop installer does not install the separate Mac camera extension.
+**2.3.0-rc2 · release candidate for testing.** Review [PR #168](https://github.com/AutoPTZ/autoptz/pull/168) and the [build procedure](../building.md#ci-release) before a stable release. Verify the signed app contains the camera extension and requests approval only when needed.
 
 - Verify [Direct and Traditional VISCA IP](../live-cameras.md#choosing-motor-control) with compatible hardware. Exercise TCP and UDP, pan and zoom stops, preset recall, interrupted links and travel limits. The local socket replay measures traffic only.
 - Check old Direct profiles remain on TCP even with a saved Traditional UDP preference.
@@ -23,4 +23,4 @@
 
 For OBS, use Video Capture Device per webcam or [one local Browser Source per camera](../live-cameras.md#sending-video-to-obs). These are independent video links. [The OBS virtual camera backend](https://github.com/letmaik/pyvirtualcam) exposes one system device.
 
-The [Mac camera companion](../mac-webcams.md) builds for Intel and Apple Silicon. It registers a device per enabled source. Windows Unity Capture and Linux loopback routing still need real driver tests. A signed development build passed activation on Apple Silicon and [five concurrent AVFoundation readers](../research/live-hardware.md#signed-mac-webcam-test). Before shipping, verify distribution signing and notarization, installation on a clean Mac, Intel hardware, background performance, stale frames and a longer memory soak.
+The [Mac camera extension](../mac-webcams.md) builds for Intel and Apple Silicon. It registers a device per enabled source. Windows Unity Capture and Linux loopback routing still need real driver tests. A signed development build passed activation on Apple Silicon and [five concurrent AVFoundation readers](../research/live-hardware.md#signed-mac-webcam-test). Before shipping, verify distribution signing and notarization, installation on a clean Mac, Intel hardware, background performance, stale frames and a longer memory soak.

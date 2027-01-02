@@ -6,9 +6,7 @@ from the target's bounding box each frame instead — centre on the subject, siz
 the crop so the subject fills a configured fraction of it, match the output
 aspect ratio, clamp inside the frame, and EMA-smooth so it does not jitter.
 
-The crop is constrained to a *window*: never larger than ``max_frac`` of the
-frame (so there is always a visible, panning Center-Stage crop even when the
-subject is close and already fills the sensor), and never smaller than
+The crop can widen to the whole frame when ``max_frac`` is 1. It stays above
 ``min_frac`` (so a far subject doesn't over-zoom into a blurry postage stamp).
 """
 
@@ -66,8 +64,8 @@ def desired_crop(
 
     ``fill`` = the fraction of the crop height the subject should occupy (smaller
     fill → looser shot). The resulting crop height is then constrained to
-    ``[min_frac, max_frac]`` of the frame height, so the crop is always a visible
-    window (never the whole frame) and never an extreme zoom. ``out_aspect`` keeps
+    ``[min_frac, max_frac]`` of the frame height. A 1.0 maximum allows the
+    full sensor height when the output aspect permits it. ``out_aspect`` keeps
     the crop matching the output so the resize doesn't distort. ``headroom`` lifts
     the centre so the head sits a little below the top.
 
@@ -240,7 +238,16 @@ class DigitalFramer:
             y = min(y, max(0.0, self.subject_top - self.headroom * h))
             tgt = (x, y, w, h)
         tgt = self._apply_lead(bbox, tgt, frame_w, frame_h)
-        return self._step(tgt)
+        result = self._step(tgt)
+        if self.subject_top is not None and self._crop is not None:
+            # During a fast approach the slow zoom filter can lag behind the
+            # subject. Protect the crown even inside the movement deadband.
+            x, y, w, h = self._crop
+            ceiling = max(0.0, self.subject_top - self.headroom * h)
+            if y > ceiling:
+                self._crop = (x, ceiling, w, h)
+                return (result[0], round(ceiling), result[2], result[3])
+        return result
 
     def full_frame(self, frame_w: int, frame_h: int) -> tuple[int, int, int, int]:
         """Ease the crop back toward the whole frame (no target to follow)."""
