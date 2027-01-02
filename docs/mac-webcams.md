@@ -15,6 +15,14 @@ Local links do not appear in webcam menus. A link works only on the computer run
 
 Per-source webcams send video only, up to 1280 × 720 at 30 fps. The full shot fits inside that rectangle with black bars if needed. Each source has its own sender. If a receiver stalls, that sender drops excess frames. Local apps with camera access may read the video. Enable only the shots you want to share.
 
+## Stop or remove Mac webcams
+
+- **One camera** — Turn off **Outputs → Create webcam** for that source.
+- **All feeds in this profile** — Open **Outputs → Manage** and choose **Turn off all webcam feeds**. The extension stays installed.
+- **Remove the extension from this Mac** — In the signed app, open **Engine → Mac webcams**, even if you have no cameras. Choose **Remove camera extension** and confirm. All apps using those webcams lose video. Approve the macOS request and restart only if asked. Your inputs and other outputs stay saved.
+
+To set it up again, turn on **Create webcam** and approve the extension.
+
 ## Platform checks
 
 - **Mac** — The extension and sender build for Intel and Apple Silicon. The extension targets macOS 13 or newer. The main app has [separate runtime requirements](installation.md). A notarized RC2 test build delivered [five simultaneous feeds on Apple Silicon](research/live-hardware.md#five-webcams-in-obs). The Intel package passed signature and notarization checks. We have not tested it on Intel hardware.

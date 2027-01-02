@@ -604,3 +604,85 @@ def test_current_zoom_accounts_for_sensor_aspect():
     assert crop_zoom(tel) == "1.00×"
     tel.digital_crop_rect = (160, 150, 320, 180)
     assert crop_zoom(tel) == "2.00×"
+
+
+def test_double_click_resets_current_zone_and_fps_cap(qtapp, tmp_path):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+
+    from autoptz.ui.widgets.camera_controls import ValueSlider
+
+    client, cid, panel = _panel_with_camera(tmp_path)
+    panel.set_camera(cid)
+    panel._center_stage.setChecked(True)
+    panel._hybrid.setChecked(True)
+
+    def reset(widget):
+        QTest.mouseDClick(widget, Qt.MouseButton.LeftButton, pos=widget.rect().center())
+
+    for index, expected in [(0, (15, 22)), (1, (8, 8))]:
+        panel._zone_editor.setCurrentIndex(index)
+        panel._guide_w.setValue(33)
+        panel._guide_h.setValue(41)
+        reset(panel._width_field.findChild(ValueSlider))
+        reset(panel._zone_height_field.findChild(ValueSlider))
+        assert (panel._guide_w.value(), panel._guide_h.value()) == expected
+    panel._headroom.setValue(29)
+    reset(panel._head_field.findChild(ValueSlider))
+    assert panel._headroom.value() == 11
+    panel._fps.setMaximum(24)
+    panel._fps.setValue(10)
+    reset(panel._fps)
+    assert panel._fps.value() == 24
+    panel._push()
+    ptz = client.getCameraConfig(cid)["ptz"]
+    assert ptz["safe_zone_h"] == 0.22 and ptz["crop_zone_w"] == 0.08
+    panel.deleteLater()
+
+
+def test_mac_webcam_removal_changes_outputs_only_after_success(qtapp, tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from PySide6.QtWidgets import QMessageBox
+
+    from autoptz.ui.widgets import properties_panel
+    from autoptz.ui.widgets.webcam_setup import WebcamManager
+
+    monkeypatch.setattr(properties_panel, "sys", SimpleNamespace(platform="darwin"))
+    client, cid, panel = _panel_with_camera(tmp_path)
+    other = client.addCamera("usb://4", "Other")
+    for camera in (cid, other):
+        client.updateCameraConfigPatch(
+            camera, {"ptz": {"native_camera_out": True, "ndi_out": True}}
+        )
+    panel.set_camera(cid)
+    setup = panel._setup_webcams
+    calls = []
+
+    def request(command):
+        calls.append(command)
+        return {1: "ready", 3: "working", 0: "removed"}[command]
+
+    setup.request = request
+    manager = WebcamManager(panel, panel)
+    monkeypatch.setattr(QMessageBox, "question", lambda *_: QMessageBox.StandardButton.Cancel)
+    manager.remove.click()
+    assert calls == [1]
+    monkeypatch.setattr(QMessageBox, "question", lambda *_: QMessageBox.StandardButton.Yes)
+    manager.stop.click()
+    assert calls == [1]
+    assert not manager.stop.isEnabled()
+    for camera in (cid, other):
+        assert not client.getCameraConfig(camera)["ptz"]["native_camera_out"]
+        client.updateCameraConfigPatch(camera, {"ptz": {"native_camera_out": True}})
+    panel.set_camera(cid)
+    manager.remove.click()
+    assert calls == [1, 3] and not manager.remove.isEnabled()
+    assert client.getCameraConfig(cid)["ptz"]["native_camera_out"]
+    setup.query(0)
+    assert not panel._native_out.isChecked()
+    for camera in (cid, other):
+        ptz = client.getCameraConfig(camera)["ptz"]
+        assert not ptz["native_camera_out"] and ptz["ndi_out"]
+    assert setup.state == "missing"
+    panel.deleteLater()

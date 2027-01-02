@@ -13,7 +13,7 @@ Open [GitHub Releases](https://github.com/AutoPTZ/autoptz/releases). For the new
 
 ## First session
 
-Starting with RC2, **Help → Setup guide** walks through models, cameras, framing, tracking, outputs and monitoring. You can skip it and return later. RC1 users can follow the [camera guide](live-cameras.md).
+In RC2, the setup guide opens once. Download the Fast detector if prompted, add a camera, then select a person and turn on **Track**. Sharing is optional. Click **Finish** or close the guide to dismiss it. Use **Help → Setup guide** to reopen it. RC1 users can follow the [camera guide](live-cameras.md).
 
 When upgrading, we recommend **Reset tracking** before the first test. It stops tracking on all cameras and restores tracking, zoom, framing and experiment defaults. Camera addresses, passwords, motor connections, limits, presets, people and output choices stay saved. Restart afterward. Choose **Next** instead to leave everything alone.
 

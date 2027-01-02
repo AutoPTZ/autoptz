@@ -67,14 +67,18 @@ def test_guide_is_replayable_and_preserves_profiles(qtapp, tmp_path, monkeypatch
     guide = setup_guide.SetupGuide(parent)
     assert not guide.upgrade
     assert "Fast" in guide.body.text()
-    for i in range(6):
-        assert guide.index == i
-        guide.next.click()
+    guide.show()
+    guide.finish.click()
+    assert not guide.isVisible()
+    reopened = ConfigStore(db_path=tmp_path / "test.db", debounce_s=0)
+    assert reopened.get_setting(setup_guide.GUIDE_KEY)
+    assert reopened.get_setting(setup_guide.MODEL_SETUP_REMINDER_KEY)
+    reopened.close()
     assert client.getSetting(setup_guide.GUIDE_KEY)
     cid = client.addCamera("usb://0", "My camera")
     before = client.getCameraConfig(cid)
     again = setup_guide.SetupGuide(parent)
     assert again.upgrade
-    again.skip.click()
+    again.reject()
     assert client.getCameraConfig(cid) == before
     parent.deleteLater()

@@ -428,6 +428,10 @@ class MainWindow(QMainWindow):
         engine.addAction(self._act_start)
         engine.addAction(self._act_stop)
         engine.addAction(self._act_restart)
+        if hasattr(self._properties, "_setup_webcams"):
+            engine.addAction(
+                _action(self, self.tr("Mac webcams…"), self._properties._manage_webcams)
+            )
         engine.addSeparator()
         engine.addAction(
             _action(
@@ -1229,7 +1233,7 @@ class MainWindow(QMainWindow):
             return
         from .dialogs.setup_guide import GUIDE_KEY
 
-        if not self._should_persist_geometry():
+        if not self._should_persist_geometry() or not self._source_discovery_enabled:
             return
         if not self._client.getSetting(GUIDE_KEY, False):
             self._shown_optional_setup_prompt = True

@@ -2,15 +2,12 @@
 
 from __future__ import annotations
 
-import sys
-
-from PySide6.QtCore import QCoreApplication, Qt
+from PySide6.QtCore import QCoreApplication
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QMessageBox, QPushButton, QVBoxLayout
 
 from autoptz.config.models import PTZConfig, TrackingConfig
-from autoptz.engine.runtime.diagnostics import tracking_setup
 
-from .model_manager import startup_missing_model_keys
+from .model_manager import MODEL_SETUP_REMINDER_KEY, startup_missing_model_keys
 
 GUIDE_KEY = "setup_guide_2_3"
 # Intentionally exclude device settings, motor calibration, limits and routing.
@@ -48,211 +45,134 @@ def reset_tracking(client):
     client.setSetting("experimental_features", {})
 
 
-def webcam_help():
-    if sys.platform == "win32":
-        return QCoreApplication.translate(
-            "SetupGuide",
-            "Windows needs one installed Unity Capture device per shot. Pick a different device for each camera.",
-        )
-    if sys.platform == "darwin":
-        return QCoreApplication.translate(
-            "SetupGuide",
-            "On Mac, turn on Create webcam and approve the camera extension if prompted. If this build lacks the extension, use a local link.",
-        )
-    return QCoreApplication.translate(
-        "SetupGuide",
-        "Linux needs v4l2loopback and v4l2loopback-ctl. Ask your administrator to load the driver before creating webcams.",
-    )
-
-
 class SetupGuide(QDialog):
+    """One screen. Only the detector and a video source are required."""
+
     def __init__(self, window):
         super().__init__(window)
         self.window = window
         self.client = window._client
-        self.setWindowTitle("AutoPTZ · Prince Labs LLC")
-        self.resize(465, 345)
-        self.setMinimumWidth(375)
+        self.setWindowTitle(self.tr("Setup guide"))
+        self.setMinimumWidth(460)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 22, 24, 20)
-        layout.setSpacing(13)
-        self.progress = QLabel()
-        self.heading = QLabel()
-        self.heading.setWordWrap(True)
-        self.heading.setStyleSheet("font-size: 21px; font-weight: 600")
-        self.body = QLabel()
-        self.body.setWordWrap(True)
-        self.body.setTextFormat(Qt.TextFormat.PlainText)
-        self.body.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self.docs = QLabel(
-            '<a href="https://github.com/AutoPTZ/autoptz/blob/main/docs/installation.md#optional-body-matching">{}</a>'.format(
-                QCoreApplication.translate("SetupGuide", "BoxMOT setup instructions")
-            )
+        layout.setContentsMargins(24, 20, 24, 20)
+        layout.setSpacing(16)
+        heading = QLabel(self.tr("Set up tracking"))
+        heading.setStyleSheet("font-size: 20px; font-weight: 600")
+        layout.addWidget(heading)
+
+        def row(title, text, label, callback):
+            line = QHBoxLayout()
+            line.setSpacing(16)
+            copy = QVBoxLayout()
+            copy.setSpacing(3)
+            name = QLabel(title)
+            name.setStyleSheet("font-weight: 600")
+            copy.addWidget(name)
+            hint = QLabel(text)
+            hint.setWordWrap(True)
+            hint.setMinimumWidth(290)
+            copy.addWidget(hint)
+            line.addLayout(copy, 1)
+            button = QPushButton(label)
+            button.setAutoDefault(False)
+            button.clicked.connect(callback)
+            button.setMinimumWidth(100)
+            line.addWidget(button)
+            layout.addLayout(line)
+            return hint, button
+
+        self.body, self.model_button = row(
+            self.tr("1   Person detection"), "", self.tr("Models…"), self.models
         )
-        self.docs.setOpenExternalLinks(True)
-        self.action = QPushButton()
-        self.action.clicked.connect(self.perform)
-        for widget in (self.progress, self.heading, self.body):
-            layout.addWidget(widget)
-        layout.addWidget(self.docs)
-        layout.addWidget(self.action, 0, Qt.AlignmentFlag.AlignLeft)
-        layout.addStretch()
-        bottom = QHBoxLayout()
-        self.skip = QPushButton(QCoreApplication.translate("SetupGuide", "Skip guide"))
-        self.skip.clicked.connect(self.reject)
-        self.back = QPushButton(QCoreApplication.translate("SetupGuide", "Back"))
-        self.back.clicked.connect(lambda: self.go(self.index - 1))
-        self.next = QPushButton(QCoreApplication.translate("SetupGuide", "Next"))
-        self.next.setDefault(True)
-        self.next.clicked.connect(lambda: self.go(self.index + 1))
-        bottom.addWidget(self.skip)
-        bottom.addStretch()
-        bottom.addWidget(self.back)
-        bottom.addWidget(self.next)
-        layout.addLayout(bottom)
+        self.refresh_model()
+        self.camera_hint, self.add = row(
+            self.tr("2   Connect a camera"), "", self.tr("Add camera…"), self.add_camera
+        )
+        self.refresh_camera()
+        model = self.client.cameraModel
+        model.rowsInserted.connect(self.refresh_camera)
+        model.rowsRemoved.connect(self.refresh_camera)
+        model.modelReset.connect(self.refresh_camera)
+        row(
+            self.tr("3   Start tracking"),
+            self.tr(
+                "Select a person in the picture and turn on Track. Use Frame on to change the shot."
+            ),
+            self.tr("Framing"),
+            lambda: self.inspect("properties"),
+        )
+        row(
+            self.tr("Share the shot  ·  Optional"),
+            self.tr("Send a webcam or local link to another app. OBS is optional."),
+            self.tr("Outputs"),
+            lambda: self.inspect("outputs"),
+        )
+        note = QLabel(self.tr("BoxMOT is optional. It helps keep track of people when they cross."))
+        note.setWordWrap(True)
+        layout.addWidget(note)
         self.upgrade = bool(
             self.client.cameraModel.camera_ids()
             or self.client.getSetting("experimental_features", {})
         )
-        self.missing = startup_missing_model_keys()
-        self.steps = self.pages()
-        self.go(0)
+        bottom = QHBoxLayout()
+        self.action = QPushButton(self.tr("Reset tracking…"))
+        self.action.setAutoDefault(False)
+        self.action.setVisible(self.upgrade)
+        self.action.clicked.connect(self.reset)
+        bottom.addWidget(self.action)
+        bottom.addStretch()
+        self.finish = QPushButton(self.tr("Finish"))
+        self.finish.setDefault(True)
+        self.finish.clicked.connect(self.accept)
+        bottom.addWidget(self.finish)
+        layout.addLayout(bottom)
+        layout.addWidget(QLabel(self.tr("Reopen anytime from Help → Setup guide.")))
 
-    def pages(self):
-        pages = []
-        if self.upgrade:
-            pages.append(
-                (
-                    QCoreApplication.translate("SetupGuide", "Moving to AutoPTZ 2.3"),
-                    QCoreApplication.translate(
-                        "SetupGuide",
-                        "We recommend resetting tracking and framing for this version. This stops tracking and clears experimental overrides. Camera names, addresses, passwords, motor connections, limits, saved people and outputs stay in place.\n\nChoose Next to keep all your settings.",
-                    ),
-                    QCoreApplication.translate("SetupGuide", "Reset tracking…"),
-                    self.reset,
-                )
-            )
-        missing = self.missing
-        status = (
-            QCoreApplication.translate("SetupGuide", "Download the Fast detector to find people.")
-            if "detector_fast" in missing
-            else QCoreApplication.translate(
-                "SetupGuide", "Check that one person detector is installed."
-            )
+    def refresh_model(self):
+        missing = "detector_fast" in startup_missing_model_keys()
+        self.body.setText(
+            self.tr("Choose Fast in Models and click Download.")
+            if missing
+            else self.tr("No detector download needed.")
         )
-        pages.extend(
-            [
-                (
-                    QCoreApplication.translate("SetupGuide", "Find people"),
-                    status
-                    + QCoreApplication.translate(
-                        "SetupGuide",
-                        " Pose helps with body framing. Face recognition is optional. Start with one detector to save space.\n\nOpen Manage Models, select the missing files and choose Download. You can return here from Help → Setup guide.",
-                    ),
-                    QCoreApplication.translate("SetupGuide", "Manage Models…"),
-                    self.models,
-                ),
-                (
-                    QCoreApplication.translate("SetupGuide", "Connect a camera"),
-                    QCoreApplication.translate(
-                        "SetupGuide",
-                        "Choose a local camera, an NDI source or a network address. Allow camera access for local video. Start the engine from Engine if your video is stopped.\n\nKeep this guide open while you use the camera wall.",
-                    ),
-                    QCoreApplication.translate("SetupGuide", "Add camera…"),
-                    lambda: self.window._open_cameras_menu(self.action),
-                ),
-                (
-                    QCoreApplication.translate("SetupGuide", "Choose the shot"),
-                    QCoreApplication.translate(
-                        "SetupGuide",
-                        "Select a camera. PTZ moves a motor. Auto Crop follows digitally when no motor is found. Hybrid does both.\n\nChoose Frame on for the shot size. Maximum zoom caps how close the crop can get. It widens as you approach.",
-                    ),
-                    QCoreApplication.translate("SetupGuide", "Show Properties"),
-                    lambda: self.inspect("properties"),
-                ),
-                (
-                    QCoreApplication.translate("SetupGuide", "Follow one person"),
-                    QCoreApplication.translate(
-                        "SetupGuide",
-                        "Choose a person on the camera wall and check Track. Keep the camera clear of obstacles. Test Stop before a live session.\n\nBasic tracking works without BoxMOT. BoxMOT helps recognize someone after a crossing. ",
-                    )
-                    + tracking_setup(),
-                    QCoreApplication.translate("SetupGuide", "Show Services"),
-                    lambda: self.inspect("services"),
-                ),
-                (
-                    QCoreApplication.translate("SetupGuide", "Send the finished shot"),
-                    QCoreApplication.translate(
-                        "SetupGuide",
-                        "Clean preview shows the picture without boxes. For Auto Crop or Hybrid, share this output. OBS is optional. A local link works in a browser on this computer.\n\n",
-                    )
-                    + webcam_help(),
-                    QCoreApplication.translate("SetupGuide", "Show Outputs"),
-                    lambda: self.inspect("outputs"),
-                ),
-                (
-                    QCoreApplication.translate("SetupGuide", "Check before going live"),
-                    QCoreApplication.translate(
-                        "SetupGuide",
-                        "In Camera Info, compare incoming frames and output frames. Add cameras one at a time. If delays grow, try a smaller detector or lower input resolution.\n\nTest a crossing, an approach and a stop. Check the picture in the receiving app.",
-                    ),
-                    QCoreApplication.translate("SetupGuide", "Show Camera Info"),
-                    lambda: self.inspect("camera_info"),
-                ),
-            ]
-        )
-        return pages
+        self.model_button.setText(self.tr("Get model…") if missing else self.tr("Models…"))
 
-    def go(self, index):
-        pages = self.steps
-        if index >= len(pages):
-            self.accept()
-            return
-        self.action.setEnabled(True)
-        self.index = index
-        title, body, action, self.callback = pages[index]
-        self.progress.setText(
-            QCoreApplication.translate("SetupGuide", "SETUP   {} / {}").format(
-                index + 1, len(pages)
-            )
-        )
-        self.heading.setText(title)
-        self.body.setText(body)
-        self.docs.setVisible(index == len(pages) - 3)
-        self.action.setText(action)
-        self.back.setEnabled(index > 0)
-        self.next.setText(
-            QCoreApplication.translate("SetupGuide", "Finish")
-            if index == len(pages) - 1
-            else QCoreApplication.translate("SetupGuide", "Next")
+    def refresh_camera(self):
+        ids = self.client.cameraModel.camera_ids()
+        self.camera_hint.setText(
+            self.tr("Camera added. Select it on the camera wall.")
+            if ids
+            else self.tr("Choose a USB camera, NDI source or network camera.")
         )
 
-    def perform(self):
-        self.callback()
+    def add_camera(self):
+        self.window._open_cameras_menu(self.add)
+        self.refresh_camera()
 
     def models(self):
         self.window._open_model_manager(
             selected_keys=[k for k in startup_missing_model_keys() if k == "detector_fast"]
         )
-        self.missing = startup_missing_model_keys()
-        self.steps = self.pages()
-        self.go(self.index)
+        self.refresh_model()
 
     def inspect(self, key):
-        if key != "services":
+        ids = self.client.cameraModel.camera_ids()
+        if not ids:
+            self.add_camera()
             ids = self.client.cameraModel.camera_ids()
             if not ids:
-                self.window._open_cameras_menu(self.action)
-                ids = self.client.cameraModel.camera_ids()
-                if not ids:
-                    return
-            if self.window._wall.selected_camera_id not in ids:
-                self.window._wall.select_camera_exclusive(ids[0])
-        dock = self.window._docks["properties" if key == "outputs" else key]
+                return
+        if self.window._wall.selected_camera_id not in ids:
+            self.window._wall.select_camera_exclusive(ids[0])
+        self.accept()
+        dock = self.window._docks["properties"]
         dock.show()
         dock.raise_()
         if key == "outputs":
             self.window._properties._show_outputs()
+        else:
+            self.window._properties._show_framing()
 
     def reset(self):
         if (
@@ -274,14 +194,18 @@ class SetupGuide(QDialog):
         panel.set_camera("")
         reset_tracking(self.client)
         panel.set_camera(camera_id)
-        self.body.setText(
+        QMessageBox.information(
+            self,
+            self.tr("Tracking reset"),
             QCoreApplication.translate(
                 "SetupGuide",
                 "Tracking reset. Restart AutoPTZ to apply experimental defaults. Your cameras and outputs are still saved.",
-            )
+            ),
         )
         self.action.setEnabled(False)
 
     def done(self, result):
-        self.client.setSetting(GUIDE_KEY, True)
+        if not self.client.getSetting(GUIDE_KEY, False):
+            self.client.setSetting(MODEL_SETUP_REMINDER_KEY, True)
+            self.client.setSetting(GUIDE_KEY, True)
         super().done(result)

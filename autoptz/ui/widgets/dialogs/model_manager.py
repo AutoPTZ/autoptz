@@ -40,7 +40,7 @@ _DETECTOR_TIERS = (
 
 def model_setup_reminder_suppressed(client: Any) -> bool:
     try:
-        return bool(client.getSetting(MODEL_SETUP_REMINDER_KEY, False))
+        return bool(client.getSetting(MODEL_SETUP_REMINDER_KEY, True))
     except Exception:  # noqa: BLE001
         return False
 

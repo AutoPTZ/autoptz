@@ -48,6 +48,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from autoptz.config.models import PTZConfig, TrackingConfig
 from autoptz.ui import theme as T
 from autoptz.ui.widgets.camera_controls import ExactValue, MotorAddress, ValueSlider, slider_field
 from autoptz.ui.widgets.common import (
@@ -500,6 +501,7 @@ class PropertiesPanel(QWidget):
         tracking = self._build_tracking()
         self._build_motor_connection()
         framing, adjustments = self._build_framing()
+        self._framing_group = framing
         self._build_manual()
         outputs = self._build_outputs()
 
@@ -669,7 +671,10 @@ class PropertiesPanel(QWidget):
             QCoreApplication.translate("PropertiesPanel", "Frame interval"),
             _with_chip(
                 slider_field(
-                    "Frame interval", self._detect_interval, _cost_help("detect_interval")
+                    "Frame interval",
+                    self._detect_interval,
+                    _cost_help("detect_interval"),
+                    TrackingConfig().detect_interval,
                 ),
                 self._detect_chip,
             ),
@@ -1021,14 +1026,16 @@ class PropertiesPanel(QWidget):
         self._guide.toggled.connect(self._guide_caption.setVisible)
         self._check_row(pf, self._portrait)
 
-        def percent(form, name, low, high, tip):
+        defaults = PTZConfig()
+
+        def percent(form, name, low, high, default, tip):
             spin = ExactValue()
             spin.setRange(low, high)
             spin.setSuffix("%")
             if low == 0:
                 spin.setSpecialValueText(QCoreApplication.translate("PropertiesPanel", "Preset"))
             spin.valueChanged.connect(self._schedule)
-            field = slider_field(name, spin, tip)
+            field = slider_field(name, spin, tip, default)
             form.addRow(name, field)
             return spin, field
 
@@ -1038,6 +1045,7 @@ class PropertiesPanel(QWidget):
             QCoreApplication.translate("PropertiesPanel", "Subject position"),
             20,
             80,
+            round(100 * defaults.shot_x),
             "One person, measured from the left edge. Try 33% for left third, 50% for centre or 67% for right third. Groups stay centred.",
         )
         self._headroom, self._head_field = percent(
@@ -1045,13 +1053,15 @@ class PropertiesPanel(QWidget):
             QCoreApplication.translate("PropertiesPanel", "Headroom"),
             4,
             35,
-            "Gap above the person as a percentage of picture height. Try 12%.",
+            round(100 * defaults.headroom),
+            "Gap above the person as a percentage of picture height. Default is 11%.",
         )
         self._shot_height, self._height_field = percent(
             pf,
             QCoreApplication.translate("PropertiesPanel", "Target height"),
             0,
             90,
+            round(100 * defaults.shot_height),
             "Where the tracking dot sits, measured from the top of the crop. Set to zero for the framing preset.",
         )
 
@@ -1126,6 +1136,9 @@ class PropertiesPanel(QWidget):
             QCoreApplication.translate("PropertiesPanel", "Width"),
             3,
             90,
+            lambda: round(
+                100 * (defaults.safe_zone_w if self._zone_mode else defaults.crop_zone_w)
+            ),
             "Horizontal freedom before following. Increase this if the picture moves too often.",
         )
         self._guide_h, self._zone_height_field = percent(
@@ -1133,6 +1146,9 @@ class PropertiesPanel(QWidget):
             QCoreApplication.translate("PropertiesPanel", "Height"),
             3,
             90,
+            lambda: round(
+                100 * (defaults.safe_zone_h if self._zone_mode else defaults.crop_zone_h)
+            ),
             "Vertical freedom before following. Increase this for a person who often nods.",
         )
         self._zone_hint = QLabel()
@@ -1514,7 +1530,7 @@ class PropertiesPanel(QWidget):
         top = QHBoxLayout()
         top.setContentsMargins(0, 0, 0, 0)
         top.setSpacing(8)
-        self._fps = ValueSlider()
+        self._fps = ValueSlider(30)
         self._fps.setAccessibleName("Camera frame rate")
         self._fps.setRange(1, 60)
         self._fps.setTracking(False)
@@ -1523,7 +1539,7 @@ class PropertiesPanel(QWidget):
                 "PropertiesPanel",
                 "Frames per second to request from the camera. Higher is smoother for "
                 "tracking but uses more CPU/GPU; the cap reflects the source's "
-                "detected hardware maximum. Changes apply live.",
+                "detected hardware maximum. Double-click to reset to 30 fps or the camera limit.",
             )
         )
         self._fps.sliderMoved.connect(self._set_fps_value_label)
@@ -1602,7 +1618,12 @@ class PropertiesPanel(QWidget):
         self._preview.present(self._camera_id, self._name.text())
 
     def _show_outputs(self):
-        group = self._outputs_group
+        self._show_group(self._outputs_group)
+
+    def _show_framing(self):
+        self._show_group(self._framing_group)
+
+    def _show_group(self, group):
         if not group._expanded:
             group._toggle.click()
         QTimer.singleShot(0, self, lambda: self._scroll.ensureWidgetVisible(group, 0, 12))
@@ -1654,7 +1675,14 @@ class PropertiesPanel(QWidget):
             "Use Unity Capture" if windows else "Create webcam",
             "Choose this source as a local webcam in a meeting or video app. Sends clean video at up to 720p, 30 fps. Other apps with camera access can see it.",
         )
-        self._check_row(pf, self._native_out)
+        native_row = self._check_row(pf, self._native_out)
+        if sys.platform == "darwin":
+            manage = QToolButton()
+            manage.setAutoRaise(True)
+            manage.setText(self.tr("Manage…"))
+            manage.setToolTip(self.tr("Stop all webcam feeds or remove the Mac camera extension."))
+            manage.clicked.connect(self._manage_webcams)
+            native_row.layout().addWidget(manage)
         if windows:
             self._unity = QComboBox()
             self._unity.setEditable(True)
@@ -1679,6 +1707,7 @@ class PropertiesPanel(QWidget):
 
             self._setup_webcams = WebcamSetup()
             self._setup_webcams.changed.connect(self._refresh_route)
+            self._setup_webcams.removed.connect(self._disable_webcams)
             pf.addRow(self._setup_webcams)
         self._native_out.toggled.connect(lambda: self._refresh_route())
         pf.addRow(section_label(QCoreApplication.translate("PropertiesPanel", "Local link")))
@@ -1725,6 +1754,24 @@ class PropertiesPanel(QWidget):
         pf.addRow(self._output_status)
         output.add_widget(_wrap(pf))
         return output
+
+    def _disable_webcams(self):
+        # Commit pending edits before patching only the native output flag.
+        current = self._camera_id
+        self.set_camera("")
+        try:
+            for cid in self._client.cameraModel.camera_ids():
+                if self._client.getCameraConfig(cid).get("ptz", {}).get("native_camera_out"):
+                    self._client.updateCameraConfigPatch(cid, {"ptz": {"native_camera_out": False}})
+        finally:
+            self.set_camera(current)
+
+    def _manage_webcams(self):
+        from .webcam_setup import WebcamManager
+
+        manager = WebcamManager(self, self.window())
+        manager.exec()
+        manager.deleteLater()
 
     def _refresh_route(self, live=None):
         routes = []
