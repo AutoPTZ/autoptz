@@ -4,6 +4,8 @@ The whole product is real-time, so inference speed and stability matter. AutoPTZ
 runs detection/pose through **ONNX Runtime**, which selects the best **execution
 provider (EP)** for your hardware and tunes the session per EP.
 
+See [camera count and memory measurements](research/live-capacity.md) and [interpreting the live rates](live-cameras.md).
+
 ## What's automatic
 
 `engine/runtime/inference.py:make_session()` builds every session with:
@@ -68,15 +70,12 @@ your hardware before switching.
 
 ## Tuning for stability
 
-For the smoothest tracking on constrained machines (see
-[Configuration](configuration.md) for all knobs):
+1. Start with **Auto-set tracking rate** and a single output. Compare capture, fresh detections, frame age and receiver motion while the camera follows a moving person.
+2. Turn off unused outputs or overlays. Preview drawings use UI time. Hiding them leaves the underlying analysis enabled.
+3. If frame age keeps climbing, try **Fast** and retest distant subjects. A smaller model can miss people. **Scan rate → Auto** adapts detection frequency. Raising **Frame interval** leaves the tracker predicting between scans and can hurt reacquisition.
+4. Limit input fps if the source outpaces processing. Keep the last setup that passed a crossing, an occlusion and a fast turn. Repeat with the app minimized.
 
-- Lower the **detector tier** (Fast/YOLO11n is the lightest; Auto picks it) and/or
-  input size.
-- Raise **detect interval** (run detection every N frames; the Kalman tracker
-  interpolates between) or let **quality floor = auto** adapt it to the frame
-  budget.
-- Cap **source fps** to what the camera + accelerator can sustain.
+See [measured output costs](research/live-hardware.md#local-link-cost) and [background testing](research/live-hardware.md#five-webcams-in-obs).
 
 ## Benchmarking your machine
 
@@ -96,19 +95,6 @@ ID-stability metrics) on a recorded clip.
 
 ## Multi-camera throughput & the batching roadmap
 
-Today the inference pool builds **one** detector/pose/face model for the whole
-app and shares it across cameras; ONNX Runtime's `run()` is thread-safe, so every
-camera thread calls the same session concurrently. That already removes the
-per-camera model duplication and keeps the accelerator busy.
+The regular desktop mode shares the detector across cameras. Each camera updates its own tracker from its own stream. Face, pose and ReID each serialize access to their own shared network. Background face recognition chooses a fresh input after waiting for the model. In Auto, its CPU budget is one third of logical cores, rounded down and clamped to 1–4 threads. A manual thread setting overrides this choice.
 
-**True batched inference** (collecting frames from N cameras into one
-`run()` with batch=N) is the next step but is deliberately deferred — it requires:
-
-1. Re-exporting the model with a **dynamic batch axis** (current exports are
-   fixed `[1,3,640,640]`, which the letterbox/parser rely on).
-2. A central **batch scheduler** that trades a little latency (waiting to fill a
-   batch) for throughput, replacing the simple concurrent-call model.
-3. End-to-end latency validation on a real multi-camera GPU fleet.
-
-It's a throughput optimization on top of an already-shared model, not a missing
-capability — evaluate it against your fleet's latency budget before adopting.
+The detector also supports compatible batched models. The default wall never waits for a full batch. See the [architecture](architecture.md) and [capacity experiment](research/live-capacity.md) for the tradeoffs.

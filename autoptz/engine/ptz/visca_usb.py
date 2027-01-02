@@ -51,6 +51,8 @@ class ViscaUSBBackend(PTZBackend):
         address: VISCA camera address 1–7 (rarely needs changing).
     """
 
+    transport = "visca_usb"
+
     def __init__(self, port: str, baud: int = 9600, address: int = 1) -> None:
         super().__init__()
         self.caps = PTZCaps(
@@ -73,6 +75,13 @@ class ViscaUSBBackend(PTZBackend):
     def _open(self) -> None:
         """Open (or reopen) the serial port; sets _connected=True on success."""
         self._ser = serial.Serial(self._port, self._baud, timeout=0.1)
+        # Bound a stalled USB write as well as reads. SerialTimeoutException
+        # follows the reconnect path, including explicit pan and zoom stops.
+        try:
+            self._ser.write_timeout = 0.1
+        except Exception:
+            self._close_ser()
+            raise
         self._connected = True
         log.info("ViscaUSB opened %s @ %d baud", self._port, self._baud)
 

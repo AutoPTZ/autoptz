@@ -43,12 +43,12 @@ def test_expected_flags_inventoried() -> None:
     assert keys == {
         # Experiments
         "AUTOPTZ_UNIFIED_POSE",
-        "AUTOPTZ_ASYNC_APPEARANCE",
         "AUTOPTZ_PTZ_PUMP",
-        "AUTOPTZ_PTZ_SERIAL_AUTOPROBE",
         "AUTOPTZ_TRUE_LATENCY_LEAD",
         "AUTOPTZ_MODEL_SERVER",
         # Devices & tuning
+        "AUTOPTZ_ASYNC_APPEARANCE",
+        "AUTOPTZ_PTZ_SERIAL_AUTOPROBE",
         "AUTOPTZ_REID_DEVICE",
         "AUTOPTZ_COREML_UNITS",
         "AUTOPTZ_NDI_COLOR_FORMAT",
@@ -68,13 +68,13 @@ def test_flags_grouped_into_sections() -> None:
         by_section.setdefault(f.section, set()).add(f.env_key)
     assert by_section["Experiments"] == {
         "AUTOPTZ_UNIFIED_POSE",
-        "AUTOPTZ_ASYNC_APPEARANCE",
         "AUTOPTZ_PTZ_PUMP",
-        "AUTOPTZ_PTZ_SERIAL_AUTOPROBE",
         "AUTOPTZ_TRUE_LATENCY_LEAD",
         "AUTOPTZ_MODEL_SERVER",
     }
     assert by_section["Devices & tuning"] == {
+        "AUTOPTZ_ASYNC_APPEARANCE",
+        "AUTOPTZ_PTZ_SERIAL_AUTOPROBE",
         "AUTOPTZ_REID_DEVICE",
         "AUTOPTZ_COREML_UNITS",
         "AUTOPTZ_NDI_COLOR_FORMAT",

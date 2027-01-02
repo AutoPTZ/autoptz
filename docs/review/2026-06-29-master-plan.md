@@ -325,8 +325,8 @@ The pipeline-stage layer, the shared `InferencePool`, the typed `messages.py`/SH
 
 ## Appendix — detailed evidence (deep-dive docs)
 
-- [`review/2026-06-24-architecture-overview.md`](review/2026-06-24-architecture-overview.md) — full two-pass architecture review, per-dimension grades, hardware-target matrix.
-- [`review/2026-06-24-improvement-plan.md`](review/2026-06-24-improvement-plan.md) — the architecture/perf/packaging plan with per-item pros/cons.
-- [`review/2026-06-25-ptz-framing-realproduct-plan.md`](review/2026-06-25-ptz-framing-realproduct-plan.md) — PTZ control/transport, auto-zoom, Center-Stage parity, competitive research, and the full bundled-virtual-camera analysis.
+- [`review/2026-06-24-architecture-overview.md`](2026-06-24-architecture-overview.md) — full two-pass architecture review, per-dimension grades, hardware-target matrix.
+- [`review/2026-06-24-improvement-plan.md`](2026-06-24-improvement-plan.md) — the architecture/perf/packaging plan with per-item pros/cons.
+- [`review/2026-06-25-ptz-framing-realproduct-plan.md`](2026-06-25-ptz-framing-realproduct-plan.md) — PTZ control/transport, auto-zoom, Center-Stage parity, competitive research, and the full bundled-virtual-camera analysis.
 
 Every claim in this plan was verified against source (and, for hardware/OS/licensing claims, against primary web sources) by an adversarial second pass.

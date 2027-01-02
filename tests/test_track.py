@@ -502,3 +502,36 @@ class TestTrackerCreationFps:
         tracker.update([], FRAME, fps=1.0)  # first frame during warmup
         impl = tracker._impl
         assert getattr(impl, "max_time_lost", 0) >= 30
+
+
+def test_distant_people_needs_real_observations_and_keeps_strong_track():
+    impl = _make_impl([[10, 10, 50, 90, 1, 0.44, 0], [100, 10, 150, 90, 2, 0.8, 0]])
+    impl.new_track_thresh = 0.6
+    impl.track_high_thresh = 0.5
+    tracker = Tracker(_impl=impl)
+
+    def ids(fresh=True):
+        return [t.track_id for t in tracker.update([], FRAME, distant_people=True, fresh=fresh)]
+
+    assert ids() == [2]
+    assert impl.new_track_thresh == impl.track_high_thresh == 0.4
+    assert ids(False) == ids(False) == [2]
+    assert ids() == [2]
+    assert ids() == [1, 2]
+    assert len(tracker.update([], FRAME)) == 2
+    assert impl.new_track_thresh == 0.6 and impl.track_high_thresh == 0.5
+
+
+def test_distant_candidate_cannot_coast_or_count_across_gap():
+    impl = _make_impl([[10, 10, 50, 90, 1, 0.44, 0]])
+    impl.new_track_thresh = 0.6
+    impl.track_high_thresh = 0.5
+    tracker = Tracker(_impl=impl)
+    box = impl.update.return_value
+    assert not tracker.update([], FRAME, distant_people=True)
+    impl.update.return_value = np.empty((0, 7), np.float32)
+    assert not tracker.update([], FRAME, distant_people=True)
+    impl.update.return_value = box
+    assert not tracker.update([], FRAME, distant_people=True)
+    assert not tracker.update([], FRAME, distant_people=True)
+    assert tracker.update([], FRAME, distant_people=True)

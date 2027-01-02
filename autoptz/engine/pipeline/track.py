@@ -374,6 +374,8 @@ class _TrackRecord:
     age: int = 0
     hits: int = 0
     frames_lost: int = 0
+    evidence: int = 0
+    published: bool = False
     prev_cx: float = 0.0
     prev_cy: float = 0.0
     last_bbox: BBox | None = None
@@ -419,6 +421,7 @@ class Tracker:
         _impl: Any = None,
     ) -> None:
         self._tracker_type = TrackerType(tracker_type)
+        self._original_thresholds: tuple[float, float] | None = None
         self._reid_weights = reid_weights
         self._min_hits = min_hits
         self._coast_window = coast_window
@@ -449,6 +452,9 @@ class Tracker:
         detections: list[Detection],
         frame: NDArray[np.uint8],
         fps: float = 30.0,
+        *,
+        distant_people: bool = False,
+        fresh: bool = True,
     ) -> list[Track]:
         """Update the tracker for one frame.
 
@@ -482,19 +488,47 @@ class Tracker:
             )
             self._impl_pending = False
 
+        if self._tracker_type == TrackerType.BOTSORT:
+            self._configure_distant_people(distant_people)
         dets_np = detections_to_numpy(detections)  # [N, 6]
         raw = self._impl.update(dets_np, frame)
+        # ByteTrack uses the previous removals once to subtract lost tracks.
+        # Some BoxMOT releases retain all removals forever. Preserve every
+        # pending subtraction, including a crowd disappearing in one frame.
+        if self._tracker_type == TrackerType.BYTETRACK:
+            removed = getattr(self._impl, "removed_stracks", None)
+            if isinstance(removed, list) and len(removed) > 128:
+
+                def key(track: Any) -> int:
+                    return getattr(track, "id", getattr(track, "track_id", id(track)))
+
+                lost = {key(t) for t in self._impl.lost_stracks}
+                removed[:] = [t for t in removed if key(t) in lost]
         # BoxMOT ≥ 11 returns a ``TrackResults`` object; older versions and the
         # built-in fallback return a plain ndarray.  Coerce to ndarray either way
         # so ``_reconcile`` can index/iterate uniformly.
         raw_tracks: NDArray[np.float32] = np.asarray(raw, dtype=np.float32)
 
-        return self._reconcile(raw_tracks)
+        return self._reconcile(raw_tracks, fresh=fresh)
+
+    def _configure_distant_people(self, enabled: bool) -> None:
+        # Per-camera association only. Leave shared detector scores, PTZ trust
+        # checks and face recognition thresholds untouched.
+        tracker = self._impl
+        if enabled and self._original_thresholds is None:
+            if not (hasattr(tracker, "track_high_thresh") and hasattr(tracker, "new_track_thresh")):
+                return
+            self._original_thresholds = tracker.track_high_thresh, tracker.new_track_thresh
+            tracker.track_high_thresh = tracker.new_track_thresh = 0.40
+        elif not enabled and self._original_thresholds is not None:
+            tracker.track_high_thresh, tracker.new_track_thresh = self._original_thresholds
+            self._original_thresholds = None
 
     def reset(self) -> None:
         """Clear all track state (use on source change)."""
         if self._impl is not None and hasattr(self._impl, "reset"):
             self._impl.reset()
+        self._configure_distant_people(False)
         self._records.clear()
         self._lost.clear()
         if hasattr(self, "_impl_pending"):
@@ -508,7 +542,7 @@ class Tracker:
 
     # ── Internal reconciliation ────────────────────────────────────────────────
 
-    def _reconcile(self, raw: NDArray[np.float32]) -> list[Track]:
+    def _reconcile(self, raw: NDArray[np.float32], *, fresh: bool = True) -> list[Track]:
         """Reconcile BoxMOT output with our lifecycle records."""
 
         # Normalise output to [N, 7] minimum
@@ -563,6 +597,14 @@ class Tracker:
             rec.last_bbox = bbox
             rec.last_conf = conf
 
+            if not rec.published and self._original_thresholds is not None:
+                # Weak candidates need three actual observations on the same
+                # track. Reusing boxes on skipped detector ticks is not evidence.
+                if fresh:
+                    rec.evidence = rec.evidence + 1 if conf >= 0.3 else 0
+                if not fresh or (conf < self._original_thresholds[1] and rec.evidence < 3):
+                    continue
+            rec.published = True
             state = TrackState.CONFIRMED if rec.hits >= self._min_hits else TrackState.TENTATIVE
 
             tracks_out.append(
@@ -585,6 +627,7 @@ class Tracker:
         for tid in gone_ids:
             rec = self._records.pop(tid)
             rec.frames_lost = 1
+            rec.evidence = 0
             self._lost[tid] = rec
 
         # Advance coast counter; emit LOST tracks coasting along their damped
@@ -596,7 +639,7 @@ class Tracker:
                 to_remove.append(tid)
                 continue
             rec.frames_lost += 1
-            if rec.last_bbox is not None:
+            if rec.published and rec.last_bbox is not None:
                 rec.vx *= decay
                 rec.vy *= decay
                 cx = rec.prev_cx + rec.vx

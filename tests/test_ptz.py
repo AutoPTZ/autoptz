@@ -1162,3 +1162,20 @@ class TestActuationEstimateConfig:
         for bad in (-1.0, 1000.1):
             with pytest.raises(ValidationError):
                 PTZConfig(actuation_estimate_ms=bad)
+
+
+def test_limited_tracking_needs_feedback_and_checks_motor_direction():
+    b = MockBackend(has_position=True)
+    cfg = _cfg(invert_pan=True, soft_limits={"pan_min": -0.5, "tilt_max": 0.3, "zoom_max": 0.7})
+    ctrl = PTZController(b, cfg)
+    b._pos = PTZState(pan=-0.55, tilt=0.35, zoom=0.75)
+    assert ctrl.step((0.8, 0), (0, 0), 0.45, True, t=0) == (0, 0, 0)
+    assert ctrl._limit_velocity(-1, 1, 1) == (0, 0, 0)
+    assert ctrl._limit_velocity(1, -1, -1) == (1, -1, -1)
+    b._pos = None
+    assert ctrl._limit_velocity(1, -1, -1) == (0, 0, 0)
+    assert ctrl.limits_waiting
+    b._pos = PTZState()
+    # Fully wide already. Only pan and tilt can resume in these directions.
+    assert ctrl._limit_velocity(1, -1, -1) == (1, -1, 0)
+    assert not ctrl.limits_waiting

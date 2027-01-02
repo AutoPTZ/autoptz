@@ -815,12 +815,37 @@ class TestWorkerAutoHarvest:
         w = self._worker(service, rec, harvested)
         track = _StubTrack(1, (250, 150, 400, 460))
         frame = _gray(1)
-        w._maybe_identify(frame, [track], now=100.0)
+        # A new person is confirmed over several face passes (≥3 over ≥1 s), not
+        # minted from one look — see TestHarvestDuplicates.
+        for i in range(3):
+            w._maybe_identify(frame, [track], now=100.0 + 0.5 * i)
         # one unlabeled identity harvested + pushed
         assert len(harvested) == 1
         assert harvested[0].labeled is False
         assert harvested[0].thumbnail is not None  # cv2 present → PNG crop
         assert service.unlabeled_identities()
+
+    def test_dismissed_live_track_stays_unnamed_and_suggestions_can_be_paused(self):
+        service, _ = _make_service()
+        app = _FakeApp([_FakeFace((280, 180, 380, 320), _vec(60))])
+        harvested = []
+        w = self._worker(service, FaceRecognizer(_app=app, match_threshold=0.5), harvested)
+        track = _StubTrack(1, (250, 150, 400, 460))
+        frame = _gray(1)
+        for i in range(4):
+            w._maybe_identify(frame, [track], now=100 + i)
+        assert len(harvested) == 1
+        service.delete(harvested[0].id)
+        w.forget_identity_tracks(harvested[0].id)
+        assert not w._track_identity
+        for i in range(5):
+            w._maybe_identify(frame, [track], now=120 + i)
+        assert len(harvested) == 1
+        w.set_features({"suggest_faces": False})
+        track.track_id = 2
+        for i in range(5):
+            w._maybe_identify(frame, [track], now=140 + i)
+        assert len(harvested) == 1 and not w._dismissed_tracks
 
     def test_matched_face_annotates_track_identity(self):
         service, _ = _make_service()
@@ -1070,3 +1095,81 @@ class TestFaceToTrackAssociation:
         w._maybe_identify(_gray(907), [tall], now=320.0)
 
         assert 4 not in w._track_identity
+
+
+class TestHarvestDuplicates:
+    """Field data (two live sessions, 2026-11-26): ~40% of auto-harvested
+    "Person N" identities were created on a track ALREADY bound to an identity
+    (e.g. "Pastor John -> NEW Person 4"; one body went Person 1→6→7→9→10 in 16 s),
+    the rest from a single unmatched first look. A body track is one person; a
+    poor-angle face of a known person is not a new person."""
+
+    def _worker(self, service, recognizer, harvested):
+        from autoptz.engine.camera_worker import CameraWorker, _FaceStack
+
+        w = CameraWorker(
+            "cam-test-1234abcd",
+            _worker_config(),
+            on_telemetry=lambda m: None,
+            on_identity=harvested.append,
+            face_stack=_FaceStack(recognizer=recognizer, service=service),
+        )
+        w._face = _FaceStack(recognizer=recognizer, service=service)
+        return w
+
+    def test_bound_track_never_harvests_a_new_identity(self):
+        service, _ = _make_service()
+        known = _vec(71)
+        alice = service.enroll("Alice", known)
+        app = _FakeApp([_FakeFace((280, 180, 380, 320), known)])
+        rec = FaceRecognizer(_app=app, match_threshold=0.4)
+        harvested = []
+        w = self._worker(service, rec, harvested)
+        track = _StubTrack(7, (250, 150, 400, 460))
+        w._maybe_identify(_gray(70), [track], now=500.0)
+        assert w._track_identity[7][0] == alice.id
+        # Same body, now a face that matches nobody (profile / mic in front).
+        app.set_faces([_FakeFace((280, 180, 380, 320), _vec(72))])
+        for i in range(1, 8):
+            w._maybe_identify(_gray(70 + i), [track], now=500.0 + i)
+        assert harvested == []
+        assert service.unlabeled_identities() == []
+        assert w._track_identity[7][0] == alice.id
+
+    def test_single_novel_look_does_not_harvest(self):
+        service, _ = _make_service()
+        app = _FakeApp([_FakeFace((280, 180, 380, 320), _vec(73))])
+        rec = FaceRecognizer(_app=app, match_threshold=0.5)
+        harvested = []
+        w = self._worker(service, rec, harvested)
+        w._maybe_identify(_gray(74), [_StubTrack(3, (250, 150, 400, 460))], now=600.0)
+        assert harvested == []
+
+    def test_consistently_novel_face_is_harvested_once(self):
+        service, _ = _make_service()
+        app = _FakeApp([_FakeFace((280, 180, 380, 320), _vec(75))])
+        rec = FaceRecognizer(_app=app, match_threshold=0.5)
+        harvested = []
+        w = self._worker(service, rec, harvested)
+        track = _StubTrack(3, (250, 150, 400, 460))
+        for i in range(6):
+            w._maybe_identify(_gray(76 + i), [track], now=700.0 + 0.5 * i)
+        assert len(harvested) == 1
+
+    def test_novel_then_matched_binds_instead_of_harvesting(self):
+        service, _ = _make_service()
+        known = _vec(77)
+        bob = service.enroll("Bob", known)
+        app = _FakeApp([_FakeFace((280, 180, 380, 320), _vec(78))])  # poor first look
+        rec = FaceRecognizer(_app=app, match_threshold=0.4)
+        harvested = []
+        w = self._worker(service, rec, harvested)
+        track = _StubTrack(4, (250, 150, 400, 460))
+        w._maybe_identify(_gray(79), [track], now=800.0)
+        app.set_faces([_FakeFace((280, 180, 380, 320), known)])  # better angle
+        w._maybe_identify(_gray(80), [track], now=800.5)
+        app.set_faces([_FakeFace((280, 180, 380, 320), _vec(78))])
+        for i in range(2, 8):
+            w._maybe_identify(_gray(80 + i), [track], now=800.0 + 0.5 * i)
+        assert harvested == []
+        assert w._track_identity[4][0] == bob.id

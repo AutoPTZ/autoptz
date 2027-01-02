@@ -41,3 +41,17 @@ def test_no_experimental_button_in_footer(qtapp, tmp_path) -> None:
         assert not any("Experimental" in (t or "") for t in buttons), buttons
     finally:
         panel.deleteLater()
+
+
+def test_service_dependency_explanations(qtapp, tmp_path):
+    panel = _panel(tmp_path)
+    panel._component_states = {"detector": "ok", "pose": "missing"}
+    panel._apply_component_gating()
+    assert not panel._feature_boxes["pose"].isEnabled()
+    assert "pose" in panel._feature_reasons["pose"].text()
+    assert not panel._feature_reasons["pose"].isHidden()
+    panel._component_states["pose"] = "ok"
+    panel._apply_component_gating()
+    assert panel._feature_boxes["pose"].isEnabled()
+    assert panel._feature_reasons["pose"].isHidden()
+    panel.deleteLater()

@@ -8,12 +8,14 @@
 # ── inference runtime ─────────────────────────────────────────────────────────
 # CPU-only onnxruntime; replaced by onnxruntime-gpu on NVIDIA systems.
 # macOS arm64 onnxruntime wheel already includes the CoreML EP.
-# Pinned to 1.24.x to match onnx 1.21 (onnxruntime 1.20 maxes out at IR v10 and
-# can't load the IR v13 models onnx 1.21 writes). PyPI no longer publishes the
+# The base runtime varies by platform. PyPI no longer publishes the
 # 1.24.x macOS x86_64 wheel, so the Intel macOS release build uses the newest
 # available CPU wheel for that platform.
 onnxruntime==1.23.2; platform_system == "Darwin" and platform_machine == "x86_64"
-onnxruntime==1.24.1; platform_system != "Darwin" or platform_machine != "x86_64"
+# Changing video frames trigger unbounded CPU convolution memory growth on
+# Apple Silicon with 1.24.1 (microsoft/onnxruntime#28231).
+onnxruntime==1.32.0; platform_system == "Darwin" and platform_machine == "arm64"
+onnxruntime==1.24.1; platform_system != "Darwin"
 
 # ── computer vision ───────────────────────────────────────────────────────────
 # numpy is split by platform because the optional tracking extra (torch, see
@@ -96,8 +98,7 @@ onnx==1.22.0
 
 # ── face identity ───────────────────────────────────────────────────
 # InsightFace: SCRFD face detector + ArcFace 512-d embeddings (engine/pipeline/
-# identify.py).  The "buffalo_l" model pack AUTO-DOWNLOADS to ~/.insightface/
-# models on first FaceAnalysis.prepare(); no weights are vendored here.
+# identify.py). Use Manage Models to download the optional Buffalo L pack.
 # Optional/ML — FaceRecognizer logs once and disables face features if the
 # package, model, or network is unavailable (manual click-to-track still works).
 # NOTE: the InsightFace model packs carry an OSS-pack license; for commercial
@@ -118,6 +119,6 @@ watchdog==6.0.0
 # placeholders if absent.
 psutil>=5.9
 
-# Optional — virtual-camera output for Center Stage (needs a system virtual-camera
-# driver such as OBS Virtual Camera). Install manually if you want this:
-#   pip install pyvirtualcam
+# Optional for Unity Capture, v4l2loopback or the OBS webcam driver.
+# Local browser links and the Mac companion work without this package.
+#   python -m pip install pyvirtualcam==0.15.0

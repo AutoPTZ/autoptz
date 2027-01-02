@@ -4,42 +4,34 @@
 
 # AutoPTZ
 
-**AI-driven PTZ camera tracking — detect people, lock onto a target, and move the camera to follow them automatically.**
-
 **English** · [Português (Brasil)](README.pt-BR.md)
 
-[Installation](docs/installation.md) · [Configuration](docs/configuration.md) · [Performance](docs/performance.md) · [Building](docs/building.md) · [Architecture](docs/architecture.md) · [Troubleshooting](docs/troubleshooting.md)
+**Follow a person with a PTZ camera, a digital crop or both.**
+
+[Install](docs/installation.md) · [First session](docs/live-cameras.md) · [All guides](docs/README.md) · [Contribute](CONTRIBUTING.md)
 
 </div>
 
----
+AutoPTZ is a desktop app for macOS, Windows and Linux. Pick a person in the camera wall, choose a shot and watch the clean preview. Send video to a meeting app, a browser, OBS or another computer. OBS is optional.
 
-AutoPTZ is a cross-platform desktop app (native Qt Widgets / PySide6) that runs
-a real-time vision pipeline per camera — **detect → track → re-identify → pose →
-aim → drive PTZ** — and sends smooth pan/tilt/zoom commands so a PTZ camera keeps
-the chosen person framed. It is built for live production: multi-camera, stable
-target identity across occlusions, and graceful degradation when a model or
-device is missing (it always keeps live preview).
+**2.3.0-rc1** is a prerelease for testing. See the [release checklist](docs/review/next-release.md) for hardware validation and [GitHub Releases](https://github.com/AutoPTZ/autoptz/releases) for published installers.
 
-## Highlights
+Change the interface language under **View → Language**, then restart. See [translations](docs/translations.md).
 
-- **Multi-camera** — each camera runs its own worker; identities stay stable per
-  camera with no cross-camera state bugs.
-- **Identity-gated tracking** — click a person to target them; optional face
-  recognition + appearance ReID re-bind the right person after occlusions.
-- **Smooth PTZ control** — motion prediction, one-euro smoothing, PD + velocity
-  feed-forward, an internal framing quiet zone, fixed zoom by default, and
-  hold-on-loss behavior.
-- **Runs anywhere, fast** — ONNX Runtime picks the best accelerator per platform
-  (Apple CoreML, NVIDIA TensorRT/CUDA, Windows DirectML, Intel OpenVINO, CPU)
-  with per-EP tuning (FP16, persistent TensorRT engine cache, full graph
-  optimization). See [Performance](docs/performance.md).
-- **PTZ backends** — VISCA over USB, VISCA over IP (TCP or UDP), ONVIF, and NDI.
-- **Multilingual UI** — English and Brazilian Portuguese; pick one under **View → Language**
-  (see [Translations](docs/translations.md)).
-- **In-app updates** — checks GitHub Releases and downloads the matching asset for
-  your OS to launch the installer/new AppImage. Stable builds by default; opt into
-  pre-releases under **Help → Updates**.
+## Choose a shot
+
+| Camera | Mode | What viewers see |
+| --- | --- | --- |
+| Motorized | PTZ | The camera physically follows the subject. You can use its original video feed. |
+| Fixed | Auto Crop | AutoPTZ follows inside the image. Share the finished shot from Outputs. |
+| Motorized with digital framing | Hybrid | The crop handles small shifts. The motor follows larger moves. Share one combined output. |
+
+Use **Properties → Framing adjustments** to place the speaker and set headroom. **Show shot guide** marks the desired position. **Show movement zones** is for tuning. Both stay off the exported video.
+
+- [Choose a motor connection](docs/live-cameras.md#choosing-motor-control). Start with Auto. Keep NDI PTZ if it moves and stops promptly. For raw VISCA, start with Direct TCP or use Traditional TCP for position feedback and travel limits. Choose UDP if the camera requires it or repeated tests show better response and reliable stops.
+- [Choose services](docs/live-cameras.md#what-needs-to-run). Start with person detection, tracking and body framing. Face recognition and appearance recovery are optional.
+- [Share video](docs/mac-webcams.md). Local links need no driver. Per-source webcams need platform support. The Mac camera extension is a separate developer preview.
+- [Measure capacity](docs/performance.md). Each camera tracks its own subject. Workers share model sessions. Compare tracking age and detection rate while adding cameras.
 
 ## Quick start (from source)
 
@@ -53,18 +45,25 @@ cd autoptz
 python3.12 -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 
-# Full stack (detection + tracking + UI), editable source checkout:
-python tools/install.py --editable
+# Desktop app with BoT-SORT and body ReID. Omit --with-tracking for the lighter IoU tracker.
+python tools/install.py --with-tracking --editable
 
 python -m autoptz                # launch the app
 python -m autoptz --selftest     # verify the foundations and exit
 ```
 
-Use **Engine → Models...** to cache the detector tiers and pose model in
-the platform app-data dir. Without required models, AutoPTZ disables the affected
-feature controls and still keeps live preview available where possible. Missing
-detector tiers are not fetched on switch unless automatic model downloads are
-enabled in that window.
+Try the wall with local clips and temporary settings. No camera or motor is required.
+
+```bash
+python -m tools.bench.live_wall --cameras 4 --preview
+```
+
+Use **General → Clean preview** to check the shot. **Outputs** routes it to other apps. OBS is optional. [Share a local link or set up a webcam on Mac, Windows or Linux](docs/mac-webcams.md).
+
+[Choose services, tune camera count and send video to OBS](docs/live-cameras.md). [Live camera and hybrid framing tests](docs/research/live-hardware.md).
+See the [measured latency and memory results](docs/research/live-capacity.md).
+
+Open **Services → Manage Models** to install Fast for detection. Add pose for body framing. For a temporary three-mode comparison, run `python -m tools.bench.live_wall --guides` using the included clips.
 
 ### Picking your accelerator
 
@@ -93,19 +92,9 @@ After install, **Help → Updates → Check Now…** downloads the matching OS a
 starts it, and closes AutoPTZ so the update can finish. If a release is missing
 your OS asset, AutoPTZ opens the release page instead.
 
-## Documentation
+## Development
 
-| Doc | What's in it |
-| --- | --- |
-| [Installation](docs/installation.md)   | From source + pre-built installers, per platform. |
-| [Configuration](docs/configuration.md) | Every tuning knob: detector tier, detect interval, framing, smoothing, PTZ gains. |
-| [Performance](docs/performance.md)     | Cross-platform device/precision matrix + the `ep_compare` benchmark. |
-| [Building](docs/building.md)           | PyInstaller bundles → DMG / Windows installer / AppImage. |
-| [Architecture](docs/architecture.md)   | Module map and the per-frame data flow. |
-| [Troubleshooting](docs/troubleshooting.md) | Common issues (no boxes, wrong camera, slow tracking). |
-| [Translations](docs/translations.md)   | UI languages (English, Português do Brasil) and how to add or update one. |
-| [Português (Brasil)](README.pt-BR.md)  | Full Portuguese documentation set: README, guides, flags and contributing (`docs/pt-BR/`, `CONTRIBUTING.pt-BR.md`). |
-| [Contributing](CONTRIBUTING.md)        | Dev setup, lint/type/test gates, branch policy. |
+See the [architecture and data flow](docs/architecture.md), [configuration reference](docs/configuration.md), [troubleshooting guide](docs/troubleshooting.md) and [build instructions](docs/building.md).
 
 ## License And Models
 

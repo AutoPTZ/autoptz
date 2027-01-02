@@ -22,6 +22,8 @@ def _clamp(v: float, lo: float, hi: float) -> float:
 
 
 class DigitalPTZBackend(PTZBackend):
+    transport = "digital"
+
     def __init__(self, min_crop_frac: float = 0.34, max_step_per_s: float = 1.6) -> None:
         super().__init__()
         self.caps = PTZCaps(

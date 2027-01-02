@@ -39,6 +39,8 @@ from PySide6.QtCore import (
     Slot,
 )
 
+from autoptz.config.display import display_address
+
 # Maximum number of rows retained by the model (ring buffer).  Sized large so an
 # extended diagnostics session can be exported / copied in full.
 DEFAULT_CAPACITY = 5000
@@ -118,7 +120,7 @@ class LogListModel(QAbstractListModel):
             {
                 "level": level,
                 "logger": logger,
-                "message": message,
+                "message": display_address(message),
                 "ts": ts,
             }
         )

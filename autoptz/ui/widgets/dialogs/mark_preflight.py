@@ -92,10 +92,10 @@ _RES_BASE_LABEL: dict[str, str] = {
 _RES_ORDER: list[str] = ["720p", "1080p", "4k"]
 # Friendly word for each capability tag, for the per-scene capability hint.
 _CAPABILITY_WORD: dict[str, str] = {
-    "tracking": QT_TRANSLATE_NOOP("MarkPreflight", "tracking"),
-    "reid": QT_TRANSLATE_NOOP("MarkPreflight", "re-ID"),
-    "center-stage": QT_TRANSLATE_NOOP("MarkPreflight", "Center Stage"),
-    "face": QT_TRANSLATE_NOOP("MarkPreflight", "face recognition"),
+    "tracking": "tracking",
+    "reid": "re-ID",
+    "center-stage": "Auto Crop",
+    "face": "face recognition",
 }
 _MODEL_OPTS: list[tuple[str, str]] = [
     (QT_TRANSLATE_NOOP("MarkPreflight", "Auto"), "auto"),

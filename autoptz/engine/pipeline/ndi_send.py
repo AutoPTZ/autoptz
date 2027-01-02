@@ -1,4 +1,4 @@
-"""NDI output sink — publish the Center Stage feed as a network NDI source.
+"""NDI output sink — publish the Auto Crop feed as a network NDI source.
 
 Mirrors :class:`autoptz.engine.pipeline.vcam.VirtualCamSink` but sends over the
 network instead of a local virtual-camera device, so ANY computer on the LAN can
@@ -37,13 +37,9 @@ def ndi_output_available() -> bool:
 
 def bgr_to_rgba_flat(frame: NDArray[np.uint8]) -> NDArray[np.uint8]:
     """Convert a contiguous BGR ``(H, W, 3)`` frame to a flat RGBA buffer for NDI."""
-    h, w = frame.shape[:2]
-    rgba = np.empty((h, w, 4), dtype=np.uint8)
-    rgba[..., 0] = frame[..., 2]
-    rgba[..., 1] = frame[..., 1]
-    rgba[..., 2] = frame[..., 0]
-    rgba[..., 3] = 255
-    return np.ascontiguousarray(rgba).ravel()
+    import cv2
+
+    return cv2.cvtColor(frame, cv2.COLOR_BGR2RGBA).ravel()
 
 
 class NDISendSink:
@@ -67,7 +63,7 @@ class NDISendSink:
             self._sender.open()
             self.available = True
         except Exception:  # noqa: BLE001 — NDI runtime missing / name clash, etc.
-            log.info("NDI output unavailable; Center Stage NDI feed disabled", exc_info=True)
+            log.info("NDI output unavailable; Auto Crop NDI feed disabled", exc_info=True)
             self._sender = None
             self.available = False
 

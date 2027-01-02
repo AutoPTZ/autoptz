@@ -19,6 +19,8 @@ import logging
 import os
 import platform
 import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
@@ -174,7 +176,30 @@ def _trt_engine_cache_dir() -> str:
 
 def _coreml_cache_dir() -> str:
     """Persistent CoreML compiled-model cache dir (skips per-session MLProgram compile)."""
-    return _cache_dir("coreml_cache")
+    # Compiled graph partitions and output names can change between ORT builds.
+    return _cache_dir(f"coreml_cache/ort-{ort.__version__}")
+
+
+@contextmanager
+def _coreml_build_guard(providers: list[tuple[str, dict[str, object]] | str]) -> Iterator[None]:
+    """Serialize cold builds across spawned processes sharing a Core ML cache.
+
+    A file lock is automatically released on process exit. It is never held
+    during inference. Other providers and the uncached fallback skip it.
+    """
+    first = providers[0]
+    if sys.platform != "darwin" or isinstance(first, str) or first[0] != EP.COREML.value:
+        yield
+        return
+    directory = first[1].get("ModelCacheDirectory")
+    if not directory:
+        yield
+        return
+    import fcntl
+
+    with (Path(str(directory)) / ".compile.lock").open("a") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        yield
 
 
 def _wants_fp16(prefs: HardwarePrefs | None) -> bool:
@@ -270,15 +295,15 @@ def _provider_options(ep: EP, prefs: HardwarePrefs | None) -> dict[str, object]:
             "ModelFormat": "MLProgram",
             "MLComputeUnits": _coreml_compute_units(),
         }
-        # ModelCacheDirectory persists the compiled MLProgram so the slow first
-        # compile is one-time per machine — BUT spawned model-server camera
-        # children can fail the CoreML EP with it set ("Failed to create model URL
-        # from path"). Omit the on-disk cache in that process mode: the child
-        # still runs on the ANE/GPU, it just recompiles its MLProgram each start.
-        # The shared in-process path keeps the cache.
+        # Older macOS wheels failed to open cached graphs in spawned children.
+        # With the tested arm64 runtime, uncached MLProgram leaves a fresh
+        # model package and compiled copy in the OS temp folder on every start.
         from autoptz.engine.runtime.flags import env_model_server
 
-        if not env_model_server():
+        spawn_cache = (
+            platform.machine().lower() in ("arm64", "aarch64") and ort.__version__ == "1.32.0"
+        )
+        if not env_model_server() or spawn_cache:
             coreml_opts["ModelCacheDirectory"] = _coreml_cache_dir()
         return coreml_opts
     if ep is EP.TENSORRT:
@@ -387,7 +412,10 @@ def make_session(
     last_exc: Exception | None = None
     for label, providers in attempts:
         try:
-            session = ort.InferenceSession(str(model_path), sess_options=so, providers=providers)
+            with _coreml_build_guard(providers):
+                session = ort.InferenceSession(
+                    str(model_path), sess_options=so, providers=providers
+                )
         except Exception as exc:  # noqa: BLE001 — try the next, safer provider set
             last_exc = exc
             logger.warning("ORT session attempt '%s' failed (%s); trying fallback", label, exc)

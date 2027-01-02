@@ -48,6 +48,8 @@ from __future__ import annotations
 import logging
 import multiprocessing as mp
 import os
+import queue
+import sys
 import threading
 from dataclasses import dataclass, field
 from typing import Any
@@ -385,9 +387,20 @@ def _drain_commands(worker: Any, cmd_q: Any) -> None:
     as a command tuple; here we just re-dispatch it to the real worker, so the
     worker code is identical to the threaded path.
     """
+    # A child has no Qt event loop. Core Media IO delivers changes to the
+    # device list on its main run loop, even if the sender is a worker thread.
+    cf = None
     while True:
+        ptz = getattr(getattr(worker, "config", None), "ptz", None)
+        native = sys.platform == "darwin" and getattr(ptz, "native_camera_out", False)
+        if native:
+            if cf is None:
+                import CoreFoundation as cf
+            cf.CFRunLoopRunInMode(cf.kCFRunLoopDefaultMode, 0.0, False)
         try:
-            name, args, kwargs = cmd_q.get()
+            name, args, kwargs = cmd_q.get(timeout=0.05) if native else cmd_q.get()
+        except queue.Empty:
+            continue
         except Exception:  # noqa: BLE001 — queue closed → shut down
             return
         if name == _STOP:

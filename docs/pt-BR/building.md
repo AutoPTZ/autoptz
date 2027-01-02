@@ -168,11 +168,7 @@ portabilidade.
 
 ## Release no CI
 
-Envie uma tag para compilar e publicar os três:
-
-```bash
-git tag v2.0.0 && git push origin v2.0.0      # v2.0.0-rc1 → marked pre-release
-```
+Para testar, execute **Actions → Release → Run workflow** no branch desejado. A execução manual gera quatro instaladores sem publicar. Para publicar, envie uma tag com o prefixo `v` e o valor exato de `autoptz.__version__`. Uma tag como `v2.3.0-rc1` publica uma prévia. O aplicativo auxiliar para webcams no Mac exige instalação e assinatura separadas.
 
 O workflow compila nos runners de macOS/Windows/Linux e anexa os artefatos a um
 GitHub Release (com notas geradas automaticamente). Mantenha estáveis os sufixos dos

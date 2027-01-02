@@ -18,6 +18,7 @@ from typing import Any
 
 from PySide6.QtCore import QCoreApplication, Qt
 from PySide6.QtWidgets import (
+    QCheckBox,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -97,12 +98,7 @@ class PeoplePanel(QWidget):
             section_label(QCoreApplication.translate("PeoplePanel", "Registered people"))
         )
         self._registered_hint = _hint(
-            QCoreApplication.translate(
-                "PeoplePanel",
-                "Named people. Tracking is assigned per camera. The engine keeps "
-                "gathering fresh photos automatically while someone is on camera — "
-                "open Photos to review, add, or pick the profile picture.",
-            )
+            "Double-click a person in the preview to add a name. Open Photos to review or change saved pictures."
         )
         self._col.addWidget(self._registered_hint)
         self._registered_box = QVBoxLayout()
@@ -112,11 +108,7 @@ class PeoplePanel(QWidget):
         self._col.addSpacing(8)
         rec_head = QHBoxLayout()
         rec_head.setContentsMargins(0, 0, 0, 0)
-        rec_head.addWidget(
-            section_label(
-                QCoreApplication.translate("PeoplePanel", "Recognized — not yet registered")
-            )
-        )
+        rec_head.addWidget(section_label(QCoreApplication.translate("PeoplePanel", "Suggestions")))
         rec_head.addStretch(1)
         self._clear_all_btn = QPushButton(QCoreApplication.translate("PeoplePanel", "Clear all"))
         self._clear_all_btn.setVisible(False)
@@ -126,11 +118,22 @@ class PeoplePanel(QWidget):
         self._clear_all_btn.clicked.connect(self._clear_all_recognized)
         rec_head.addWidget(self._clear_all_btn)
         self._col.addLayout(rec_head)
-        self._recognized_hint = _hint(
+        self._suggest_faces = QCheckBox(
+            QCoreApplication.translate("PeoplePanel", "Suggest new faces")
+        )
+        self._suggest_faces.setToolTip(
             QCoreApplication.translate(
-                "PeoplePanel", "Faces the engine spotted. Type a name and Register to keep them."
+                "PeoplePanel",
+                "Across all cameras. Turning this off keeps recognition of saved people on.",
             )
         )
+        self._recognized_hint = _hint("")
+        self._col.addWidget(self._suggest_faces)
+        self._sync_suggestions()
+        self._suggest_faces.toggled.connect(
+            lambda on: self._client.setFeatureEnabled("suggest_faces", on)
+        )
+        _connect(client, "featuresChanged", self._sync_suggestions)
         self._col.addWidget(self._recognized_hint)
         self._recognized_box = QVBoxLayout()
         self._recognized_box.setSpacing(6)
@@ -159,6 +162,22 @@ class PeoplePanel(QWidget):
 
     # ── rebuild ──────────────────────────────────────────────────────────────────
 
+    def _sync_suggestions(self) -> None:
+        features = getattr(self._client, "features", lambda: {})()
+        active = features.get("face_recognition", True)
+        enabled = features.get("suggest_faces", True)
+        self._suggest_faces.blockSignals(True)
+        self._suggest_faces.setEnabled(active)
+        self._suggest_faces.setChecked(enabled)
+        self._suggest_faces.blockSignals(False)
+        self._recognized_hint.setText(
+            "Turn on Recognize faces in Services to see suggestions."
+            if not active
+            else "Register a face to save it. A dismissed person may appear again after leaving the shot."
+            if enabled
+            else "New faces stay out of this list. Saved people can still be recognized."
+        )
+
     def rebuild(self) -> None:
         registered, recognized = self._snapshot()
         self._recognized_ids = [r["id"] for r in recognized]
@@ -184,14 +203,7 @@ class PeoplePanel(QWidget):
             for rec in recognized:
                 self._recognized_box.addWidget(self._recognized_card(rec))
         else:
-            self._recognized_box.addWidget(
-                _empty(
-                    QCoreApplication.translate(
-                        "PeoplePanel",
-                        "No unnamed faces — start the engine and point a camera at someone",
-                    )
-                )
-            )
+            self._recognized_box.addWidget(_empty("No suggestions"))
 
         n = len(registered)
         u = len(recognized)

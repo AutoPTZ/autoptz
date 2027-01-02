@@ -71,6 +71,10 @@ class PTZBackend(ABC):
         """Return current position, or None if the backend cannot query it."""
         return None
 
+    def position_for_limits(self, axes: bool, zoom: bool) -> PTZState | None:
+        """Read needed axes. Backends with separate inquiries can skip idle ones."""
+        return self.get_position()
+
     @abstractmethod
     def goto_preset(self, idx: int) -> None:
         """Recall preset slot *idx* (0-based).  Native if supported, else software."""

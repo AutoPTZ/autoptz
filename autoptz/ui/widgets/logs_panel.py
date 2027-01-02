@@ -138,6 +138,10 @@ class LogTableModel(QAbstractTableModel):
             return None
         row = self._view[index.row()]
         if role in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ToolTipRole):
+            if role == Qt.ItemDataRole.DisplayRole and index.column() == 2:
+                return row[2].removeprefix("autoptz.").removeprefix("engine.")
+            if role == Qt.ItemDataRole.DisplayRole and index.column() == 3:
+                return re.sub(r"camera_id=([0-9a-f]{8})-[0-9a-f-]{27}\b", r"[\1]", row[3])
             return row[index.column()]
         if role == Qt.ItemDataRole.ForegroundRole:
             # Warnings/errors always keep their level colour so they stand out.
@@ -275,7 +279,9 @@ class LogsPanel(QWidget):
         bar.addWidget(self._level)
 
         self._search = QLineEdit()
-        self._search.setPlaceholderText(QCoreApplication.translate("LogsPanel", "Search…"))
+        self._search.setPlaceholderText(
+            QCoreApplication.translate("LogsPanel", "Filter by camera ID, service or message")
+        )
         self._search.textChanged.connect(lambda t: self._proxy.set_text(t))
         bar.addWidget(self._search, 1)
 

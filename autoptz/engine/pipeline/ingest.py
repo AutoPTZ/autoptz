@@ -1838,26 +1838,49 @@ class SyntheticAdapter(SourceAdapter):
         return boxes
 
     def _draw_people(self, frame: NDArray[np.uint8], t: float) -> None:
-        """Draw N moving silhouettes from the shared :meth:`_people_boxes` geometry.
+        """Draw a clothed figure inside each ground-truth box, including hands and feet."""
+        for _pid, cx, cy, height, half, _path in self._people_boxes(t):
+            if cx < -half or cx > self._w + half:
+                continue
+            self._draw_person(frame, cx, cy - height // 2, half, height)
 
-        Visuals are unchanged from before the refactor — the per-person motion now
-        lives in :meth:`_people_boxes` so the ground truth uses the very same boxes.
-        """
-        w = self._w
-        for _pid, cx, cy, person_h, half_w, _path in self._people_boxes(t):
-            head_r = max(6, int(person_h * 0.13))
-            if cx < -half_w or cx > w + half_w:
-                continue  # fully off-frame this instant
-            top = cy - person_h // 2
-            # legs
-            cv2.rectangle(frame, (cx - half_w, cy), (cx - 2, top + person_h), (60, 60, 70), -1)
-            cv2.rectangle(frame, (cx + 2, cy), (cx + half_w, top + person_h), (60, 60, 70), -1)
-            # torso
-            cv2.rectangle(
-                frame, (cx - half_w, top + 2 * head_r), (cx + half_w, cy), (140, 90, 60), -1
-            )
-            # head
-            cv2.circle(frame, (cx, top + head_r), head_r, (170, 150, 130), -1)
+    @staticmethod
+    def _draw_person(frame: NDArray[np.uint8], cx: int, top: int, half: int, height: int) -> None:
+        # Coordinates in percent of the half-width and full height.
+        def point(x: int, y: int) -> tuple[int, int]:
+            return cx + round(half * x / 100), top + round(height * y / 100)
+
+        def fill(
+            color: tuple[int, int, int], vertices: list[tuple[int, int]], side: int = 1
+        ) -> None:
+            points = np.array([point(side * x, y) for x, y in vertices], dtype=np.int32)
+            cv2.fillPoly(frame, [points], color, cv2.LINE_AA)
+
+        skin = (129, 164, 206)
+        dark = (28, 29, 36)
+        for side in (-1, 1):
+            fill(dark, [(14, 95), (59, 95), (70, 100), (14, 100)], side)
+            fill((64, 49, 43), [(0, 44), (65, 44), (55, 96), (16, 96), (0, 55)], side)
+            fill(skin, [(68, 27), (96, 27), (100, 54), (83, 57), (71, 46)], side)
+        cv2.rectangle(frame, point(-20, 10), point(20, 19), skin, -1)
+        shirt = [
+            (-20, 15),
+            (0, 18),
+            (20, 15),
+            (77, 18),
+            (98, 30),
+            (67, 31),
+            (66, 48),
+            (-66, 48),
+            (-67, 31),
+            (-98, 30),
+            (-77, 18),
+        ]
+        fill((156, 101, 51), shirt)
+        face = (round(half * 0.32), round(height * 0.07))
+        hair = (round(half * 0.34), round(height * 0.06))
+        cv2.ellipse(frame, point(0, 7), face, 0, 0, 360, skin, -1, cv2.LINE_AA)
+        cv2.ellipse(frame, point(0, 6), hair, 0, 170, 370, dark, -1, cv2.LINE_AA)
 
     def _compute_people_ground_truth(self, t: float) -> list[GroundTruthPerson]:
         """Ground-truth person boxes for the drawn scene at scene-time ``t``.

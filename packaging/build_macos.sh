@@ -176,6 +176,7 @@ echo "==> Pre-fetching models into autoptz/models (bundled, zero-setup)"
 echo "==> Cleaning previous build"
 rm -rf build dist
 
+bash packaging/macos-camera/build.sh --producer
 echo "==> Running PyInstaller"
 "${PY}" -m PyInstaller packaging/autoptz.spec --noconfirm
 

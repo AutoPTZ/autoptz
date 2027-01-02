@@ -115,6 +115,10 @@ datas += collect_data_files("PySide6", includes=[
 # onnxruntime / cv2 ship data + native libs that the contrib hooks normally
 # handle; collect defensively so EP providers and codecs are present.
 binaries: list[tuple[str, str]] = []
+if IS_MACOS:
+    producer = PROJECT_ROOT / "build/native-camera/libAutoPTZCamera.dylib"
+    if producer.exists():
+        binaries.append((str(producer), "."))
 for mod in ("onnxruntime", "cv2"):
     try:
         binaries += collect_dynamic_libs(mod)
@@ -302,17 +306,24 @@ else:
 # ── macOS .app bundle (the app-name fix lives here) ─────────────────────────────
 if IS_MACOS and not ONEFILE:
     import plistlib
+    import runpy
 
     _plist_path = SPEC_DIR / "Info.plist"
     with open(_plist_path, "rb") as fh:
         info_plist = plistlib.load(fh)
+
+    # Keep Finder's numeric version and the installer's RC label in sync.
+    app_version = runpy.run_path(str(PKG_DIR / "__init__.py"))["__version__"]
+    numeric_version, _, rc = app_version.partition("-rc")
+    info_plist["CFBundleShortVersionString"] = numeric_version
+    info_plist["CFBundleVersion"] = numeric_version + (f"fc{int(rc)}" if rc else "")
 
     app = BUNDLE(
         coll,
         name=f"{APP_NAME}.app",
         icon=str(ICON_ICNS) if ICON_ICNS.exists() else None,
         bundle_identifier=info_plist.get("CFBundleIdentifier", "com.autoptz.app"),
-        version=info_plist.get("CFBundleShortVersionString", "2.0.0"),
+        version=numeric_version,
         # info_plist wins over PyInstaller's auto-generated keys — this is where
         # CFBundleName=AutoPTZ + NSCameraUsageDescription get baked in.
         info_plist=info_plist,

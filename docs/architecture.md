@@ -1,49 +1,47 @@
 # Architecture
 
-AutoPTZ 2.2 targets one production runtime: the Qt Widgets UI plus supervised
-camera workers using shared model ownership, source-agnostic latest-wins frames,
-and fixed-zoom tracking by default. The UI never blocks on capture, inference, or
-PTZ I/O, and workers never touch Qt.
+## Runtime
 
-The standalone process-per-camera/model-per-child experiment is retired: the
-`AUTOPTZ_PROCESS_PER_CAMERA` env var is ignored and the supervisor will not spawn
-camera children unless the shared model-server queues are live. `AUTOPTZ_MODEL_SERVER`
-remains an explicit release-gated architecture candidate, not a normal product
-mode. See `docs/engineering/retired-experiments.md` and
-`docs/release/2.2.0-reliability-gates.md` before promoting or deleting it.
+A normal desktop launch runs one Qt application and a supervisor with a threaded worker for each camera. A service switch controls a feature across cameras. It does not imply a separate daemon. The model server is an [optional experiment](flags.md).
 
-```
-┌────────────────────────── UI process (PySide6, GUI thread) ──────────────────────────┐
-│  app.run()  →  MainWindow  ──┬── EngineClient (typed command/telemetry bridge)         │
-│                              ├── ShmFrameSource (reads preview frames from SHM)         │
-│                              ├── UpdateManager (GitHub Releases check, off-thread)      │
-│                              └── ConfigStore (SQLite settings + cameras)                │
-│        ▲ telemetry / preview                              │ commands                    │
-└────────┼─────────────────────────────────────────────────┼─────────────────────────────┘
-         │                                                  ▼
-┌────────┴───────────────────── Supervisor (owns + supervises workers) ──────────────────┐
-│  start() → applies hardware prefs to env → starts one CameraWorker per camera           │
-└────────┬───────────────────────────────────────────────────────────────────────────────┘
-         ▼  (capture + inference/control threads per camera; shared model ownership)
-┌────────────────────────────── CameraWorker ─────────────────────────────────────────────┐
-│  capture thread:  FrameSource.read() → SHM preview → hand newest frame to inference       │
-│  inference thread: detect → track → reID recover → pose → aim → PTZ controller → backend  │
-└──────────────────────────────────────────────────────────────────────────────────────────┘
+```text
+Qt controls → EngineClient → Supervisor → CameraWorker per camera
+                                              │
+Capture → latest source frame ────────────────┤
+            ├─ detector → local tracker → pose and aim → motor controller
+            ├─ background face and appearance matching → local identity checks
+            └─ shot composition → clean video ─┬─ preview → Qt overlays
+                                               └─ output senders → drivers or network
 ```
 
-## Per-frame data flow
+Each worker reads the latest available image. No camera waits for another to complete a batch. The shared pool limits model duplication. Cameras can still contend for compute and model locks. Face, pose and appearance inference have separate locks. Track IDs, target history and motor control belong to the individual camera.
 
-```
-BGR frame
-  └─ PersonDetector.detect()      detect.py     YOLO11 ONNX via ONNX Runtime (best EP)
-     └─ Tracker.update()          track.py      BoT-SORT/ByteTrack (boxmot) or IoU fallback
-        └─ BodyReID.recover()     reid.py       OSNet appearance re-bind of the target
-        └─ PoseEstimator + framing pose.py/framing.py   torso/upper-body aim anchor
-           └─ aim fusion + smoothing  (camera_worker)   pose anchor ⊕ bbox, EMA smoothing
-              └─ PTZController.step()  ptz/controller.py  predict → deadzone → one-euro →
-                                                          PD + velocity FF → response curve
-                 └─ backend.move_velocity()  ptz/*.py     VISCA-USB / VISCA-IP / ONVIF / NDI
-```
+Normal UI updates keep one pending telemetry sample per camera. Mark and explicit recording observers can consume every sample. Preview painting runs independently from output delivery. Shutdown can still wait for native drivers. See [measurement guidance](performance.md) and [retired designs](engineering/retired-experiments.md).
+
+## Where changes belong
+
+| Responsibility | Owner | Contract |
+| --- | --- | --- |
+| Camera settings | `config/models.py` | Preserve existing settings on reload. Keep display labels separate from stored values. |
+| Commands and status | `engine/runtime/messages.py` | Transfer values across threads. Keep Qt objects on the UI thread. |
+| Worker lifecycle | `engine/worker/lifecycle.py` and `engine/supervisor.py` | Report source health independently. Stop the old owner before reusing a camera. |
+| Shot composition | `engine/composition.py` and `engine/pipeline/digital_framer.py` | Compute one clean shot before sharing with output routes. Preview drawings stay local. |
+| Delivery | `engine/pipeline/output_sender.py` | Treat BGR frames as read-only. Each destination has one replaceable pending frame. Close native devices on the sender thread. |
+| Per-camera controls | `ui/widgets/properties_panel.py` and `camera_controls.py` | Build each group separately. Keep delivery independent of repaint frequency. |
+
+A successful driver write measures submission. Measure reception separately. On macOS repeated accepted writes request latency-sensitive scheduling while allowing system sleep. Backpressure or shutdown releases the activity. The companion checks OS activation and the producer checks device availability.
+
+## Framing and control
+
+1. `pipeline/track.py` maintains tracks between detections. `framing_target.py` selects the person or group. `pipeline/framing.py` estimates the selected body region. Recognition is independent of pose.
+2. `composition.py` defines shot placement and hold geometry. `pipeline/digital_framer.py` positions the crop in source pixels. The PTZ controller receives source-relative error. Feeding the cropped preview back into inference would hide subject movement from the motor.
+3. The shot guide stays in output coordinates. `ui/widgets/framing_guides.py` projects the motor threshold through the current crop only when tuning outlines are visible. A moving gold outline in Hybrid reflects that coordinate transform.
+4. `pipeline/head_recovery.py` uses consecutive pose evidence to request a bounded upward correction on a clipped lower body. It sends no commands directly. Normal control still owns manual overrides, movement thresholds and software limits.
+5. `ptz/factory.py` selects the backend. Both VISCA IP profiles reuse socket, reconnect and packet handling in `ptz/visca_ip.py`. Traditional sends the full pan/tilt and zoom pair and supports inquiries. Direct compares encoded speeds independently on each channel. The cache clears on Stop, socket loss, presets and home. Direct cannot enforce software travel limits.
+
+## Output boundaries
+
+`pipeline/output_sender.py` isolates slower destinations. `native_camera.py` routes per-source webcams and `mac_camera.py` bridges the Mac producer. The signed Mac companion registers devices separately from the desktop app. `obs_browser.py` serves loopback MJPEG for local viewers. `vcam.py` handles shared virtual-camera output and `ndi_send.py` handles network video. See the [platform guide](mac-webcams.md) and [output costs](live-cameras.md#sending-video-to-obs).
 
 ## Package map
 

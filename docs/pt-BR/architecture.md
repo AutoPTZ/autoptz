@@ -4,19 +4,9 @@
 > divergência, vale a versão em inglês. Nomes de módulos, classes, funções e
 > variáveis ficam em inglês.
 
-O AutoPTZ 2.2 tem um único runtime de produção: a interface Qt Widgets mais
-workers de câmera supervisionados, com propriedade compartilhada dos modelos,
-quadros "o mais recente vence" independentes da fonte e rastreamento com zoom fixo
-por padrão. A interface nunca bloqueia na captura, na inferência nem na E/S do PTZ,
-e os workers nunca tocam no Qt.
+O aplicativo usa uma interface Qt e um supervisor que coordena as câmeras. Cada câmera mantém seu alvo, rastreador e histórico de movimento. Os modelos de detecção, pose e identificação são compartilhados. Cada câmera processa o quadro mais recente sem esperar um lote completo. As chamadas aos modelos ainda disputam recursos.
 
-O experimento independente de processo por câmera / modelo por processo filho foi
-aposentado: a variável de ambiente `AUTOPTZ_PROCESS_PER_CAMERA` é ignorada e o
-supervisor não cria processos filhos de câmera, a menos que as filas do servidor de
-modelos compartilhado estejam ativas. `AUTOPTZ_MODEL_SERVER` continua sendo um
-candidato arquitetural explícito, condicionado a critérios de release, e não um modo
-normal do produto. Veja `docs/engineering/retired-experiments.md` e
-`docs/release/2.2.0-reliability-gates.md` antes de promovê-lo ou removê-lo.
+O rastreamento usa a imagem original. O enquadramento digital produz uma saída limpa e os desenhos aparecem apenas na prévia. Cada destino tem sua própria fila de um quadro pendente. Se o destino demorar, um quadro recente substitui o anterior. A interface pode aguardar o encerramento dos drivers. Consulte a [arquitetura atual](../architecture.md) para ver os contratos de cada módulo.
 
 ```
 ┌────────────────────────── UI process (PySide6, GUI thread) ──────────────────────────┐

@@ -93,6 +93,8 @@ class NDIPTZBackend(PTZBackend):
                           our own receiver.
     """
 
+    transport = "ndi"
+
     def __init__(
         self,
         ndi_name: str = "",

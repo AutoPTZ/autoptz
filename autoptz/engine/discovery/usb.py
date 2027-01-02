@@ -105,6 +105,14 @@ def _probe_indices(max_index: int = _MAX_PROBE_INDEX) -> set[int]:
     # (pyobjc) is unavailable. A bad index is skipped, not fatal.
     with _suppressed_stderr():
         for i in range(max_index):
+            if platform.system() == "Linux":
+                try:
+                    from autoptz.engine.pipeline.native_camera import _linux_label
+
+                    if _linux_label(f"/dev/video{i}").startswith("AutoPTZ "):
+                        continue
+                except OSError:
+                    pass
             cap = None
             try:
                 cap = cv2.VideoCapture(i, backend)
@@ -274,6 +282,9 @@ def _enumerate_macos_cameras() -> list[dict] | None:
         except Exception:  # noqa: BLE001
             name = f"Camera {index}"
             unique_id = None
+        # Do not offer our output as an input. Keep original AVFoundation indices.
+        if unique_id and unique_id.upper().startswith("13B61FD0-"):
+            continue
         # De-duplicate: the same physical device can surface under more than one
         # requested device-type bucket.  Capture now binds by ``unique_id``, so a
         # duplicate id is the *same* camera — list it once.

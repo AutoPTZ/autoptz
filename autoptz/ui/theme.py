@@ -305,6 +305,8 @@ def build_stylesheet(pal: Palette, accent: QColor, selection: QColor) -> str:
     QPushButton:pressed {{ background: {pal.surface}; }}
     QPushButton:disabled {{ color: {pal.muted}; border-color: {pal.border}; background: transparent; }}
     QPushButton:checked {{ background: {sel}; border-color: {a}; color: {pal.text}; }}
+    QPushButton#followMode {{ padding: {fs(6)}px {fs(4)}px; font-weight: 500; }}
+    QPushButton#followMode:checked {{ background: {sel}; color: {pal.text}; border-color: {a}; }}
     QPushButton[accent="true"] {{ background: {a}; color: {ACCENT_TEXT}; border: none; font-weight: 600; }}
     QPushButton[accent="true"]:hover {{ background: {a_hov}; }}
     QPushButton[accent="true"]:disabled {{ background: {pal.surface_alt}; color: {pal.muted}; }}
@@ -341,11 +343,12 @@ def build_stylesheet(pal: Palette, accent: QColor, selection: QColor) -> str:
     QComboBox QAbstractItemView::item:hover {{ background: {pal.surface_hov}; }}
     QComboBox QAbstractItemView::item:selected {{ background: {sel}; color: {pal.text}; }}
 
-    QSlider::groove:horizontal {{ height: {fs(4)}px; background: {pal.surface_alt}; border-radius: 2px; }}
+    QSlider::groove:horizontal {{ height: {fs(4)}px; background: {pal.border_hov}; border-radius: 2px; }}
     QSlider::sub-page:horizontal {{ background: {a}; border-radius: 2px; }}
     QSlider::handle:horizontal {{ background: {pal.text}; width: {fs(14)}px; height: {fs(14)}px;
         margin: -{fs(6)}px 0; border-radius: {fs(7)}px; }}
     QSlider::handle:horizontal:hover {{ background: {a}; }}
+    QSlider::handle:horizontal:focus {{ border: 1px solid {a}; }}
 
     QScrollArea, QAbstractScrollArea {{ background: {pal.surface}; border: none; }}
     QScrollArea > QWidget > QWidget, QAbstractScrollArea > QWidget > QWidget {{
@@ -392,6 +395,9 @@ def build_stylesheet(pal: Palette, accent: QColor, selection: QColor) -> str:
         border-top-left-radius: {r}px; border-top-right-radius: {r}px;
         padding: {fs(7)}px {fs(10)}px; font-size: {fs(10)}px;
         font-weight: 700; letter-spacing: 1px; color: {pal.subtext}; }}
+    QWidget#infoHeader {{ background: {pal.sidebar_bg}; border-bottom: 1px solid {pal.border};
+        border-top-left-radius: {r}px; border-top-right-radius: {r}px; }}
+    QWidget#infoHeader QToolButton#collGroupHeader {{ background: transparent; border: none; }}
     QToolButton#collGroupHeader:hover {{ color: {pal.text}; }}
 
     /* palette-driven shared widgets (common.py) — track light/dark for free */

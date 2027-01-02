@@ -25,6 +25,7 @@ camera children delegate detector inference to one shared server.
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import logging
 import math
@@ -39,7 +40,9 @@ import numpy as np
 from numpy.typing import NDArray
 
 from autoptz.config.models import AIM_REGION_FRACTION
+from autoptz.engine.composition import MIN_HEADROOM
 from autoptz.engine.framing_target import SUBJECT_HEIGHT_TARGETS
+from autoptz.engine.pipeline.head_recovery import HeadRecovery
 from autoptz.engine.runtime.messages import (
     BBox,
     FaceBox,
@@ -63,6 +66,8 @@ if TYPE_CHECKING:
     from autoptz.engine.framing_target import FramingTarget
     from autoptz.engine.runtime.shm import ShmWriter
 
+from autoptz.engine.worker.lifecycle import LifecycleState, WorkerState
+
 log = logging.getLogger(__name__)
 
 # Default preview dimensions — MUST match CameraRecord.shm_width / shm_height
@@ -85,11 +90,16 @@ _VCAM_PUSH_MIN_PERIOD_S = 1.0 / _VCAM_PUSH_FPS
 
 
 def _push_due(now: float, last: float, min_period: float) -> bool:
-    """Whether a rate-gated push is due: at least ``min_period`` since ``last``.
+    """Allow minor source jitter around the scheduled output timestamp.
 
     Pure helper so the preview/vcam send cadence is unit-testable without timing.
     """
-    return (now - last) >= min_period
+    return (now - last) >= min_period - min(0.002, min_period * 0.06)
+
+
+def _advance_gate(now: float, last: float, period: float) -> float:
+    """Keep phase through jitter without accumulating a backlog after a stall."""
+    return now if last <= 0 or now - last >= 2 * period else last + period
 
 
 # Center Stage crop tightness per "Framing" preset → (subject fill of crop,
@@ -115,22 +125,15 @@ def _push_due(now: float, last: float, min_period: float) -> bool:
 # the frame.  (The old per-actuator fills 0.86/0.80/… framed noticeably tighter
 # than physical and were user-reported as "intense".)
 _CENTERSTAGE_FRAMING: dict[str, tuple[float, float, float, float]] = {
-    "face": (SUBJECT_HEIGHT_TARGETS["face"], 0.18, 0.50, 0.06),
-    "head_shoulders": (SUBJECT_HEIGHT_TARGETS["head_shoulders"], 0.20, 0.62, 0.08),
-    "upper_body": (SUBJECT_HEIGHT_TARGETS["upper_body"], 0.22, 0.74, 0.10),
-    "full_body": (SUBJECT_HEIGHT_TARGETS["full_body"], 0.34, 0.94, 0.14),
-}
-
-# Where the tracking DOT sits in the Center Stage output, per preset — as
-# (x, y) fractions of the crop.  This is the crop's composition contract: the
-# crop is placed every tick so the aim dot rides at this point (horizontally
-# centred; head-centric presets put the dot in the upper third, full-body at
-# the middle).  Single-person targets only — group unions frame the union box.
-_CENTERSTAGE_DOT_PLACEMENT: dict[str, tuple[float, float]] = {
-    "face": (0.5, 0.26),
-    "head_shoulders": (0.5, 0.32),
-    "upper_body": (0.5, 0.38),
-    "full_body": (0.5, 0.50),
+    "face": (SUBJECT_HEIGHT_TARGETS["face"], 0.18, 0.50, MIN_HEADROOM["face"]),
+    "head_shoulders": (
+        SUBJECT_HEIGHT_TARGETS["head_shoulders"],
+        0.20,
+        0.62,
+        MIN_HEADROOM["head_shoulders"],
+    ),
+    "upper_body": (SUBJECT_HEIGHT_TARGETS["upper_body"], 0.22, 0.74, MIN_HEADROOM["upper_body"]),
+    "full_body": (SUBJECT_HEIGHT_TARGETS["full_body"], 0.34, 0.94, MIN_HEADROOM["full_body"]),
 }
 
 _DEFAULT_TELEMETRY_HZ = 10.0
@@ -204,6 +207,11 @@ _HARVEST_NOVELTY_MAX_SIM = 0.30
 # Cooldown between auto-harvesting two distinct unlabeled identities so a single
 # busy scene doesn't spray dozens of "Person N" rows at the UI.
 _HARVEST_COOLDOWN_S = 2.0
+# A new person must look novel on the same track for this many face passes over
+# at least _HARVEST_CONFIRM_S before an identity is created — a single unmatched
+# first look (profile, mic in front) used to mint a duplicate "Person N".
+_HARVEST_CONFIRM_PASSES = 3
+_HARVEST_CONFIRM_S = 1.0
 
 # How often the worker emits a periodic frame-drop summary (INFO) while drops
 # continue to accrue — keeps the console honest about a flaky source without
@@ -403,6 +411,7 @@ _DEFAULT_FEATURES: dict[str, bool] = {
     "detection": True,
     "tracking": True,
     "face_recognition": True,
+    "suggest_faces": True,
     "pose": True,
     # Global master switch for appearance ReID. A camera only runs ReID when this
     # is on AND its tracking_mode is "stable" (see ``_reid_active``).
@@ -618,6 +627,7 @@ class CameraWorker:
         self._pose_probed = False
         self._pose_keypoints: list[Any] | None = None  # last keypoints (reused)
         self._pose_kp_track_id: int | None = None  # track they belong to
+        self._pose_attempt_id: int | None = None
         self._last_pose_t = 0.0
         # Sticky last-GOOD pose cache: unlike _pose_keypoints (cleared by any
         # single failed/inconsistent estimate — pose quality dips exactly while
@@ -627,6 +637,8 @@ class CameraWorker:
         self._last_good_kps: list[Any] | None = None
         self._last_good_kps_track_id: int | None = None
         self._last_pose_good_t = 0.0
+        self._leg_recovery = HeadRecovery()
+        self._recovery_detections = None
         # Throttle for the head-out-of-view recovery log line.
         self._last_head_recover_log_t = 0.0
         # Head-recovery hysteresis state (see _head_recovery_bias).
@@ -699,6 +711,8 @@ class CameraWorker:
         self._associator = TargetAssociator()
 
         # runtime state
+        self._lifecycle = LifecycleState()
+        self._inference_client: Any | None = None
         self._stop_event = threading.Event()
         self._thread: threading.Thread | None = None
         self._inference_thread: threading.Thread | None = None
@@ -788,9 +802,17 @@ class CameraWorker:
         # owned resources (created in thread)
         self._source: FrameSource | None = None
         self._shm: ShmWriter | None = None
+        self._native: Any | None = None
+        self._last_native_push_t = 0.0
+        self._browser: Any | None = None
+        self._last_browser_push_t = 0.0
+        self._browser_retry_at = 0.0
+        self._retry_vcam_at = 0.0
         self._vcam: Any | None = None  # VirtualCamSink (lazily created when vcam_out enabled)
         self._ndi: Any | None = None  # NDISendSink (lazily created when ndi_out enabled)
-        self._output_sender: Any | None = None  # OutputSender pump (lazy, off-capture-thread)
+        from autoptz.engine.pipeline.output_sender import OutputRouter
+
+        self._output_senders = OutputRouter(self.camera_id)
         self._digital_framer: Any | None = None  # Center Stage auto-framer (lazy)
         # True when the last _current_digital_target() returned a multi-person group
         # UNION box (which must fit-width); False for a single locked person (which
@@ -846,6 +868,9 @@ class CameraWorker:
         # so sustained overload shows up in the logs instead of silently dropping.
         self._frames_captured = 0
         self._frames_inferred = 0
+        self._track_count = self._detect_count = 0
+        self._tracking_fps = self._detector_fps = 0.0
+        self._rate_start = time.monotonic()
         self._last_infer_t: float = 0.0  # monotonic timestamp of last completed inference tick
         self._last_logged_inf_captured = 0
         self._last_logged_inf_inferred = 0
@@ -868,6 +893,8 @@ class CameraWorker:
         # Face / pose stage cost (ms) from the most recent run that actually
         # executed (both are throttled, so they hold between runs).
         self._face_ms = 0.0
+        self._face_wait_ms = 0.0
+        self._face_passes: deque[float] = deque(maxlen=16)
         self._pose_ms = 0.0
         self._stage_samples: dict[str, deque[float]] = {
             key: deque(maxlen=_STAGE_WINDOW)
@@ -885,6 +912,9 @@ class CameraWorker:
         self._quality_backlog_until = 0.0
         # Head-anchored tilt state: (track_id, ref_kind, offset, last_t, last_out).
         self._tilt_anchor: tuple[int, str, float, float, float] | None = None
+        # Harvest confirmation: track_id -> (novel passes, first novel time).
+        self._dismissed_tracks: set[int] = set()
+        self._harvest_seen: dict[int, tuple[int, float]] = {}
         # Impossible-jump guard: (track_id, last accepted err, t) + pending jump.
         self._aim_jump_last: tuple[int, tuple[float, float], float] | None = None
         self._aim_jump_pending: tuple[tuple[float, float], int] | None = None
@@ -919,6 +949,10 @@ class CameraWorker:
 
     # ── lifecycle ───────────────────────────────────────────────────────────────
 
+    @property
+    def state(self) -> WorkerState:
+        return self._lifecycle.snapshot()[0]
+
     def start(self) -> None:
         """Start the worker thread (idempotent).
 
@@ -929,8 +963,11 @@ class CameraWorker:
         immediately — removing the old attach/writer ordering race that produced
         the blank-navy preview.  The thread still owns frame reads + detection.
         """
+        if self.state == WorkerState.FAILED:
+            raise RuntimeError("Cannot restart a worker with a live failed thread. Stop it first.")
         if self._thread is not None and self._thread.is_alive():
             return
+        self._lifecycle.transition(WorkerState.STARTING)
         self._stop_event.clear()
         self._create_shm_writer_eager()
         self._thread = threading.Thread(
@@ -939,26 +976,43 @@ class CameraWorker:
             daemon=True,
         )
         self._thread.start()
+        self._lifecycle.transition(WorkerState.RUNNING)
 
-    def stop(self, timeout: float = 5.0) -> None:
-        """Signal stop and block until the thread exits; releases all resources."""
+    def request_stop(self) -> None:
+        """Signal all loops without waiting for slow native calls."""
+        self._lifecycle.transition(WorkerState.STOPPING)
         self._stop_event.set()
+        self._frame_ready.set()
+        self._appearance_ready.set()
         self._capture_wake.set()  # break a backed-off no-frame sleep promptly
         self._inference_start.set()
+
+    def stop(self, timeout: float = 5.0) -> None:
+        """Signal stop and block until the thread exits, then release resources."""
+        self.request_stop()
         thread = self._thread
         if thread is not None and thread is not threading.current_thread():
             thread.join(timeout=timeout)
+        if any(
+            t and t.is_alive() for t in (thread, self._inference_thread, self._appearance_thread)
+        ):
+            self._lifecycle.transition(WorkerState.FAILED, error="Worker shutdown timed out")
+            log.error("camera_id=%s shutdown timed out. Restart blocked.", self.camera_id)
+            return
         self._thread = None
-        # Stop the output pump BEFORE closing its sinks (it may be mid-send).
-        if self._output_sender is not None:
-            self._output_sender.close()
-            self._output_sender = None
-        if self._vcam is not None:
-            self._vcam.close()
-            self._vcam = None
-        if self._ndi is not None:
-            self._ndi.close()
-            self._ndi = None
+        if self._inference_client is not None:
+            self._inference_client.close()
+            self._inference_client = None
+        # Never close a native handle underneath an in-flight send.
+        closed = [
+            self._release_output(name, timeout) for name in ("vcam", "ndi", "browser", "native")
+        ]
+        if not all(closed):
+            self._lifecycle.transition(WorkerState.FAILED, error="Output shutdown timed out")
+            return
+        self._latest_frame = None
+        self._appearance_input = None
+        self._lifecycle.transition(WorkerState.STOPPED)
 
     @property
     def is_running(self) -> bool:
@@ -1090,6 +1144,20 @@ class CameraWorker:
             except Exception:  # noqa: BLE001
                 log.debug("camera_id=%s ingest_identity failed", self.camera_id, exc_info=True)
 
+    def forget_identity_tracks(self, identity_id: str) -> None:
+        """Forget the name and ignore this live track until it leaves the scene."""
+        with self._appearance_lock:
+            for bindings in (self._track_identity, self._pending_enroll):
+                for tid, binding in list(bindings.items()):
+                    if binding[0] == identity_id:
+                        del bindings[tid]
+                        self._dismissed_tracks.add(tid)
+                        self._harvest_seen.pop(tid, None)
+            if self._target_identity_id == identity_id:
+                self._target_identity_id = None
+                self._commit_target_track(None, reset_reid=True, reason="identity_removed")
+            self._clear_face_overlay()
+
     def delete_identity(self, identity_id: str) -> None:
         """Drop an identity deleted in the UI from this worker's gallery (process mode).
 
@@ -1101,6 +1169,7 @@ class CameraWorker:
                 service.delete(identity_id)
             except Exception:  # noqa: BLE001
                 log.debug("camera_id=%s delete_identity failed", self.camera_id, exc_info=True)
+        self.forget_identity_tracks(identity_id)
 
     def set_inference_pool(self, pool: Any | None) -> None:
         """Inject the process-wide shared inference pool (heavy models once).
@@ -1281,7 +1350,7 @@ class CameraWorker:
             prev_mode = getattr(self.config.tracking, "tracking_mode", "stable")
             prev_backend = getattr(self.config.ptz, "backend", "")
             prev_addr = getattr(self.config.ptz, "address", "")
-            prev_visca_transport = getattr(self.config.ptz, "visca_transport", "tcp")
+            old_ptz = self.config.ptz
             self.config = payload
             # Rebuild the PTZ backend live when the transport changes — e.g. toggling
             # Center Stage flips backend to/from "digital". Without this the digital
@@ -1289,11 +1358,21 @@ class CameraWorker:
             # until an app restart.
             new_backend = getattr(payload.ptz, "backend", "")
             new_addr = getattr(payload.ptz, "address", "")
-            new_visca_transport = getattr(payload.ptz, "visca_transport", "tcp")
             if (
                 new_backend != prev_backend
                 or new_addr != prev_addr
-                or new_visca_transport != prev_visca_transport
+                or (
+                    new_backend == "visca_ip"
+                    and old_ptz.visca_transport != payload.ptz.visca_transport
+                )
+                or (
+                    new_backend == "visca_direct"
+                    and (
+                        old_ptz.direct_transport != payload.ptz.direct_transport
+                        or old_ptz.soft_limits != payload.ptz.soft_limits
+                    )
+                )
+                or (new_backend == "visca_usb" and old_ptz.baud != payload.ptz.baud)
             ):
                 self._rebuild_ptz_backend()
             # Apply an fps change from a full-config push live too, so the UI's
@@ -1517,6 +1596,7 @@ class CameraWorker:
             if self._target_identity_id is None:
                 self._commit_target_track(None, reset_reid=True, reason="tracker_rebuild")
             self._track_identity.clear()
+            self._dismissed_tracks.clear()
             self._reset_pose_aim()
             self._reset_reid()
             self._tracker_switch = SwitchStateInfo(
@@ -1773,13 +1853,16 @@ class CameraWorker:
                 ctrl.note_manual_hold()
             return
 
-        # Phase 0b — measure the true end-to-end control dead time decomposition.
-        # ``capture_age_ms`` = how old the driving frame is at command time (spans
-        # ingest read + handoff wait + detect + track); ``command_send_ms`` = the
+        # Local control estimate. Preserve the frame time for motion math but
+        # include time spent detecting, tracking and waiting for the PTZ lock.
+        # Capture is stamped after the read. ``command_send_ms`` = the
         # PTZ transport send wall time from the controller's last real send;
         # ``actuation_estimate_ms`` = the configured (not observable) motor lag.
         cap_ts = self._current_inference_capture_ts
-        self._capture_age_ms = (now - cap_ts) * 1000.0 if cap_ts > 0 else 0.0
+        decision_t = (
+            time.monotonic() if threading.current_thread() is self._inference_thread else now
+        )
+        self._capture_age_ms = max(0.0, decision_t - cap_ts) * 1000.0 if cap_ts > 0 else 0.0
         self._command_send_ms = float(getattr(ctrl, "last_cmd_send_ms", lambda: 0.0)())
         actuation_ms = float(getattr(self.config.ptz, "actuation_estimate_ms", 40.0))
         self._end_to_end_ms = self._capture_age_ms + self._command_send_ms + actuation_ms
@@ -1809,6 +1892,7 @@ class CameraWorker:
         coasting_fast = (
             target is not None
             and target.lost
+            and not self._recovery_action(target.track_id, now)
             and (math.hypot(target.vx, target.vy) >= _COAST_FOLLOW_MIN_V)
         )
         if (
@@ -1831,7 +1915,18 @@ class CameraWorker:
                 usable = self._target_box_usable_for_ptz(target, frame)
                 box_h_frac = (float(target.bbox.y2) - float(target.bbox.y1)) / fh if usable else 0.0
                 occluded = usable and self._target_box_collapsed(box_h_frac)
-                if usable and not occluded:
+                # Aim annotation already sampled pose this tick, even for
+                # a collapsed box. Never run another pose pass to steer.
+                recovery = (
+                    self._recovery_action(target.track_id, now)
+                    if usable and target.bbox.y1 <= 0.05 * fh
+                    else ""
+                )
+                if recovery:
+                    # No pan, velocity lead or lens correction from a partial body.
+                    err = (0.0, _CLIPPED_HEAD_TILT_UP if recovery == "raise" else 0.0)
+                    height, vel, active = 0.0, (0.0, 0.0), True
+                elif usable and not occluded:
                     err, height = self._track_error(target, frame, now, tracks=tracks)
                     if self._aim_jump_ok(target, err, now):
                         vel = self._estimate_aim_velocity(err, now)
@@ -1846,6 +1941,10 @@ class CameraWorker:
                     # from them; tell the controller to hold/stop until a fresh target
                     # box is usable again.
                     err, height, vel, active = (0.0, 0.0), 0.0, (0.0, 0.0), False
+            pz = self.config.ptz
+            if active and target.lost and (pz.hybrid_framing or pz.head_framing):
+                # A motion-only prediction during loss cannot justify optical zoom.
+                height = 0.0
             try:
                 # A box that suddenly collapsed (occlusion → only a partial body
                 # visible) is not a trustworthy aim — coast (track_active=False) so
@@ -2100,6 +2199,14 @@ class CameraWorker:
                 if reset_reid:
                     self._reset_reid()
             self._target_track_id = track_id
+
+    def _recovery_action(self, track_id: int | None, now: float) -> str:
+        if not self._feature("pose") or not (
+            self.config.ptz.head_framing
+            or _resolve_framing(self.config.tracking) in _HEAD_RECOVERY_FRAMINGS
+        ):
+            return ""
+        return self._leg_recovery.action(track_id, now)
 
     def _target_box_collapsed(self, height_frac: float) -> bool:
         """True when the target box height suddenly collapsed vs its recent healthy
@@ -2627,11 +2734,12 @@ class CameraWorker:
             try:
                 from autoptz.engine.pipeline.reid import BodyReID
 
-                reid = BodyReID(
+                factory = getattr(self._pool, "reid", BodyReID)
+                reid = factory(
                     threshold_hi=float(self.config.tracking.reid_threshold_hi),
                     threshold_lo=float(self.config.tracking.reid_threshold_lo),
                 )
-                self._reid = reid if reid.available else None
+                self._reid = reid if reid.available and self._reid_active() else None
             except Exception:  # noqa: BLE001 — missing dep/weights must not crash
                 log.debug("camera_id=%s BodyReID build failed", self.camera_id, exc_info=True)
                 self._reid = None
@@ -2647,7 +2755,6 @@ class CameraWorker:
             except Exception:  # noqa: BLE001
                 pass
 
-    @_appearance_guarded
     def _maybe_reid_recover(
         self,
         tracks: list[TrackInfo],
@@ -2666,6 +2773,10 @@ class CameraWorker:
             return
         if self._target_lock.status == "ambiguous":
             return
+        target = self._target_track_id
+        generation = self._detect
+        started = time.monotonic()
+        fid = self._current_inference_frame_id
         reid = self._ensure_reid()
         if reid is None or not getattr(reid, "available", False):
             return
@@ -2675,20 +2786,38 @@ class CameraWorker:
 
         visible_tracks = [t for t in tracks if not getattr(t, "lost", False)]
         present = {t.track_id: t for t in visible_tracks}
-        if self._target_track_id in present:
-            # Target visible → refresh (or seed) its appearance template.
-            tgt = present[self._target_track_id]
-            emb = reid.embed([_xyxy(tgt.bbox)], frame)
-            if emb.size:
-                reid.update_target(emb[0])
+        if target not in present and (not getattr(reid, "locked", False) or not visible_tracks):
             return
-
-        # Target lost → recover onto the best-matching present track.
-        if not getattr(reid, "locked", False) or not visible_tracks:
+        candidates = [present[target]] if target in present else visible_tracks
+        if self._stop_event.is_set() or time.monotonic() - started > 0.5:
             return
-        cand = reid.embed([_xyxy(t.bbox) for t in visible_tracks], frame)
+        cand = reid.embed([_xyxy(t.bbox) for t in candidates], frame)
         if cand.size == 0:
             return
+        with self._appearance_lock:
+            if (
+                target != self._target_track_id
+                or generation is not self._detect
+                or time.monotonic() - started > 0.5
+                or self._target_lock.status == "ambiguous"
+                or self._stop_event.is_set()
+                or not self._reid_active()
+            ):
+                return
+            if self._last_tracks_frame_id > fid:
+                live = {t.track_id for t in self._last_tracks if not t.lost}
+                if any(t.track_id not in live for t in candidates) or (
+                    target not in present and target in live
+                ):
+                    return
+            if target in present:
+                reid.update_target(cand[0])
+                return
+            self._recover_embedding(reid, cand, visible_tracks, now)
+
+    def _recover_embedding(
+        self, reid: Any, cand: Any, visible_tracks: list[TrackInfo], now: float
+    ) -> None:
         from autoptz.engine.pipeline import reid as _reid_mod  # noqa: PLC0415
 
         eff_hi = _reid_mod.adaptive_threshold_hi(
@@ -2796,6 +2925,26 @@ class CameraWorker:
         self._aim_jump_pending = (err, count)
         return False
 
+    def _motor_composition(
+        self, track: TrackInfo, err: tuple[float, float], h: int
+    ) -> tuple[float, float]:
+        """Apply shot placement only when we have a usable head reference."""
+        pz = self.config.ptz
+        if pz.backend == "digital" or not (pz.hybrid_framing or pz.head_framing):
+            return err
+        from autoptz.engine.composition import motor_error
+
+        framing = self.config.tracking.framing
+        crop = self._last_digital_crop_rect if pz.hybrid_framing else None
+        return motor_error(
+            err,
+            pz,
+            framing,
+            crop[3] / h if crop else 1.0,
+            track.bbox.y1 / h,
+            _CENTERSTAGE_FRAMING[framing][3],
+        )
+
     def _head_anchored_tilt(
         self,
         track: TrackInfo,
@@ -2816,11 +2965,17 @@ class CameraWorker:
         when the head is clipped at the frame top (we must tilt up) or disabled.
         Only the PTZ error is affected; the on-screen aim and framing logic are not.
         """
-        if not getattr(self.config.ptz, "tilt_head_anchor", True):
-            return err
         h = int(frame.shape[0]) if frame is not None else 0
         if h <= 0:
             return err
+        # Pan error spans two units across the sensor. In Hybrid the
+        # operator's placement is measured across the narrower output.
+        pz = self.config.ptz
+        crop = self._last_digital_crop_rect if pz.hybrid_framing else None
+        span = crop[2] / max(1, frame.shape[1]) if crop else 1.0
+        err = max(-1.0, min(1.0, err[0] - (2 * pz.shot_x - 1) * span)), err[1]
+        if not getattr(self.config.ptz, "tilt_head_anchor", True):
+            return self._motor_composition(track, err, h)
         tb = None
         if getattr(self.config.tracking, "aim_body_mode", "torso") == "torso":
             try:
@@ -2851,7 +3006,7 @@ class CameraWorker:
             offset = st[2] + alpha * ((ey - head_e) - st[2])
         out = head_e + offset
         self._tilt_anchor = (track.track_id, ref, offset, now, out)
-        return (ex, out)
+        return self._motor_composition(track, (ex, out), h)
 
     def _track_error(
         self,
@@ -3206,30 +3361,48 @@ class CameraWorker:
         if pose is None or not getattr(pose, "available", False):
             return None, 0.0, 0.0
 
-        try:
-            from autoptz.engine.pipeline import framing
-        except Exception:  # noqa: BLE001
-            return None, 0.0, 0.0
-
-        h, w = frame.shape[:2]
+        h = frame.shape[0]
         bb = track.bbox
         bbox = (bb.x1, bb.y1, bb.x2, bb.y2)
 
         # Drop stale keypoints if the target track changed under us.
-        if self._pose_kp_track_id != track.track_id:
-            self._pose_keypoints = None
+        # A rejected pose isn't a target change. Keep the good torso sample
+        # until its normal TTL, and never infer twice on the same failed frame.
+        previous = (
+            self._pose_attempt_id if self._pose_attempt_id is not None else self._pose_kp_track_id
+        )
+        if previous != track.track_id:
             self._reset_pose_aim()
-
-        # Re-estimate only every _effective_pose_interval(); reuse last keypoints between.
-        if (
-            self._pose_keypoints is None
-            or now - self._last_pose_t >= self._effective_pose_interval()
-        ):
+        interval = self._effective_pose_interval()
+        elapsed = now - self._last_pose_t
+        if previous != track.track_id or elapsed >= interval:
             pose_t0 = time.perf_counter()
-            kps = pose.estimate(frame, bbox)
+            if (
+                self._pose_keypoints
+                and elapsed < interval + 1 / max(1, self.config.source.fps)
+                and hasattr(pose, "try_estimate")
+            ):
+                # Reuse one valid observation for at most one extra frame if
+                # another camera has the network. Misses still use normal cadence.
+                ran, kps = pose.try_estimate(frame, bbox)
+                if not ran:
+                    return self._cached_pose_aim(track, h)
+            else:
+                kps = pose.estimate(frame, bbox)
+            self._pose_attempt_id = track.track_id
             self._pose_ms = (time.perf_counter() - pose_t0) * 1000.0
             self._record_stage("pose", self._pose_ms)
             self._last_pose_t = now
+            # The unified estimator can reuse one detection across several
+            # pose ticks. Only a new detection can corroborate the first.
+            if (
+                not self._unified_pose_active
+                or self._recovery_detections is not self._last_detections
+            ):
+                self._leg_recovery.observe(track, tracks, kps, h, now)
+                self._recovery_detections = (
+                    self._last_detections if self._unified_pose_active else None
+                )
             if kps is not None and self._pose_keypoints_consistent(
                 kps,
                 track,
@@ -3248,8 +3421,15 @@ class CameraWorker:
                 self._last_pose_overlay_t = 0.0
                 self._last_pose_overlay_frame_id = 0
 
+        return self._cached_pose_aim(track, h)
+
+    def _cached_pose_aim(
+        self, track: TrackInfo, h: int
+    ) -> tuple[tuple[float, float] | None, float, float]:
+        from autoptz.engine.pipeline import framing
+
         kps = self._pose_keypoints
-        if not kps:
+        if not kps or self._pose_kp_track_id != track.track_id:
             return None, 0.0, 0.0
 
         raw_aim, conf = framing.body_aim_point(
@@ -3361,11 +3541,14 @@ class CameraWorker:
 
     def _reset_pose_aim(self) -> None:
         """Clear the pose aim smoother + cached keypoints (on target change)."""
+        self._pose_attempt_id = None
         self._pose_keypoints = None
         self._pose_kp_track_id = None
         self._last_good_kps = None
         self._last_good_kps_track_id = None
         self._last_pose_good_t = 0.0
+        self._leg_recovery = HeadRecovery()
+        self._recovery_detections = None
         self._head_recovery_active = False
         with self._torso_box_smoother_lock:
             if self._torso_box_smoother is not None:
@@ -3476,7 +3659,6 @@ class CameraWorker:
                         if last_health is HealthState.RECONNECTING:
                             log.info("camera_id=%s frame source recovered", self.camera_id)
                         self._record_frame_dims(frame)
-                        self._push_frame(frame)
                         fps_window_frames += 1
                         miss_streak = 0  # got a frame → drop back to fast retries
                         self._last_frame_t = now
@@ -3495,6 +3677,7 @@ class CameraWorker:
                             self._latest_capture_ts = now
                         self._frames_captured += 1
                         self._frame_ready.set()
+                        self._push_frame(frame)
 
                         self._ingest_ms = ingest_ms
                         # Latency = capture read + the latest inference detect+track.
@@ -3524,6 +3707,9 @@ class CameraWorker:
                     # to the cap so a stalled/offline/denied camera doesn't spin the
                     # capture thread.
                     if frame is None:
+                        self._retire_native()
+                        if self._browser is not None and not self.config.ptz.browser_out:
+                            self._release_output("browser")
                         # A sustained stall (or a source that never opened) gets a
                         # full close+rebuild+reopen — read() alone can NEVER revive
                         # a session that stopped delivering (e.g. a Continuity
@@ -3571,10 +3757,12 @@ class CameraWorker:
             # Shutdown: wake + join the inference thread, then release resources.
             # ALWAYS runs — even on a fatal exception above — so the cv2 capture
             # and the shared-memory segment are never leaked.
+            self._stop_event.set()
             self._frame_ready.set()
             if self._inference_thread is not None:
                 self._inference_thread.join(timeout=5.0)
-                self._inference_thread = None
+                if not self._inference_thread.is_alive():
+                    self._inference_thread = None
             self._close_resources()
             log.info(
                 "camera_id=%s worker stopped (frames dropped total=%d)",
@@ -3656,12 +3844,7 @@ class CameraWorker:
                         # Inline (sync) path — preserves the exact original ordering.
                         self._maybe_reid_recover(tracks, frame, now)
                         self._apply_target_lock(tracks, frame, now)
-                        face_t0 = time.perf_counter()
                         self._maybe_identify(frame, tracks, now)
-                        face_dt = (time.perf_counter() - face_t0) * 1000.0
-                        if face_dt > 0.5:
-                            self._face_ms = face_dt
-                            self._record_stage("face", face_dt)
                         self._apply_target_lock(tracks, frame, now)
 
                     # Estimate pose for the selected person so the pose overlay shows
@@ -3684,9 +3867,14 @@ class CameraWorker:
                     # while actively following (tracking on).  With tracking off it
                     # burned ~15% of a core computing a value nothing reads — so gate
                     # it on tracking and keep the estimate zeroed otherwise.
-                    if self._feature("tracking"):
+                    if (
+                        self._feature("tracking")
+                        and self.config.ptz.backend != "digital"
+                        and (self._ptz is not None or self.config.source.type != "synthetic")
+                    ):
                         self._update_ego_motion(tracks, frame, now)
                     elif self._ego_source != "none":
+                        self._ego_fresh = False
                         self._ego_vel = (0.0, 0.0)
                         self._ego_source = "none"
 
@@ -3754,7 +3942,10 @@ class CameraWorker:
         thread = self._appearance_thread
         if thread is not None:
             thread.join(timeout=3.0)
-            self._appearance_thread = None
+            if not thread.is_alive():
+                self._appearance_thread = None
+        with self._frame_lock:
+            self._appearance_input = None
 
     def _publish_appearance_input(
         self,
@@ -3798,12 +3989,7 @@ class CameraWorker:
             last_fid = fid
             try:
                 self._maybe_reid_recover(tracks, frame, now)
-                t0 = time.perf_counter()
                 self._maybe_identify(frame, tracks, now)
-                face_dt = (time.perf_counter() - t0) * 1000.0
-                if face_dt > 0.5:
-                    self._face_ms = face_dt
-                    self._record_stage("face", face_dt)
             except Exception:  # noqa: BLE001 — appearance must never crash the worker
                 log.debug("camera_id=%s appearance pass failed", self.camera_id, exc_info=True)
 
@@ -3982,7 +4168,7 @@ class CameraWorker:
             self._face = self._injected_face_stack
             return
         face = self._build_face_stack_pooled()
-        if face is None and detection_runtime_available():
+        if face is None and not hasattr(self._pool, "face") and detection_runtime_available():
             face = _build_face_stack(
                 self.config,
                 self._injected_identity_service,
@@ -4205,7 +4391,10 @@ class CameraWorker:
                 self._seed_deadtime()
             self._ptz_owned = True
             log.info(
-                "camera_id=%s PTZ control active (%s)", self.camera_id, self.config.ptz.backend
+                "camera_id=%s PTZ selected=%s active=%s",
+                self.camera_id,
+                self.config.ptz.backend,
+                getattr(backend, "transport", type(backend).__name__),
             )
         except Exception:  # noqa: BLE001 — PTZ must never break the worker
             log.warning(
@@ -4396,8 +4585,10 @@ class CameraWorker:
             )
         self._inference_behind = behind
 
-    def _framed_output(self, frame: NDArray[np.uint8]) -> NDArray[np.uint8]:
-        """Center Stage: crop+scale the frame to auto-frame the target.
+    def _framed_output(
+        self, frame: NDArray[np.uint8], *, now: float | None = None, monitor_only: bool = False
+    ) -> NDArray[np.uint8]:
+        """Auto Crop: crop+scale the frame to auto-frame the target.
 
         The crop is computed directly from the current target's bounding box by
         :class:`DigitalFramer` (centre on the subject, size to frame it, smoothed)
@@ -4409,7 +4600,9 @@ class CameraWorker:
         from autoptz.engine.ptz.digital import DigitalPTZBackend
 
         backend = self._ptz_backend
-        if not isinstance(backend, DigitalPTZBackend) or frame is None:
+        if frame is None or (
+            not isinstance(backend, DigitalPTZBackend) and not self.config.ptz.hybrid_framing
+        ):
             self._last_digital_crop_rect = None
             return frame
         import cv2
@@ -4423,6 +4616,7 @@ class CameraWorker:
             from autoptz.engine.pipeline.digital_framer import DigitalFramer
 
             framer = self._digital_framer = DigitalFramer(out_aspect=aspect)
+        framer.begin_frame(time.monotonic() if now is None else now)
         # Crop tightness AND shot-size-aware headroom follow the live "Framing"
         # dropdown (set live so a preset change re-composes without a restart).
         framing = getattr(self.config.tracking, "framing", "upper_body")
@@ -4431,8 +4625,27 @@ class CameraWorker:
         )
         # Subtle digital lead-room ("nose room"): bias the crop toward the
         # subject's motion. Conservative default; 0 reproduces centred framing.
+        zoom_limit = float(getattr(self.config.ptz, "digital_max_zoom", 0.0))
+        if zoom_limit >= 1:
+            framer.min_frac = max(framer.min_frac, 1.0 / zoom_limit)
+            framer.max_frac = max(framer.min_frac, framer.max_frac)
+        if not self.config.ptz.digital_auto_zoom:
+            # With no user cap use the wide end of the selected preset.
+            fixed = 1 / zoom_limit if zoom_limit >= 1 else framer.max_frac
+            framer.min_frac = framer.max_frac = fixed
+        from autoptz.engine.composition import placement
+
+        # Keep the original crop response by default. A custom guide makes the
+        # two deadbands explicit. Hybrid uses the larger zone for motors only.
+        pz = self.config.ptz
+        framer.hold_roundness = pz.safe_zone_roundness
+        framer.hold_xy = (pz.crop_zone_w / 2, pz.crop_zone_h / 2) if pz.hold_crop else (0.0, 0.0)
         framer.lead = float(getattr(self.config.tracking, "lead_room", 0.0))
         target = self._current_digital_target()
+        if not self._digital_target_is_group and self._recovery_action(
+            self._digital_primary_track_id, time.monotonic()
+        ):
+            target = None
         if target is not None:
             # fit_width only for a multi-person group UNION (so it auto-widens to
             # keep everyone in shot); a single locked/standalone person stays on
@@ -4444,13 +4657,37 @@ class CameraWorker:
             anchor = None
             if not self._digital_target_is_group:
                 anchor = self._digital_aim_anchor(target, framing)
+                # A torso anchor can place the top of the crop below the hairline.
+                # Keep the original person's head in view even when the torso
+                # supplies the stable crop height.
+                head_top = next(
+                    (
+                        t.bbox.y1
+                        for t in self._last_tracks
+                        if t.track_id == self._digital_primary_track_id
+                        and not t.lost
+                        and anchor
+                        and t.bbox.x1 <= anchor[0] <= t.bbox.x2
+                        and t.bbox.y1 <= anchor[1] <= t.bbox.y2
+                    ),
+                    None,
+                )
+                if head_top is not None:
+                    framer.subject_top = float(head_top)
+                    if pz.head_framing and anchor is not None:
+                        anchor = (anchor[0], float(head_top))
+                        framer.headroom = pz.headroom
+                else:
+                    framer.subject_top = None
+            else:
+                framer.subject_top = None
             x, y, cw, ch = framer.frame_for(
                 target,
                 w,
                 h,
                 fit_width=self._digital_target_is_group,
                 anchor_xy=anchor,
-                anchor_place=_CENTERSTAGE_DOT_PLACEMENT.get(framing, (0.5, 0.38)),
+                anchor_place=placement(pz, framing),
             )
         else:
             x, y, cw, ch = framer.full_frame(w, h)
@@ -4479,8 +4716,22 @@ class CameraWorker:
 
         # The crop is almost always UPSCALED to the output → INTER_LINEAR looks
         # soft. Pick by scale factor: cubic up, area down, linear ~1:1.
-        interp = pick_interpolation((int(crop.shape[1]), int(crop.shape[0])), (ow, oh))
-        out = cv2.resize(crop, (ow, oh), interpolation=interp)
+        if monitor_only and self._shm is not None:
+            # Skip the full-resolution intermediate for smaller monitor tiles.
+            # Keep the original aspect when calculating the tracking crop above.
+            ow, oh = self._shm.width, self._shm.height
+        if (cw, ch) == (ow, oh) and (w, h) == (ow, oh):
+            out = frame
+        else:
+            # Fractional AREA downscaling takes ~13 ms/core at 1080p on M4.
+            # Monitoring only: sample directly for modest reductions. Keep the
+            # export filter for larger reductions and all published images.
+            interp = (
+                cv2.INTER_LINEAR
+                if monitor_only and ow <= cw <= 2 * ow and oh <= ch <= 2 * oh
+                else pick_interpolation((cw, ch), (ow, oh))
+            )
+            out = cv2.resize(crop, (ow, oh), interpolation=interp)
         # Record the crop active for THIS frame — only AFTER a successful resize, so
         # a resize exception leaves the rect at the last actually-painted frame. The
         # UI re-normalizes overlays into the cropped preview using this rect.
@@ -4753,9 +5004,63 @@ class CameraWorker:
 
         return union_bbox(CameraWorker._confident_person_boxes(tracks))
 
+    def _release_output(self, name: str, timeout: float = 0.0) -> bool:
+        """Poll during live reconfiguration so one blocked SDK cannot stall capture."""
+        if not self._output_senders.release(name, getattr(self, f"_{name}"), timeout):
+            return False
+        setattr(self, f"_{name}", None)
+        return True
+
+    def _retire_native(self) -> bool:
+        if self._native is None:
+            return True
+        pz = self.config.ptz
+        if (
+            not pz.native_camera_out
+            or self._native.settings != (self.config.name, pz.unity_device)
+            or self._output_senders.closing("native")
+        ):
+            return self._release_output("native")
+        return True
+
+    def _native_ready(self, now: float) -> bool:
+        if not self._retire_native() or not getattr(self.config.ptz, "native_camera_out", False):
+            return False
+        if self._native is None:
+            from autoptz.engine.pipeline.native_camera import output_for
+
+            self._native = output_for(
+                self.camera_id, self.config.name, self.config.ptz.unity_device
+            )
+        return now >= self._native.retry_at and _push_due(
+            now, self._last_native_push_t, _VCAM_PUSH_MIN_PERIOD_S
+        )
+
+    def _browser_ready(self, now: float, width: int, height: int) -> bool:
+        pz = self.config.ptz
+        key = pz.browser_key if getattr(pz, "browser_out", False) else ""
+        sink = self._browser
+        if sink and (sink.key, sink.width, sink.height) != (key, width, height):
+            if not self._release_output("browser"):
+                return False
+        if not key:
+            return False
+        if self._browser is None:
+            if now < self._browser_retry_at:
+                return False
+            from autoptz.engine.pipeline.obs_browser import BrowserSink
+
+            try:
+                self._browser = BrowserSink(key, width, height)
+            except OSError:
+                self._browser_retry_at = now + 5
+                log.warning("Could not open OBS browser link. Retrying in five seconds.")
+                return False
+        return self._browser.viewers > 0 and _push_due(
+            now, self._last_browser_push_t, _VCAM_PUSH_MIN_PERIOD_S
+        )
+
     def _push_frame(self, frame: NDArray[np.uint8]) -> None:
-        if self._shm is None:
-            return
         now = time.monotonic()
         vcam_on = bool(getattr(self.config.ptz, "vcam_out", False))
         ndi_on = bool(getattr(self.config.ptz, "ndi_out", False))
@@ -4764,66 +5069,88 @@ class CameraWorker:
         #    per-frame resize/copy on faster sources (overlays come from telemetry).
         #  • vcam / ndi (~30 fps) — real product feeds, so NOT throttled to the
         #    preview rate; each sends up to 30 fps when its toggle is on.
-        preview_due = _push_due(now, self._last_preview_push_t, _PREVIEW_PUSH_MIN_PERIOD_S)
+        preview_due = self._shm is not None and _push_due(
+            now, self._last_preview_push_t, _PREVIEW_PUSH_MIN_PERIOD_S
+        )
         vcam_due = vcam_on and _push_due(now, self._last_vcam_push_t, _VCAM_PUSH_MIN_PERIOD_S)
         ndi_due = ndi_on and _push_due(now, self._last_ndi_push_t, _VCAM_PUSH_MIN_PERIOD_S)
 
-        # Release each output promptly once turned off (so it disconnects from
-        # Zoom/OBS / NDI receivers instead of lingering on a frozen frame).
-        if not vcam_on and self._vcam is not None:
-            try:
-                self._vcam.close()
-            finally:
-                self._vcam = None
-        if not ndi_on and self._ndi is not None:
-            try:
-                self._ndi.close()
-            finally:
-                self._ndi = None
+        # Each sink has one replaceable frame and an independent sender.
+        # Finish retiring an old configuration even if the switch flips back.
+        ow = int(getattr(self.config.ptz, "digital_output_w", 1280))
+        oh = int(getattr(self.config.ptz, "digital_output_h", 720))
+        for name, enabled, sink in (("vcam", vcam_on, self._vcam), ("ndi", ndi_on, self._ndi)):
+            if sink is None:
+                continue
+            resized = (getattr(sink, "width", ow), getattr(sink, "height", oh)) != (ow, oh)
+            renamed = (
+                name == "ndi" and getattr(self, "_active_ndi_name", "") != self._ndi_output_name()
+            )
+            retry = (
+                name == "vcam"
+                and not getattr(sink, "available", True)
+                and now >= self._retry_vcam_at
+            )
+            if not enabled or resized or renamed or retry or self._output_senders.closing(name):
+                if not self._release_output(name):
+                    if name == "vcam":
+                        vcam_due = False
+                    else:
+                        ndi_due = False
 
-        # CPU savings preserved: if no sink is due this tick, do no framing.
-        if not preview_due and not vcam_due and not ndi_due:
+        browser_due = self._browser_ready(now, ow, oh)
+        native_due = self._native_ready(now)
+        if not (preview_due or vcam_due or ndi_due or browser_due or native_due):
             return
 
         try:
             # Compute the framed (cropped+scaled) output ONCE and share it.
-            framed = self._framed_output(frame)
-            if preview_due:
-                self._last_preview_push_t = now
+            monitor_only = not (
+                vcam_on or ndi_on or native_due or getattr(self._browser, "viewers", 0)
+            )
+            framed = self._framed_output(frame, now=now, monitor_only=monitor_only)
+            if preview_due and self._shm is not None:
+                self._last_preview_push_t = _advance_gate(
+                    now, self._last_preview_push_t, _PREVIEW_PUSH_MIN_PERIOD_S
+                )
                 self._shm.push(self._fit_frame(framed))
             # Output sinks (vcam / NDI) send on their own pump thread: the
             # BGR→RGBA conversion + SDK hand-off cost milliseconds per frame,
             # and paying them here — on the CAPTURE thread — surfaced as random
             # frame drops under load. The capture thread only parks the frame.
-            sinks: list[Any] = []
+            sinks: list[tuple[str, Any]] = []
+            if native_due:
+                self._last_native_push_t = _advance_gate(
+                    now, self._last_native_push_t, _VCAM_PUSH_MIN_PERIOD_S
+                )
+                sinks.append(("native", self._native))
+            if browser_due:
+                self._last_browser_push_t = _advance_gate(
+                    now, self._last_browser_push_t, _VCAM_PUSH_MIN_PERIOD_S
+                )
+                sinks.append(("browser", self._browser))
             if vcam_due:
-                self._last_vcam_push_t = now
-                ow = int(getattr(self.config.ptz, "digital_output_w", 1280))
-                oh = int(getattr(self.config.ptz, "digital_output_h", 720))
+                self._last_vcam_push_t = _advance_gate(
+                    now, self._last_vcam_push_t, _VCAM_PUSH_MIN_PERIOD_S
+                )
                 if self._vcam is None:
                     from autoptz.engine.pipeline.vcam import VirtualCamSink
 
                     self._vcam = VirtualCamSink(ow, oh)
-                sinks.append(self._vcam)
+                    self._retry_vcam_at = now + 1.0
+                if getattr(self._vcam, "available", True):
+                    sinks.append(("vcam", self._vcam))
             if ndi_due:
-                self._last_ndi_push_t = now
-                ow = int(getattr(self.config.ptz, "digital_output_w", 1280))
-                oh = int(getattr(self.config.ptz, "digital_output_h", 720))
+                self._last_ndi_push_t = _advance_gate(
+                    now, self._last_ndi_push_t, _VCAM_PUSH_MIN_PERIOD_S
+                )
                 if self._ndi is None:
                     from autoptz.engine.pipeline.ndi_send import NDISendSink
 
-                    self._ndi = NDISendSink(ow, oh, self._ndi_output_name())
-                sinks.append(self._ndi)
-            if sinks:
-                if self._output_sender is None:
-                    from autoptz.engine.pipeline.output_sender import OutputSender
-
-                    self._output_sender = OutputSender(name=self.camera_id[:8])
-                # The passthrough path hands out the adapter's own buffer, which
-                # the next capture tick may overwrite — copy it for the pump.
-                # The Center Stage crop path returns a fresh array (no copy).
-                safe = framed if framed is not frame else np.ascontiguousarray(frame).copy()
-                self._output_sender.submit(safe, sinks)
+                    self._active_ndi_name = self._ndi_output_name()
+                    self._ndi = NDISendSink(ow, oh, self._active_ndi_name)
+                sinks.append(("ndi", self._ndi))
+            self._output_senders.publish(framed, frame, sinks)
         except Exception:  # noqa: BLE001
             # Was DEBUG-only: a broken preview pipe (shm/vcam) left the operator
             # staring at a frozen preview with an empty log.  Surface it as a
@@ -4843,7 +5170,7 @@ class CameraWorker:
             import cv2
 
             resized = cv2.resize(frame, (self._shm.width, self._shm.height))
-            return np.ascontiguousarray(resized.astype(np.uint8))
+            return np.ascontiguousarray(resized.astype(np.uint8, copy=False))
         except Exception:  # noqa: BLE001 - cv2 absent: pad/crop with numpy
             return self._numpy_fit(frame)
 
@@ -4886,7 +5213,23 @@ class CameraWorker:
             should_detect = (
                 not self._pooled_detector or (self._detect_frame_index - 1) % interval == 0
             )
-            if should_detect:
+            if self._inference_client is not None and self._pooled_detector:
+                # Explicitly injected timestamp-aware tracker/scheduler pairs only.
+                from autoptz.engine.worker.scheduled import apply_scheduled
+
+                tracks, self._detected_this_tick = apply_scheduled(
+                    self._inference_client,
+                    self._detect.tracker,
+                    self.camera_id,
+                    frame,
+                    self._current_inference_frame_id,
+                    self._current_inference_capture_ts,
+                    max(1.0, self._fps),
+                    should_detect,
+                    self._filter_small_detections,
+                )
+                _t1 = _t0
+            elif should_detect:
                 self._detected_this_tick = True
                 detections = self._detect.detector.detect(frame)
                 detections = self._filter_small_detections(detections, frame)
@@ -4899,12 +5242,36 @@ class CameraWorker:
                 # why quality floor "low"/"balanced" (interval 3/2) looked like
                 # "no detection no matter how close".
                 detections = self._last_detections
-            _t1 = time.perf_counter()
-            tracks = self._detect.tracker.update(detections, frame, fps=max(1.0, self._fps))
+            if self._inference_client is None or not self._pooled_detector:
+                _t1 = time.perf_counter()
+                tracker = self._detect.tracker
+                fps = max(1.0, self._fps)
+                if (
+                    self.config.tracking.distant_people
+                    and self.config.tracking.tracker == "botsort"
+                ):
+                    tracks = tracker.update(
+                        detections,
+                        frame,
+                        fps=fps,
+                        distant_people=True,
+                        fresh=self._detected_this_tick,
+                    )
+                else:
+                    tracks = tracker.update(detections, frame, fps=fps)
             _t2 = time.perf_counter()
+            self._track_count += 1
+            self._detect_count += int(self._detected_this_tick)
+            stamp = time.monotonic()
+            if stamp - self._rate_start >= 1:
+                self._tracking_fps = self._track_count / (stamp - self._rate_start)
+                self._detector_fps = self._detect_count / (stamp - self._rate_start)
+                self._rate_start = stamp
+                self._track_count = self._detect_count = 0
             self._detect_ms = (_t1 - _t0) * 1000.0
             self._track_ms = (_t2 - _t1) * 1000.0
-            self._record_stage("detect", self._detect_ms)
+            if self._detected_this_tick and self._inference_client is None:
+                self._record_stage("detect", self._detect_ms)
             self._record_stage("track", self._track_ms)
             if self._current_inference_capture_ts > 0:
                 # Frame age at end of detect+track: the governor's backlog signal.
@@ -5020,7 +5387,6 @@ class CameraWorker:
         self._expire_face_overlay(time.monotonic(), tracks)
         return list(self._last_faces)
 
-    @_appearance_guarded
     def _maybe_identify(
         self,
         frame: NDArray[np.uint8] | None,
@@ -5064,10 +5430,37 @@ class CameraWorker:
         if not tracks and not self._pending_enroll:
             self._clear_face_overlay()
             return
-        self._last_face_t = now
-
+        # Never wait for the shared network while holding the camera's target
+        # lock. The appearance thread is the sole producer of face observations.
+        generation = self._detect
+        turn = getattr(face.recognizer, "inference_turn", None)
+        queued = time.monotonic()
         try:
-            observations = face.recognizer.detect(frame)
+            with turn() if callable(turn) else contextlib.nullcontext(face.recognizer) as detector:
+                self._face_wait_ms = (time.monotonic() - queued) * 1000
+                if (
+                    self._stop_event.is_set()
+                    or face is not self._face
+                    or generation is not self._detect
+                    or not self._feature("face_recognition")
+                ):
+                    return
+                fid = self._current_inference_frame_id
+                if threading.current_thread() is self._appearance_thread:
+                    with self._frame_lock:
+                        latest = self._appearance_input
+                    if latest is None:
+                        return
+                    frame, tracks, now, fid = latest
+                    if time.monotonic() - now > 0.5 or (not tracks and not self._pending_enroll):
+                        self._clear_face_overlay()
+                        return
+                self._last_face_t = now
+                pending = dict(self._pending_enroll)
+                started = time.monotonic()
+                observations = detector.detect(frame)
+                self._face_ms = (time.monotonic() - started) * 1000
+                self._record_stage("face", self._face_ms)
         except Exception:  # noqa: BLE001
             log.debug("camera_id=%s face detect failed", self.camera_id, exc_info=True)
             self._clear_face_overlay()
@@ -5076,6 +5469,32 @@ class CameraWorker:
             self._clear_face_overlay()
             return
 
+        with self._appearance_lock:
+            if (
+                self._stop_event.is_set()
+                or face is not self._face
+                or generation is not self._detect
+                or not self._feature("face_recognition")
+                or self._pending_enroll != pending
+                or time.monotonic() - started > 0.5
+            ):
+                return
+            if self._last_tracks_frame_id > fid:
+                live = {t.track_id for t in self._last_tracks if not t.lost}
+                if any(t.track_id not in live for t in tracks if not t.lost):
+                    return
+            self._commit_faces(face, observations, frame, tracks, now, fid)
+
+    def _commit_faces(
+        self,
+        face: _FaceStack,
+        observations: list[Any],
+        frame: NDArray[np.uint8],
+        tracks: list[TrackInfo],
+        now: float,
+        fid: int,
+    ) -> None:
+        """Bind a completed face pass under the camera-local target lock."""
         matched_identity_track: dict[str, int] = {}
         pending_faces = {
             tid: self._face_for_pending_enroll(frame, observations, tracks, tid, click)
@@ -5148,6 +5567,7 @@ class CameraWorker:
                         match.score,
                     )
                     matched_identity_track[match.identity_id] = track.track_id
+                    self._harvest_seen.pop(track.track_id, None)
                     # Log only on a new track→identity binding to avoid per-tick
                     # spam while the same person stays in frame.
                     if prev is None or prev[0] != match.identity_id:
@@ -5197,7 +5617,10 @@ class CameraWorker:
                         match.score,
                         _FACE_LEARN_MATCH_THRESHOLD,
                     )
-            elif track is not None:
+            elif track is not None and track.track_id not in self._track_identity:
+                # Only an UNBOUND track can introduce a new person: a body track is
+                # one person, so an unmatched face on a bound track is that person
+                # at a poor angle, not a new identity (that minted duplicates).
                 self._maybe_harvest(face, frame, obs, track, now)
 
         # Resolve identity-targeting ("track when found"): if the operator chose
@@ -5224,13 +5647,15 @@ class CameraWorker:
         live_ids = {t.track_id for t in tracks}
         self._track_identity = {k: v for k, v in self._track_identity.items() if k in live_ids}
         self._pending_enroll = {k: v for k, v in self._pending_enroll.items() if k in live_ids}
+        self._dismissed_tracks.intersection_update(live_ids)
+        self._harvest_seen = {k: v for k, v in self._harvest_seen.items() if k in live_ids}
 
         # Build the face overlay payload: each detected face with the name of the
         # track it sits on (when bound).  Published in telemetry; the UI draws it
         # only when the "Face boxes" overlay is enabled.
         faces_out: list[FaceBox] = []
         face_track_ids: set[int] = set()
-        for obs, tr in zip(observations, self._assign_faces(observations, tracks), strict=True):
+        for obs, tr in zip(observations, assigned, strict=True):
             if tr is None:
                 continue
             face_track_ids.add(tr.track_id)
@@ -5238,6 +5663,7 @@ class CameraWorker:
             bx = obs.bbox
             faces_out.append(
                 FaceBox(
+                    track_id=tr.track_id,
                     bbox=BBox(x1=float(bx[0]), y1=float(bx[1]), x2=float(bx[2]), y2=float(bx[3])),
                     identity=(ident[1] if ident else None),
                     score=(ident[2] if ident else 0.0),
@@ -5246,7 +5672,7 @@ class CameraWorker:
         self._last_faces = faces_out
         self._last_faces_t = now if faces_out else 0.0
         self._last_face_track_ids = face_track_ids
-        self._last_faces_frame_id = max(1, self._current_inference_frame_id) if faces_out else 0
+        self._last_faces_frame_id = max(1, fid) if faces_out else 0
 
     def _identity_target_confirmed(self, identity_id: str, track_id: int) -> bool:
         prev_iid, prev_tid, count = self._identity_recover_candidate or ("", -1, 0)
@@ -5413,10 +5839,20 @@ class CameraWorker:
         best similarity to the WHOLE gallery (so a known person is re-bound, not
         re-harvested as a duplicate).
         """
-        if now - self._last_harvest_t < _HARVEST_COOLDOWN_S:
+        if track.track_id in self._dismissed_tracks or not self._feature("suggest_faces"):
             return
         if not self._harvest_quality_ok(face, frame, obs):
             return
+        # Confirm novelty over several passes on the same track: each pass is a
+        # fresh chance to match a known face at a better angle.
+        count, first_t = self._harvest_seen.get(track.track_id, (0, now))
+        count += 1
+        self._harvest_seen[track.track_id] = (count, first_t)
+        if count < _HARVEST_CONFIRM_PASSES or now - first_t < _HARVEST_CONFIRM_S:
+            return
+        if now - self._last_harvest_t < _HARVEST_COOLDOWN_S:
+            return
+        self._harvest_seen.pop(track.track_id, None)
         self._last_harvest_t = now
         thumbnail = _face_crop_png(frame, obs.bbox)
         try:
@@ -5549,9 +5985,19 @@ class CameraWorker:
         if ms < 0:
             return
         with self._stage_lock:
-            samples = self._stage_samples.setdefault(key, deque(maxlen=_STAGE_WINDOW))
+            samples = self._stage_samples.get(key)
+            if samples is None:
+                samples = self._stage_samples[key] = deque(maxlen=_STAGE_WINDOW)
             samples.append(float(ms))
             self._stage_last_t[key] = time.monotonic()
+            if key == "face":
+                self._face_passes.append(self._stage_last_t[key])
+
+    def _face_rate(self) -> float:
+        """Count completed scans on the last three seconds of wall time."""
+        cutoff = time.monotonic() - 3.0
+        with self._stage_lock:
+            return sum(t >= cutoff for t in self._face_passes) / 3.0
 
     def _target_fps(self) -> float:
         return max(1.0, float(getattr(self.config.source, "fps", 0.0) or 0.0))
@@ -5564,8 +6010,7 @@ class CameraWorker:
             samples = self._stage_samples.get(key)
             if not samples:
                 return 0.0
-            snapshot = list(samples)
-        return float(sum(snapshot) / len(snapshot))
+            return float(sum(samples) / len(samples))
 
     # ── adaptive subservice cadence (CPU governor) ──────────────────────────────
 
@@ -5651,17 +6096,17 @@ class CameraWorker:
         floor = str(getattr(self.config.tracking, "quality_floor", "auto") or "auto")
         if floor == "low":
             self._quality_active = "low"
-            self._quality_reason = "Manual low quality floor: relaxed detector cadence."
+            self._quality_reason = "Low scan rate selected."
             self._quality_interval = max(base, 3)
             return self._quality_interval
         if floor == "balanced":
             self._quality_active = "balanced"
-            self._quality_reason = "Manual balanced quality floor."
+            self._quality_reason = "Balanced scan rate selected."
             self._quality_interval = max(base, 2)
             return self._quality_interval
         if floor == "high":
             self._quality_active = "high"
-            self._quality_reason = "Manual high quality floor."
+            self._quality_reason = "High scan rate selected."
             self._quality_interval = base
             return self._quality_interval
 
@@ -5676,20 +6121,20 @@ class CameraWorker:
         hot = self._system_cpu_pressure >= 85.0
         levels = (
             # (active, interval, downgrade_at, upgrade_below, reason)
-            ("high", base, 0.90, 0.70, "Auto quality: latency headroom stable; full cadence."),
+            ("high", base, 0.90, 0.70, "Keeping up at the requested rate."),
             (
                 "balanced",
                 max(base, 2),
                 1.10,
                 0.95,
-                "Auto quality: near frame budget; detector cadence balanced.",
+                "Scanning less often to keep up.",
             ),
             (
                 "low",
                 max(base, 4),
                 float("inf"),
                 0.0,
-                "Auto quality: over frame budget; detector cadence relaxed.",
+                "Processing is falling behind. Scans are spaced out.",
             ),
         )
 
@@ -5717,6 +6162,10 @@ class CameraWorker:
             while idx > 0 and _ratio(idx - 1) < levels[idx - 1][3]:
                 idx -= 1
         active, interval, _down, _up, reason = levels[idx]
+        if idx and not backlog and now_g < self._quality_backlog_until:
+            reason = "Waiting for steady frame times before scanning faster."
+        elif idx and hot:
+            reason = "High system CPU use. Scanning less often."
         if interval != self._quality_interval or active != self._quality_active:
             self._add_event("quality", reason)
         self._quality_interval = interval
@@ -5909,7 +6358,7 @@ class CameraWorker:
         face = self._face
         recognizer = getattr(face, "recognizer", None) if face is not None else None
         detail = getattr(recognizer, "last_error", None) if recognizer is not None else None
-        return str(detail or "face recognizer unavailable")
+        return str(detail or getattr(self._pool, "face_error", "") or "face recognizer unavailable")
 
     def _stage_row(
         self,
@@ -5951,9 +6400,13 @@ class CameraWorker:
         tracking_on = self._feature("tracking")
         face_on = self._feature("face_recognition")
         pose_on = self._feature("pose")
-        detect_interval = self._effective_detect_interval()
+        detect_interval = self._quality_interval
         face_available = self._face_recognizer_available()
-        face_failed = face_on and self._face is not None and not face_available
+        face_failed = (
+            face_on
+            and (self._face is not None or bool(getattr(self._pool, "face_error", "")))
+            and not face_available
+        )
         return [
             self._stage_row(
                 "ingest",
@@ -5993,7 +6446,7 @@ class CameraWorker:
                         available=face_available,
                     )
                 ),
-                cadence=f"{1.0 / _FACE_INTERVAL_S:.0f} Hz",
+                cadence=f"up to {1.0 / self._effective_face_interval():.1f} Hz",
                 detail=self._face_unavailable_detail() if face_failed else "",
             ),
             self._stage_row(
@@ -6034,16 +6487,23 @@ class CameraWorker:
         cap = self._source_fps_cap()
         target_fps = self._target_fps()
         tracking = self.config.tracking
-        ignore_arms = getattr(tracking, "aim_body_mode", "torso") == "torso"
         # When detection is on but no detector built and the pool knows why, show
         # "failed" + the reason instead of a generic disabled/idle state — so a
         # silent model fall-back doesn't read as "the tier doesn't exist".
         det_enabled = self._feature("detection")
         det_available = self._detect is not None
-        det_failed = det_enabled and not det_available and bool(detector_error)
+        if self._infer_last_error:
+            detector_error = self._infer_last_error
+        det_failed = det_enabled and (
+            bool(self._infer_last_error) or (not det_available and bool(detector_error))
+        )
         face_enabled = self._feature("face_recognition")
         face_available = self._face_recognizer_available()
-        face_failed = face_enabled and self._face is not None and not face_available
+        face_failed = (
+            face_enabled
+            and (self._face is not None or bool(getattr(self._pool, "face_error", "")))
+            and not face_available
+        )
         face_detail = (
             self._face_unavailable_detail() if face_failed else "recognition and identity reacquire"
         )
@@ -6061,7 +6521,7 @@ class CameraWorker:
                 scope="global" if pool is not None else "camera",
                 configured=str(getattr(tracking, "quality_floor", "auto")),
                 enabled=det_enabled,
-                active=bool(det_enabled and det_available),
+                active=bool(det_enabled and det_available and not det_failed),
                 state="failed"
                 if det_failed
                 else self._stage_status("detect", enabled=det_enabled, available=det_available),
@@ -6102,17 +6562,7 @@ class CameraWorker:
                 detail=face_detail,
             ),
             self._pose_service_row(pool),
-            RuntimeServiceInfo(
-                key="framing",
-                name="Framing",
-                configured=str(getattr(tracking, "framing", "upper_body")),
-                enabled=bool(getattr(self.config.ptz, "safe_zone_enabled", True)),
-                active=bool(getattr(self.config.ptz, "safe_zone_enabled", True)),
-                state="active"
-                if getattr(self.config.ptz, "safe_zone_enabled", True)
-                else "disabled",
-                detail="ignore arms" if ignore_arms else "include arms",
-            ),
+            self._framing_service_row(),
             RuntimeServiceInfo(
                 key="fps",
                 name="FPS cap",
@@ -6124,6 +6574,68 @@ class CameraWorker:
                 confidence="trusted" if cap else "unknown",
             ),
         ]
+
+    def _framing_service_row(self) -> RuntimeServiceInfo:
+        """A hold is only a movement threshold. Follow can run without either hold."""
+        cfg = self.config.ptz
+        digital = cfg.backend == "digital"
+        crop = (digital or cfg.hybrid_framing) and cfg.digital_max_zoom != 1
+        backend = self._ptz_backend
+        linked = (
+            not digital and backend is not None and getattr(backend, "connected", True) is not False
+        )
+        limits_waiting = linked and bool(getattr(self._ptz, "limits_waiting", False))
+        manual = linked and self._manual_override_active(time.monotonic())
+        motor = linked and not limits_waiting and not manual
+        motor_reason = (
+            "Manual control"
+            if manual
+            else "Waiting for travel limits"
+            if limits_waiting
+            else "Motor disconnected"
+        )
+        mode = "Auto Crop" if digital else "Hybrid" if cfg.hybrid_framing else "PTZ"
+        state = "idle"
+        if not self._feature("detection"):
+            state, reason = "disabled", "Turn on Find people in Services"
+        elif not self._feature("tracking"):
+            state, reason = "disabled", "Turn on Follow a person in Services"
+        elif not self._tracking_enabled:
+            state, reason = "disabled", "Press Track for this camera"
+        elif not crop and not motor:
+            reason = "Full view · increase digital zoom" if digital else motor_reason
+        elif (
+            self._target_track_id is None
+            and self._target_identity_id is None
+            and not self.config.tracking.group_framing
+        ):
+            reason = "Select a person or enable group framing"
+        elif (
+            not any(not t.lost and t.track_id == self._target_track_id for t in self._last_tracks)
+            and self._group_ptz_target(self._last_tracks) is None
+        ):
+            reason = "Waiting for a visible target"
+        else:
+            state = "active"
+            reason = "Crop + motor" if crop and motor else "Motor only" if motor else "Crop only"
+            recovery = self._recovery_action(self._target_track_id, time.monotonic())
+            if recovery:
+                reason += (
+                    " · Head above frame"
+                    if motor and recovery == "raise"
+                    else " · Check camera angle for missing head"
+                )
+            if cfg.hybrid_framing and not motor:
+                reason += f" · {motor_reason}"
+        return RuntimeServiceInfo(
+            key="framing",
+            name="Framing",
+            configured=self.config.tracking.framing,
+            enabled=state != "disabled",
+            active=state == "active",
+            state=state,
+            detail=f"{mode} · {reason}",
+        )
 
     def _pose_service_row(self, pool: Any) -> RuntimeServiceInfo:
         """Pose status, surfacing a 'present but failed to load' reason.
@@ -6146,11 +6658,15 @@ class CameraWorker:
             state = self._stage_status(
                 "pose", enabled=enabled, available=loaded or not self._pose_probed
             )
-            detail = "PTZ aim point" if enabled else "disabled"
+            detail = (
+                "Body landmarks for crop and motor"
+                if enabled
+                else "Body framing off · using person box"
+            )
         return RuntimeServiceInfo(
             key="pose",
             name="Pose",
-            configured="on",
+            configured="on" if enabled else "off",
             enabled=enabled,
             active=bool(enabled and loaded),
             state=state,
@@ -6304,6 +6820,12 @@ class CameraWorker:
         # Phase 0a — per-source frame-delivery telemetry (NDI-only real values;
         # other sources return {} and fall back to the worker's own counters).
         dm = self._delivery_metrics()
+        tracking_live = bool(
+            self._detect
+            and not self._infer_last_error
+            and self._feature("detection")
+            and time.monotonic() - self._rate_start < max(2.0, 2.0 / self._target_fps())
+        )
         msg = TelemetryMsg(
             camera_id=self.camera_id,
             seq=self._seq,
@@ -6314,10 +6836,30 @@ class CameraWorker:
             digital_crop_rect=self._last_digital_crop_rect,
             dropped_frames=self._dropped_frames,
             latency_ms=self._latency_ms,
+            work_ms=self._amortized_cost_ms() if self._feature("detection") else 0,
+            tracking_age_ms=self._stage_avg("age") if tracking_live else 0,
+            tracking_fps=self._tracking_fps if tracking_live else 0,
+            detector_fps=self._detector_fps if tracking_live else 0,
+            native_camera_name=getattr(self._native, "label", ""),
+            native_camera_state=getattr(self._native, "state", ""),
+            native_camera_fps=getattr(getattr(self._native, "writes", None), "fps", 0.0),
+            native_camera_writes=getattr(getattr(self._native, "writes", None), "total", 0),
+            browser_port=getattr(self._browser, "port", 0),
+            browser_viewers=getattr(self._browser, "viewers", 0),
+            virtual_camera_fps=float(getattr(self._vcam, "sent_fps", 0.0)),
+            virtual_camera_state=(
+                "off"
+                if self._vcam is None
+                else "active"
+                if getattr(self._vcam, "available", False)
+                else "unavailable"
+            ),
             ingest_ms=self._ingest_ms,
             detect_ms=self._detect_ms,
             track_ms=self._track_ms,
             face_ms=self._face_ms,
+            face_wait_ms=self._face_wait_ms,
+            face_fps=self._face_rate(),
             pose_ms=self._pose_ms,
             capture_age_ms=self._capture_age_ms,
             command_send_ms=self._command_send_ms,
@@ -6438,31 +6980,28 @@ class CameraWorker:
     def _ptz_state(self) -> PTZState:
         """Build the real PTZState for telemetry: position, motion, and state.
 
-        Position comes from the backend when it can query (VISCA-IP / ONVIF);
+        Position comes from the backend when available locally;
         otherwise it falls back to the last velocity command sent.  ``moving`` is
         derived from the last command magnitude; ``state`` reflects manual
         override, the controller's state machine, or idle.  Empty default when no
         PTZ is configured.
         """
         backend = self._ptz_backend
-        if backend is None:
+        if backend is None or getattr(backend, "connected", True) is False:
             return PTZState()
 
         pan, tilt, zoom = self._ptz_last_cmd
 
-        # Prefer an absolute position query when the backend supports it.  Hold
-        # the PTZ lock so this read (capture thread) doesn't interleave with the
-        # inference thread driving motion on the same backend.
-        position = None
-        try:
-            with self._ptz_lock:
+        # Telemetry must never do socket I/O or contend with a motor command.
+        moving = any(abs(v) > 1e-3 for v in (pan, tilt, zoom))
+        if not getattr(backend, "position_requires_io", False):
+            try:
                 position = backend.get_position()
-        except Exception:  # noqa: BLE001
-            position = None
-        if position is not None:
-            pan, tilt, zoom = position.pan, position.tilt, position.zoom
-
-        moving = abs(pan) > 1e-3 or abs(tilt) > 1e-3 or abs(zoom) > 1e-3
+                if position is not None:
+                    pan, tilt, zoom = position.pan, position.tilt, position.zoom
+                    moving = moving or any(abs(v) > 1e-3 for v in (pan, tilt, zoom))
+            except Exception:  # noqa: BLE001
+                pass
 
         if self._manual_override_active(time.monotonic()):
             state = "manual"
@@ -6480,6 +7019,8 @@ class CameraWorker:
             tilt=float(tilt),
             zoom=float(zoom),
             moving=bool(moving),
-            backend=str(self.config.ptz.backend),
+            backend=getattr(backend, "transport", "") or str(self.config.ptz.backend),
+            network_transport=getattr(backend, "network_transport", ""),
+            limits_waiting=state != "manual" and bool(getattr(self._ptz, "limits_waiting", False)),
             state=state,
         )

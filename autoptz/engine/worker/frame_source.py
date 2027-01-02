@@ -270,11 +270,6 @@ def _sanitize_address(address: str | None) -> str:
     ``rtsp://user:pass@host/stream`` → ``rtsp://host/stream``.  Non-URL
     addresses (bare USB indices/paths) pass through unchanged.  Never raises.
     """
-    if not address:
-        return ""
-    try:
-        import re
+    from autoptz.config.display import display_address
 
-        return re.sub(r"(\w+://)[^@/]*@", r"\1", str(address))
-    except Exception:  # noqa: BLE001
-        return str(address)
+    return display_address(str(address or ""))

@@ -2,7 +2,7 @@
 
 Supports two wire formats:
   ``"sony"`` — 8-byte header per Sony/Panasonic VISCA-over-IP spec (port 52381).
-  ``"raw"``  — plain VISCA bytes over TCP; works with PTZOptics, BirdDog, Lumens.
+  ``"raw"``  — plain VISCA bytes over TCP or one command per UDP datagram.
 
 Preset memory, zoom, and pan/tilt all use standard VISCA serial commands wrapped
 in the chosen transport framing.  Position inquiry (InqPanTiltPos) is issued on
@@ -22,6 +22,7 @@ stop to an already-stopped camera is a safe no-op.
 from __future__ import annotations
 
 import logging
+import select
 import socket
 import struct
 import threading
@@ -63,13 +64,17 @@ class ViscaIPBackend(PTZBackend):
         timeout: Socket connection/recv timeout in seconds.
     """
 
+    transport = "visca_ip"
+    position_requires_io = True
+
     def __init__(
         self,
         host: str,
         port: int = 52381,
         mode: str = "raw",
-        transport: str = "tcp",
         timeout: float = 2.0,
+        *,
+        transport: str = "tcp",
     ) -> None:
         super().__init__()
         if mode not in ("sony", "raw"):
@@ -77,11 +82,11 @@ class ViscaIPBackend(PTZBackend):
         if transport not in ("tcp", "udp"):
             raise ValueError(f"transport must be 'tcp' or 'udp', got {transport!r}")
         self._mode = mode
-        self._transport = transport
+        self.network_transport = transport
         self._host = host
         self._port = port
         self._timeout = timeout
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self._seq = 0  # VISCA-over-IP sequence counter (Sony mode)
         self._policy = ReconnectPolicy()
         self._connected: bool = False
@@ -99,19 +104,26 @@ class ViscaIPBackend(PTZBackend):
 
     def _open(self) -> None:
         """Open (or reopen) the selected transport socket."""
-        if self._transport == "udp":
+        if self.network_transport == "udp":
             self._sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-            self._sock.settimeout(self._timeout)
             # A connected UDP socket keeps send/receive scoped to this camera
             # while preserving datagram boundaries. No handshake is performed.
-            self._sock.connect((self._host, self._port))
+            try:
+                self._sock.connect((self._host, self._port))
+            except OSError:
+                self._close_sock()
+                raise
         else:
             self._sock = socket.create_connection((self._host, self._port), timeout=self._timeout)
+            try:
+                self._sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            except (AttributeError, OSError):
+                log.debug("TCP_NODELAY unavailable")
         self._sock.settimeout(self._timeout)
         self._connected = True
         log.info(
-            "ViscaIP connected to %s://%s:%d (%s mode)",
-            self._transport,
+            "ViscaIP socket opened for %s://%s:%d (%s mode)",
+            self.network_transport,
             self._host,
             self._port,
             self._mode,
@@ -129,7 +141,7 @@ class ViscaIPBackend(PTZBackend):
 
     @property
     def connected(self) -> bool:
-        """True while the TCP connection is believed to be live."""
+        """Local socket state. UDP has no handshake to confirm a responding peer."""
         return self._connected
 
     # ── framing ───────────────────────────────────────────────────────────────
@@ -141,11 +153,48 @@ class ViscaIPBackend(PTZBackend):
             return header + payload
         return payload  # raw: send plain VISCA bytes
 
+    def _discard_replies(self, sock: socket.socket) -> None:
+        """Only called under the command lock, with no inquiry outstanding."""
+        if self._mode != "raw" or not hasattr(sock, "fileno"):
+            return
+        # Bound the work even if a camera sends unsolicited responses.
+        for _ in range(4):
+            if not select.select([sock], [], [], 0)[0]:
+                return
+            if not sock.recv(4096) and self.network_transport == "tcp":
+                raise ConnectionResetError("VISCA peer closed")
+
+    def _read_raw(self, sock: socket.socket, size: int) -> bytes | None:
+        # Never let a missing position response block Stop for the 2 s
+        # connection timeout. ACKs cannot extend this deadline.
+        deadline = time.monotonic() + min(self._timeout, 0.08)
+        partial = b""
+        while (remaining := deadline - time.monotonic()) > 0:
+            if not select.select([sock], [], [], remaining)[0]:
+                return None
+            chunk = sock.recv(4096)
+            if not chunk:
+                if self.network_transport == "tcp":
+                    raise ConnectionResetError("VISCA peer closed")
+                continue
+            *messages, tail = (partial + chunk).split(b"\xff")
+            for msg in messages:
+                if (
+                    len(msg) == size - 1
+                    and msg.startswith(b"\x90\x50")
+                    and all(n < 16 for n in msg[2:])
+                ):
+                    return msg + b"\xff"
+            # Datagram boundaries are meaningful. TCP can split a reply anywhere.
+            partial = tail if self.network_transport == "tcp" and len(tail) < size else b""
+        return None
+
     def _send(self, visca_cmd: bytes) -> None:
         with self._lock:
             # Fast path: socket is open and healthy.
             if self._sock is not None:
                 try:
+                    self._discard_replies(self._sock)
                     self._sock.sendall(self._frame(visca_cmd))
                     return
                 except OSError as _exc:
@@ -188,13 +237,14 @@ class ViscaIPBackend(PTZBackend):
 
     def _query(self, visca_inq: bytes, response_len: int) -> bytes | None:
         """Send inquiry and read fixed-length response; returns None on error."""
-        try:
-            with self._lock:
+        with self._lock:
+            try:
                 if self._sock is None:
                     return None
+                self._discard_replies(self._sock)
                 self._sock.sendall(self._frame(visca_inq))
                 if self._mode == "sony":
-                    if self._transport == "udp":
+                    if self.network_transport == "udp":
                         datagram = self._sock.recv(65535)
                         if len(datagram) < 8:
                             return None
@@ -208,14 +258,11 @@ class ViscaIPBackend(PTZBackend):
                     _ptype, plen, _seq = struct.unpack(">HHI", hdr)
                     return self._sock.recv(plen)
                 else:
-                    return self._sock.recv(response_len)
-        except OSError:
-            now = time.monotonic()
-            self._close_sock()
-            self._policy.record_failure(now)
-            return None
-        except Exception:
-            return None
+                    return self._read_raw(self._sock, response_len)
+            except OSError:
+                self._close_sock()
+                self._policy.record_failure(time.monotonic())
+                return None
 
     # ── PTZBackend interface ──────────────────────────────────────────────────
 
@@ -228,6 +275,14 @@ class ViscaIPBackend(PTZBackend):
         self._send(visca_zoom_stop_cmd())
 
     def get_position(self) -> PTZState | None:
+        return self.position_for_limits(True, True)
+
+    def position_for_limits(self, axes: bool, zoom: bool) -> PTZState | None:
+        if not self.caps.query_position:
+            return None
+        if not axes:
+            z = self._zoom_position()
+            return PTZState(zoom=z) if z is not None else None
         # Pan/tilt inquiry returns: 90 50 0w 0w 0w 0w 0x 0x 0x 0x FF (11 bytes)
         resp = self._query(_INQ_PANTILT, 11)
         if resp is None or len(resp) < 11 or resp[0] != 0x90:
@@ -247,19 +302,17 @@ class ViscaIPBackend(PTZBackend):
         except Exception:
             return None
 
-        # Zoom inquiry
-        zoom_resp = self._query(_INQ_ZOOM, 7)
-        zoom_n = 0.0
-        if zoom_resp is not None and len(zoom_resp) >= 7 and zoom_resp[0] == 0x90:
-            try:
-                z_raw = (
-                    (zoom_resp[2] << 12) | (zoom_resp[3] << 8) | (zoom_resp[4] << 4) | zoom_resp[5]
-                )
-                zoom_n = _clamp(z_raw / 0x4000, 0.0, 1.0)
-            except Exception:
-                pass
-
+        zoom_n = self._zoom_position() if zoom else 0.0
+        if zoom_n is None:
+            return None
         return PTZState(pan=pan_n, tilt=tilt_n, zoom=zoom_n)
+
+    def _zoom_position(self) -> float | None:
+        reply = self._query(_INQ_ZOOM, 7)
+        if reply is None or len(reply) != 7 or reply[:2] != b"\x90\x50":
+            return None
+        raw = (reply[2] << 12) | (reply[3] << 8) | (reply[4] << 4) | reply[5]
+        return _clamp(raw / 0x4000, 0.0, 1.0)
 
     def goto_preset(self, idx: int) -> None:
         self._send(visca_preset_recall_cmd(idx))
@@ -286,3 +339,65 @@ class ViscaIPBackend(PTZBackend):
 
 def _clamp(x: float, lo: float, hi: float) -> float:
     return max(lo, min(hi, x))
+
+
+class DirectViscaBackend(ViscaIPBackend):
+    """Raw IP control for continuous tracking without position polling.
+
+    Compare encoded speed steps, not floating point input. Send changes
+    immediately, refresh unchanged TCP channels on the next update after
+    150 ms and never drop a moving UDP update. No timer or command queue.
+    """
+
+    transport = "visca_direct"
+
+    def __init__(self, host: str, port: int = 5678, *, transport: str = "tcp") -> None:
+        self._sent: dict[int, tuple[bytes, float]] = {}
+        super().__init__(host, port, mode="raw", timeout=0.12, transport=transport)
+        self.caps = PTZCaps(
+            continuous_pan_tilt=True,
+            continuous_zoom=True,
+            native_presets=True,
+            query_position=False,
+        )
+
+    def get_position(self) -> None:
+        return None
+
+    def _close_sock(self) -> None:
+        self._sent.clear()
+        super()._close_sock()
+
+    def _send(self, visca_cmd: bytes) -> None:
+        # Home, OSD and presets invalidate both channel estimates.
+        with self._lock:
+            self._sent.clear()
+            super()._send(visca_cmd)
+
+    def stop(self) -> None:
+        with self._lock:
+            self._sent.clear()
+            # UDP has no delivery acknowledgement. Repeat both halt packets.
+            for _ in range(2 if self.network_transport == "udp" else 1):
+                super()._send(visca_stop_cmd())
+                super()._send(visca_zoom_stop_cmd())
+
+    def move_velocity(self, pan: float, tilt: float, zoom: float = 0.0) -> None:
+        commands = (visca_pantilt_cmd(pan, tilt), visca_zoom_cmd(zoom))
+        stops = (visca_stop_cmd(), visca_zoom_stop_cmd())
+        if commands == stops:
+            self.stop()
+            return
+        with self._lock:
+            now = time.monotonic()
+            udp = self.network_transport == "udp"
+            for channel, cmd in enumerate(commands):
+                previous, at = self._sent.get(channel, (b"", 0.0))
+                idle = cmd == stops[channel]
+                if cmd == previous and now - at < 0.15 and (idle or not udp):
+                    continue
+                super()._send(cmd)
+                if udp and idle and previous != cmd:
+                    super()._send(cmd)
+                if self._sock is not None:
+                    self._sent[channel] = (cmd, now)

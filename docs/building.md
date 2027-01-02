@@ -11,6 +11,8 @@ The app icon is generated from `autoptz/assets/AutoPTZLogo.png` into
 
 ## macOS → `.app` + `.dmg`
 
+The macOS build compiles the local webcam sender with Xcode command line tools. The optional [AutoPTZ Cameras companion](mac-webcams.md) is a separate Xcode project with a separate provisioning requirement. The normal DMG does not install a system extension.
+
 ```bash
 bash packaging/build_macos.sh                 # dist/AutoPTZ.app
 MAKE_DMG=1 bash packaging/build_macos.sh      # + dist/AutoPTZ-<ver>-macos-<arch>.dmg
@@ -115,7 +117,7 @@ variables → Actions). Release CI requires all of them:
 
 #### macOS architectures in CI
 
-The release workflow builds arm64 on `macos-14` and x86_64 on `macos-26-intel`.
+The release workflow builds arm64 on `macos-26` and x86_64 on `macos-26-intel`.
 They intentionally stay separate because a universal2 PyInstaller bundle would
 require every bundled native dependency (`onnxruntime`, OpenCV, PySide/Qt, Python
 extensions, etc.) to be universal too. Both macOS artifacts gate the main
@@ -158,16 +160,11 @@ build; the default release build stays CPU for portability.
 
 ## CI release
 
-Push a tag to build + publish all three:
+Run **Actions → Release → Run workflow** on the intended branch to build four installer artifacts without publishing. Both Mac architectures require signing and notarization credentials. Check the commit on the run before testing the artifacts. The macOS desktop bundle includes the producer library. The [webcam companion](mac-webcams.md) requires separate signing and installation.
 
-```bash
-git tag v2.0.0 && git push origin v2.0.0      # v2.0.0-rc1 → marked pre-release
-```
+For publication, review the [release checklist](review/next-release.md). Set `autoptz.__version__` before building. After merge, tag the tested commit with exactly that version prefixed by `v`. A tag such as `v2.3.0-rc1` publishes a prerelease. The tagged workflow rebuilds the installers, requires all four and generates SHA256SUMS. A manual run never publishes.
 
-The workflow builds on macOS/Windows/Linux runners and attaches the artifacts to
-a GitHub Release (auto-generated notes). Keep the asset suffixes stable
-(`.dmg`, `windows-x64-setup.exe`, `.AppImage`): the in-app updater uses them to
-choose the right download for the current OS, launch it, and close AutoPTZ.
+The [Mac build number](https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html) uses the numeric release with a final-candidate suffix, for example `2.3.0fc1`. The app and installer filenames retain `2.3.0-rc1`. Keep asset suffixes stable for the in-app updater.
 
 ## The spec
 

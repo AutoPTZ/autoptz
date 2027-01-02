@@ -434,7 +434,7 @@ class TestSceneCoupledAvailability:
         # cinematic_24 exercises center-stage (different copy).
         _select(dlg._clip_combo, "cinematic_24")
         cine_hint = dlg._capability_hint.text().lower()
-        assert "center stage" in cine_hint
+        assert "auto crop" in cine_hint
         assert cine_hint != crowd_hint
         # the dedicated faces scene exercises face recognition.
         _select(dlg._clip_combo, "faces")

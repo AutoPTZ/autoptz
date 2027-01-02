@@ -26,13 +26,7 @@
     <key>CFBundleExecutable</key>
     <string>AutoPTZ</string>
 
-    <!-- ── Versioning ──────────────────────────────────────────────────── -->
-    <!-- CFBundleShortVersionString is the user-facing marketing version. -->
-    <key>CFBundleShortVersionString</key>
-    <string>2.0.0</string>
-    <!-- CFBundleVersion is the build number; bump per build for notarization. -->
-    <key>CFBundleVersion</key>
-    <string>2.0.0</string>
+    <!-- Version keys are populated by autoptz.spec from autoptz.__version__. -->
 
     <!-- ── Bundle packaging ────────────────────────────────────────────── -->
     <key>CFBundlePackageType</key>

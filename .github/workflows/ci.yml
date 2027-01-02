@@ -54,6 +54,10 @@ jobs:
             libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 \
             x11-utils
 
+      - name: Build and test the unsigned universal webcam companion
+        if: runner.os == 'macOS'
+        run: bash packaging/macos-camera/build.sh
+
       - name: Install dependencies
         run: python tools/install.py --ci --dev --editable
 

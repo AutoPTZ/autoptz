@@ -16,6 +16,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from autoptz.engine.composition import zone_norm
+
 
 def _clamp(v: float, lo: float, hi: float) -> float:
     return lo if v < lo else hi if v > hi else v
@@ -151,6 +153,9 @@ class DigitalFramer:
     smooth: float = 0.18  # EMA weight toward the desired crop CENTRE each frame
     size_smooth: float = 0.08  # slower EMA weight for crop SIZE (w, h) → calmer zoom
     deadzone: float = 0.04  # hold centre while desired moves < this frac of crop w/h
+    # Optional per-axis thresholds as fractions of the visible crop.
+    hold_roundness: float = 1.0
+    hold_xy: tuple[float, float] | None = None
     size_deadband: float = 0.03  # ignore size changes under this fraction
     headroom: float = 0.10
     # Digital lead-room ("nose room"): bias the crop CENTRE in the direction of the
@@ -161,6 +166,7 @@ class DigitalFramer:
     lead: float = 0.0  # default OFF/very subtle; 0 = no lead-room
     lead_smooth: float = 0.2  # EMA weight for the subject-centre velocity estimate
     _crop: tuple[float, float, float, float] | None = None
+    _bounds: tuple[int, int] | None = None
     _following: bool = False  # hysteresis: True once the centre is being tracked
     _prev_subj_c: tuple[float, float] | None = None  # last subject centre (for velocity)
     _subj_vel: tuple[float, float] = (0.0, 0.0)  # EMA of subject-centre velocity
@@ -172,11 +178,31 @@ class DigitalFramer:
     # fast subject can never shove the framing more than a gentle nudge off-centre.
     _LEAD_MAX_FRAC: float = 0.12
 
+    subject_top: float | None = None
+    _last_time: float | None = None
+    _periods: float = 1.0
+
+    def begin_frame(self, now: float) -> None:
+        """Keep response time constant at different preview and output rates."""
+        self._periods = (
+            1.0 if self._last_time is None else _clamp((now - self._last_time) * 30, 0.01, 3.0)
+        )
+        self._last_time = now
+
     def reset(self) -> None:
+        self.subject_top = None
         self._crop = None
         self._following = False
         self._prev_subj_c = None
         self._subj_vel = (0.0, 0.0)
+
+    def _sensor_size(self, w: int, h: int) -> None:
+        if self._bounds != (w, h):
+            # The caller has already provided the crown for the new frame.
+            top = self.subject_top
+            self.reset()
+            self.subject_top = top
+            self._bounds = w, h
 
     def frame_for(
         self,
@@ -195,6 +221,7 @@ class DigitalFramer:
         ``anchor_xy`` switches to dot-anchored placement — the crop composes the
         tracking dot at ``anchor_place`` — see :func:`desired_crop`.
         """
+        self._sensor_size(frame_w, frame_h)
         tgt = desired_crop(
             bbox,
             frame_w,
@@ -208,16 +235,25 @@ class DigitalFramer:
             anchor_xy=anchor_xy,
             anchor_place=anchor_place,
         )
+        if self.subject_top is not None and anchor_xy is not None:
+            x, y, w, h = tgt
+            y = min(y, max(0.0, self.subject_top - self.headroom * h))
+            tgt = (x, y, w, h)
         tgt = self._apply_lead(bbox, tgt, frame_w, frame_h)
         return self._step(tgt)
 
     def full_frame(self, frame_w: int, frame_h: int) -> tuple[int, int, int, int]:
         """Ease the crop back toward the whole frame (no target to follow)."""
+        self._sensor_size(frame_w, frame_h)
         # No subject to lead — forget the velocity so the next acquisition starts
         # clean instead of carrying stale motion.
         self._prev_subj_c = None
         self._subj_vel = (0.0, 0.0)
-        return self._step((0.0, 0.0, float(frame_w), float(frame_h)))
+        # Largest in-bounds shot with the output aspect. A 4:3 sensor must not
+        # stretch into a 16:9 feed or report a crop wider than the sensor.
+        h = min(float(frame_h), frame_w / self.out_aspect)
+        w = h * self.out_aspect
+        return self._step(((frame_w - w) / 2, (frame_h - h) / 2, w, h))
 
     def _apply_lead(
         self,
@@ -236,9 +272,11 @@ class DigitalFramer:
         bx1, by1, bx2, by2 = bbox
         subj_c = ((bx1 + bx2) * 0.5, (by1 + by2) * 0.5)
         if self._prev_subj_c is not None:
-            dx = subj_c[0] - self._prev_subj_c[0]
-            dy = subj_c[1] - self._prev_subj_c[1]
-            a = _clamp(self.lead_smooth, 0.0, 1.0)
+            # Velocity is in pixels per 30 Hz tick even when the operator
+            # switches between the monitor and a higher-rate output.
+            dx = (subj_c[0] - self._prev_subj_c[0]) / self._periods
+            dy = (subj_c[1] - self._prev_subj_c[1]) / self._periods
+            a = 1 - (1 - _clamp(self.lead_smooth, 0.0, 1.0)) ** self._periods
             self._subj_vel = (
                 self._subj_vel[0] + a * (dx - self._subj_vel[0]),
                 self._subj_vel[1] + a * (dy - self._subj_vel[1]),
@@ -281,22 +319,23 @@ class DigitalFramer:
         # the current crop size so it tracks the on-screen subject size.
         held_cx, held_cy = cx + cw * 0.5, cy + ch * 0.5
         des_cx, des_cy = tx + tw * 0.5, ty + th * 0.5
-        outer_x, outer_y = self.deadzone * cw, self.deadzone * ch
-        inner_x = outer_x * self._INNER_BAND_FRAC
-        inner_y = outer_y * self._INNER_BAND_FRAC
+        dx, dy = self.hold_xy or (self.deadzone, self.deadzone)
+        outer_x, outer_y = dx * cw, dy * ch
         moved_x, moved_y = abs(des_cx - held_cx), abs(des_cy - held_cy)
 
+        distance = zone_norm(moved_x, moved_y, outer_x, outer_y, self.hold_roundness)
         if self._following:
-            # Keep following until BOTH axes settle back inside the inner band.
-            if moved_x <= inner_x and moved_y <= inner_y:
+            if distance <= self._INNER_BAND_FRAC**2:
                 self._following = False
-        elif moved_x > outer_x or moved_y > outer_y:
+        elif distance > 1.0:
             self._following = True
 
         if self._following:
-            a = self.smooth
-            nx = cx + a * (tx - cx)
-            ny = cy + a * (ty - cy)
+            a = 1 - (1 - self.smooth) ** self._periods
+            # Follow the centre, not the corner. Size changes use a slower
+            # filter and must never cause an unintended pan in the other axis.
+            nx = held_cx + a * (des_cx - held_cx) - nw * 0.5
+            ny = held_cy + a * (des_cy - held_cy) - nh * 0.5
         else:
             # Held: keep the existing top-left (the centre does not move). If the
             # size eased, re-anchor x/y so the *centre* stays put rather than the
@@ -304,6 +343,12 @@ class DigitalFramer:
             nx = held_cx - nw * 0.5
             ny = held_cy - nh * 0.5
 
+        # Ease the centre separately from size. A fast pan toward the edge can
+        # otherwise leave the larger, still-shrinking crop partly off sensor.
+        if self._bounds:
+            width, height = self._bounds
+            nx = _clamp(nx, 0.0, max(0.0, width - nw))
+            ny = _clamp(ny, 0.0, max(0.0, height - nh))
         self._crop = (nx, ny, nw, nh)
         return (int(round(nx)), int(round(ny)), max(1, int(round(nw))), max(1, int(round(nh))))
 
@@ -312,4 +357,4 @@ class DigitalFramer:
         otherwise EMA at the (slower) ``size_smooth`` constant."""
         if cur > 0.0 and abs(tgt - cur) <= self.size_deadband * cur:
             return cur
-        return cur + self.size_smooth * (tgt - cur)
+        return cur + (1 - (1 - self.size_smooth) ** self._periods) * (tgt - cur)

@@ -22,6 +22,9 @@ pyinstaller>=6.10
 # their data files and hidden imports are collected automatically.
 pyinstaller-hooks-contrib>=2024.8
 
+# Include the driver bridge. OS webcam drivers remain optional.
+pyvirtualcam==0.15.0
+
 # ── notes (not pip-installable here) ──────────────────────────────────────────
 # macOS signing + notarization use Apple-provided command-line tools that come
 # with Xcode / the Command Line Tools — NOT pip:

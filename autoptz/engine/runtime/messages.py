@@ -71,6 +71,7 @@ class FaceBox(BaseModel):
     """A detected face for the optional face-recognition overlay (pixel-space)."""
 
     bbox: BBox
+    track_id: int | None = None
     identity: str | None = None  # matched display NAME, or None when unknown
     score: float = 0.0  # match cosine (0 when unmatched)
 
@@ -89,6 +90,8 @@ class PTZState(BaseModel):
     zoom: float = 0.0
     moving: bool = False
     backend: str = ""
+    network_transport: str = ""
+    limits_waiting: bool = False
     state: str = "idle"
     # Dead-time compensation: learned command→video delay (ms), whether the
     # correction is active (fit confident + enabled), and the correction applied
@@ -232,6 +235,8 @@ class TelemetryMsg(BaseModel):
     # Camera Info ▸ Performance so the operator sees the per-subsystem cost that
     # explains the fps cliff (e.g. capture 30 → +detection 23 → +face 19).
     face_ms: float = 0.0
+    face_wait_ms: float = 0.0
+    face_fps: float = 0.0
     pose_ms: float = 0.0
     # Phase 0b — true end-to-end latency decomposition (milliseconds).  Unlike
     # ``latency_ms`` (ingest+detect+track only), these account for the WHOLE
@@ -284,6 +289,18 @@ class TelemetryMsg(BaseModel):
     # vague load labels.
     target_fps: float = 0.0
     frame_budget_ms: float = 0.0
+    tracking_fps: float = 0.0
+    detector_fps: float = 0.0
+    native_camera_state: str = ""
+    native_camera_fps: float = 0.0
+    native_camera_writes: int = 0
+    native_camera_name: str = ""
+    virtual_camera_fps: float = 0.0
+    virtual_camera_state: str = "off"
+    browser_port: int = 0
+    browser_viewers: int = 0
+    work_ms: float = 0.0
+    tracking_age_ms: float = 0.0
     # Layered runtime transparency. These are additive: older UI paths keep using
     # the scalar ms/model fields, newer diagnostics read the structured rows.
     runtime_services: list[RuntimeServiceInfo] = Field(default_factory=list)

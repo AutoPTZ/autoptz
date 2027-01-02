@@ -181,6 +181,8 @@ class EngineClient(QObject):
         # thread inside _on_telemetry_main).  Used by AutoPTZ Mark to fold the live
         # stream into per-camera quality / ground-truth accumulators without
         # touching the existing telemetry→model path.
+        self._telemetry_lock = threading.Lock()
+        self._pending_telemetry: dict[str, TelemetryMsg] = {}
         self._telemetry_observers: list[Callable[[TelemetryMsg], None]] = []
         self._theme_mode: str = "dark"
         # uri → stable device unique_id, populated by scanUSBCameras() so
@@ -234,10 +236,12 @@ class EngineClient(QObject):
         # connection guarantees the slot (which mutates the Qt model) runs on the
         # thread that owns this QObject, never on the worker thread.
         self._telemetryArrived.connect(
-            self._on_telemetry_main,
+            self._deliver_telemetry,
             Qt.ConnectionType.QueuedConnection,
         )
         # Same pattern for worker-thread identity harvests.
+        # Reject late callbacks from recently removed records, without retaining photos.
+        self._removed_people: deque[str] = deque(maxlen=512)
         self._identityArrived.connect(
             self._on_identity_main,
             Qt.ConnectionType.QueuedConnection,
@@ -280,9 +284,23 @@ class EngineClient(QObject):
         assert self._store is not None
         try:
             cameras = self._store.load_cameras()
+            local_output = None
             for cam in cameras:
                 if not cam.enabled:
                     continue
+                if cam.ptz.vcam_out:
+                    if local_output is not None:
+                        log.warning(
+                            "Local virtual camera already assigned to %s. Disabled duplicate output for %s.",
+                            local_output,
+                            cam.name,
+                        )
+                        cam = cam.model_copy(
+                            update={"ptz": cam.ptz.model_copy(update={"vcam_out": False})}
+                        )
+                        self._store.save_camera(cam)
+                    else:
+                        local_output = cam.name
                 rec = CameraRecord(
                     camera_id=cam.id,
                     source_uri=cam.source.address,
@@ -677,10 +695,11 @@ class EngineClient(QObject):
         unique_id: str = "",
         source_label: str = "",
     ) -> str:
-        from autoptz.config.models import CameraConfig, SourceConfig
+        from autoptz.config.display import display_address
+        from autoptz.config.models import CameraConfig, PTZConfig, SourceConfig
 
         camera_id = str(uuid.uuid4())
-        name = display_name.strip() or source_uri
+        name = display_address(display_name.strip() or source_uri)
 
         source_type: str = "usb"
         if source_uri.startswith("rtsp://") or source_uri.startswith("rtsps://"):
@@ -701,9 +720,16 @@ class EngineClient(QObject):
             uid = unique_id or self._usb_unique_ids.get(source_uri) or None
             source_label = source_label or self._usb_source_labels.get(source_uri, "")
 
+        # Known fixed cameras have no serial motor to probe. Saved profiles load unchanged.
+        fixed = source_type == "usb" and source_label in {
+            "Built-in",
+            "Continuity Camera",
+            "Desk View",
+        }
         cam_config = CameraConfig(
             id=camera_id,
             name=name,
+            ptz=PTZConfig(backend="digital", digital_max_zoom=1.5) if fixed else PTZConfig(),
             source=SourceConfig(
                 type=source_type,
                 address=source_uri,
@@ -784,6 +810,19 @@ class EngineClient(QObject):
             self.errorOccurred.emit(f"Config validation error: {exc}")
             return
 
+        # Transfer the single local device. Independent named NDI outputs stay on.
+        if new_cfg.ptz.vcam_out:
+            for other in self._model.camera_ids():
+                if other == camera_id:
+                    continue
+                record = self._model.get_record(other)
+                if record and record.camera_config and record.camera_config.ptz.vcam_out:
+                    self.updateCameraConfigPatch(other, {"ptz": {"vcam_out": False}})
+                    log.info(
+                        "Local virtual camera moved from %s to %s",
+                        record.display_name,
+                        new_cfg.name,
+                    )
         rec.camera_config = new_cfg
         rec.display_name = new_cfg.name
 
@@ -1034,7 +1073,7 @@ class EngineClient(QObject):
 
     # ── persisted feature switches + detector model tier ───────────────────────
 
-    _FEATURE_KEYS = ("detection", "tracking", "face_recognition", "pose", "reid")
+    _FEATURE_KEYS = ("detection", "tracking", "face_recognition", "pose", "reid", "suggest_faces")
     _FEATURE_SETTING_KEY = "feature_overrides"
 
     def _load_persisted_features(self) -> dict[str, bool]:
@@ -1549,6 +1588,7 @@ class EngineClient(QObject):
 
     @Slot(str)
     def deleteIdentity(self, identity_id: str) -> None:
+        self._removed_people.append(identity_id)
         if self._identity_service is not None:
             try:
                 self._identity_service.delete(identity_id)
@@ -2102,6 +2142,8 @@ class EngineClient(QObject):
 
     def _merge_live_service_rows(self, rows: list[dict[str, str]]) -> None:
         """Overlay latest telemetry runtime state onto static service probes."""
+        if not self._engine_running:
+            return
         live = None
         for cid in self._model.camera_ids():
             rec = self._model.get_record(cid)
@@ -2117,7 +2159,9 @@ class EngineClient(QObject):
             tier = _obj_field(detector, "tier", "")
             ep = _obj_field(detector, "ep", "")
             state = _obj_field(detector, "state", "idle")
-            detail = "active"
+            requested = self.getDetectorModelTier()
+            fallback = bool(tier and requested not in ("auto", tier) and state == "active")
+            detail = f"{requested} unavailable · using" if fallback else str(state)
             if tier:
                 detail += f" tier {tier}"
             if model:
@@ -2126,7 +2170,15 @@ class EngineClient(QObject):
                 detail += f" · {str(ep).replace('ExecutionProvider', '')}"
             for row in rows:
                 if row.get("key") == "detector":
-                    row["state"] = "ok" if state == "active" else "warn"
+                    row["state"] = (
+                        "fallback"
+                        if fallback
+                        else "ok"
+                        if state == "active"
+                        else "off"
+                        if state in {"off", "disabled"}
+                        else "warn"
+                    )
                     row["detail"] = detail
                     break
         pose = _find_runtime_row(getattr(live, "runtime_services", []), "pose")
@@ -2290,7 +2342,24 @@ class EngineClient(QObject):
         if self.thread() is QThread.currentThread():
             self._on_telemetry_main(msg)
         else:
-            self._telemetryArrived.emit(msg)
+            # Mark and the opt-in recorder need every observation. The ordinary
+            # wall only needs the latest per camera, even during a slow repaint.
+            if self._telemetry_observers:
+                self._telemetryArrived.emit(msg)
+                return
+            with self._telemetry_lock:
+                pending = msg.camera_id in self._pending_telemetry
+                self._pending_telemetry[msg.camera_id] = msg
+            if not pending:
+                self._telemetryArrived.emit(msg.camera_id)
+
+    @Slot(object)
+    def _deliver_telemetry(self, item: Any) -> None:
+        if isinstance(item, str):
+            with self._telemetry_lock:
+                item = self._pending_telemetry.pop(item, None)
+        if item is not None:
+            self._on_telemetry_main(item)
 
     @Slot(object)
     def _on_telemetry_main(self, msg: TelemetryMsg) -> None:
@@ -2340,6 +2409,8 @@ class EngineClient(QObject):
     @Slot(object)
     def _on_identity_main(self, record: Any) -> None:
         """Apply a harvested/updated identity on the owning (GUI) thread."""
+        if record.id in self._removed_people:
+            return
         self._identity_model.add_identity(record)  # upserts by id
         self.identitiesChanged.emit()
 

@@ -12,6 +12,8 @@ from __future__ import annotations
 import base64
 import json
 import logging
+import sys
+import time
 from typing import Any
 
 from PySide6.QtCore import (
@@ -20,6 +22,7 @@ from PySide6.QtCore import (
     QByteArray,
     QCoreApplication,
     QIODevice,
+    QSignalBlocker,
     QSize,
     Qt,
     QTimer,
@@ -27,6 +30,7 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import QColor, QPixmap
 from PySide6.QtWidgets import (
+    QButtonGroup,
     QCheckBox,
     QComboBox,
     QGridLayout,
@@ -39,13 +43,12 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSizePolicy,
-    QSlider,
-    QSpinBox,
     QVBoxLayout,
     QWidget,
 )
 
 from autoptz.ui import theme as T
+from autoptz.ui.widgets.camera_controls import ExactValue, MotorAddress, ValueSlider, slider_field
 from autoptz.ui.widgets.common import (
     CollapsibleGroup,
     CostChip,
@@ -54,8 +57,10 @@ from autoptz.ui.widgets.common import (
     data_uri_to_pixmap,
     on_theme_changed,
     scroll_content_min_width,
+    section_label,
 )
 from autoptz.ui.widgets.joystick import JoystickPad
+from autoptz.ui.widgets.live_status import cadence, motor_advice, native_status, transport_label
 from autoptz.ui.widgets.properties_helpers import (  # noqa: F401  re-exported
     _connect,
     _form,
@@ -69,7 +74,7 @@ from autoptz.ui.widgets.properties_helpers import (  # noqa: F401  re-exported
     _with_chip,
     _wrap,
 )
-from autoptz.ui.widgets.tile_helpers import quality_multiplier
+from autoptz.ui.widgets.shot_preview import ShotPreview
 
 log = logging.getLogger(__name__)
 
@@ -364,6 +369,8 @@ class PropertiesPanel(QWidget):
         self._col.setContentsMargins(10, 10, 10, 10)
         self._col.setSpacing(6)
         self._build_controls()
+        for group in body.findChildren(CollapsibleGroup):
+            group.instant = True
         self._col.addStretch(1)
         self._constrain_field_widths(body)
         self._scroll.setWidget(body)
@@ -374,6 +381,15 @@ class PropertiesPanel(QWidget):
         self._push_timer.setSingleShot(True)
         self._push_timer.setInterval(400)
         self._push_timer.timeout.connect(self._push)
+        # Show the number immediately. Commit on release so an entire drag
+        # does not generate a stream of camera rebuilds and database writes.
+        self._dragging_value = False
+        for slider in body.findChildren(ValueSlider):
+            if slider is not self._fps:
+                slider.sliderPressed.connect(self._begin_adjustment)
+                slider.sliderReleased.connect(self._finish_adjustment)
+                if slider is not self._detect_interval.parentWidget().findChild(ValueSlider):
+                    slider.valueChanged.connect(self._preview_guide)
         # Apply the literal-color styling for every per-widget styled element once,
         # and re-run it when the user flips Light/Dark (these widgets bake
         # T.CURRENT.*/T.ERROR/T.ACCENT colors that go stale on a theme switch).
@@ -393,9 +409,12 @@ class PropertiesPanel(QWidget):
             "trackingChanged",
             lambda cid: self._sync_track_state() if cid == self._camera_id else None,
         )
-        _connect(self._client, "telemetryUpdated", lambda *_: self._on_telemetry())
+        _connect(self._client, "telemetryUpdated", self._on_telemetry)
+        _connect(self._client, "engineStateChanged", self._update_effective_detection)
         # Re-grey Mode▸Stable live when the global ReID feature is toggled.
         _connect(self._client, "featuresChanged", self._refresh_reid_gating)
+        _connect(self._client, "featuresChanged", self._update_effective_detection)
+        _connect(self._client, "featuresChanged", self._update_tracking_state_row)
         # Re-render preset tiles when this camera's config changes (e.g. after a
         # save/clear writes the new ``preset_slots`` back asynchronously).
         _connect(self._client, "configChanged", self._on_config_changed)
@@ -450,7 +469,7 @@ class PropertiesPanel(QWidget):
         pal = T.CURRENT
         self._empty.setStyleSheet(f"color: {pal.muted};")
         for cap in getattr(self, "_muted_captions", []):
-            cap.setStyleSheet(f"color: {pal.muted}; font-size: {T.fs(11)}px;")
+            cap.setStyleSheet(f"color: {pal.subtext}; font-size: {T.fs(12)}px;")
         for lab in getattr(self, "_ro_values", []):
             lab.setStyleSheet(f"color: {pal.text};")
         # _remove_btn is a DangerButton — styled by the global stylesheet, so it
@@ -467,18 +486,82 @@ class PropertiesPanel(QWidget):
     # ── construction ─────────────────────────────────────────────────────────────
 
     def _build_controls(self) -> None:
+        general = self._build_general()
+        video = self._build_video_input()
+        detection = self._build_detection()
+        overlays = self._build_overlays()
+        tracking = self._build_tracking()
+        self._build_motor_connection()
+        framing, adjustments = self._build_framing()
+        self._build_manual()
+        outputs = self._build_outputs()
+
+        for group in (
+            general,
+            tracking,
+            overlays,
+            framing,
+            outputs,
+            adjustments,
+            video,
+            detection,
+            self._motor_section,
+            self._manual,
+        ):
+            self._col.addWidget(group)
+
+        # Remove — the shared destructive button (theme-tracked, no inline color).
+        self._remove_btn = DangerButton("Remove Camera")
+        self._remove_btn.clicked.connect(self._remove)
+        self._col.addWidget(self._remove_btn)
+
+    def _build_general(self) -> CollapsibleGroup:
         # General
         g = CollapsibleGroup(QCoreApplication.translate("PropertiesPanel", "General"))
         gf = _form()
         self._name = QLineEdit()
         self._name.editingFinished.connect(self._schedule)
         gf.addRow(QCoreApplication.translate("PropertiesPanel", "Name"), self._name)
+        self._control_status = QLabel()
+        self._control_status.setWordWrap(True)
+        gf.addRow(QCoreApplication.translate("PropertiesPanel", "Control"), self._control_status)
+        self._route = QLabel()
+        self._route.setTextFormat(Qt.TextFormat.PlainText)
+        self._route.setWordWrap(True)
+        gf.addRow(QCoreApplication.translate("PropertiesPanel", "Output"), self._route)
+        self._preview = None
+        self._preview_button = QPushButton(
+            QCoreApplication.translate("PropertiesPanel", "Clean preview")
+        )
+        self._preview_button.setToolTip(
+            QCoreApplication.translate(
+                "PropertiesPanel",
+                "See the framed shot without tracking boxes. Uses the existing monitor feed.",
+            )
+        )
+        self._preview_button.setEnabled(self._frames is not None)
+        self._preview_button.clicked.connect(self._show_preview)
+        self._route_button = QPushButton(QCoreApplication.translate("PropertiesPanel", "Outputs…"))
+        self._route_button.clicked.connect(self._show_outputs)
+        buttons = QHBoxLayout()
+        buttons.setSpacing(6)
+        buttons.addWidget(self._preview_button, 1)
+        buttons.addWidget(self._route_button)
+        gf.addRow(buttons)
+        g.add_widget(_wrap(gf))
+        return g
+
+    def _build_video_input(self) -> CollapsibleGroup:
+        camera = CollapsibleGroup(
+            QCoreApplication.translate("PropertiesPanel", "Video input"), expanded=False
+        )
+        inputs = _form()
         self._source_type = _ro_value()
         self._ro_values.append(self._source_type)
-        gf.addRow(QCoreApplication.translate("PropertiesPanel", "Source"), self._source_type)
+        inputs.addRow(QCoreApplication.translate("PropertiesPanel", "Source"), self._source_type)
         self._address = _ro_value()
         self._ro_values.append(self._address)
-        gf.addRow(QCoreApplication.translate("PropertiesPanel", "Address"), self._address)
+        inputs.addRow(QCoreApplication.translate("PropertiesPanel", "Address"), self._address)
         self._substream = QCheckBox(
             QCoreApplication.translate("PropertiesPanel", "Use camera sub-stream")
         )
@@ -501,8 +584,8 @@ class PropertiesPanel(QWidget):
                 )
             ),
         )
-        gf.addRow("", self._substream_holder)
-        gf.addRow(
+        inputs.addRow("", self._substream_holder)
+        inputs.addRow(
             QCoreApplication.translate("PropertiesPanel", "Frame rate"),
             _with_chip(
                 self._build_fps_row(),
@@ -516,54 +599,69 @@ class PropertiesPanel(QWidget):
                 ),
             ),
         )
-        g.add_widget(_wrap(gf))
-        self._col.addWidget(g)
+        camera.add_widget(_wrap(inputs))
+        camera._toggle.clicked.connect(lambda: QTimer.singleShot(0, self, self._reelide_captions))
+        return camera
 
-        # Detection
-        d = CollapsibleGroup(
-            QCoreApplication.translate("PropertiesPanel", "Detection"), expanded=False
+    def _option(self, title: str, help_text: str, slot=None) -> QCheckBox:
+        box = QCheckBox(title)
+        box.setToolTip(help_text)
+        box.toggled.connect(slot or self._schedule)
+        return box
+
+    @staticmethod
+    def _check_row(form, box: QCheckBox) -> QWidget:
+        row = _with_chip(box, HelpBadge(box.toolTip()))
+        form.addRow(row)
+        return row
+
+    def _build_detection(self) -> CollapsibleGroup:
+        self._auto_setup = QPushButton(
+            QCoreApplication.translate("PropertiesPanel", "Auto-set tracking rate")
         )
-        df = _form()
-        self._quality = QComboBox()
-        self._quality.addItems(["auto", "high", "balanced", "low"])
-        self._quality.setToolTip(
+        self._auto_setup.setToolTip(
             QCoreApplication.translate(
                 "PropertiesPanel",
-                "Minimum detection quality. Higher quality finds smaller/partly-hidden "
-                "people but costs more; “auto” adapts to load.",
+                "Start with every frame and adapt to available processing time. Keeps video, framing, model and motor settings.",
             )
         )
+        self._auto_setup.clicked.connect(self._auto_rate)
+        # Detection
+        d = CollapsibleGroup(
+            QCoreApplication.translate("PropertiesPanel", "Detection settings"), expanded=False
+        )
+        df = _form()
+        df.addRow(self._auto_setup)
+        self._quality = QComboBox()
+        self._quality.addItems(["auto", "high", "balanced", "low"])
+        rate_help = (
+            "Auto adjusts how often people are detected. High uses your interval. "
+            "Balanced scans at most every second frame and low every third. "
+            "The detector model stays the same."
+        )
+        self._quality.setToolTip(rate_help)
         self._quality.currentTextChanged.connect(self._schedule)
         df.addRow(
-            QCoreApplication.translate("PropertiesPanel", "Quality floor"),
-            _with_chip(
-                self._quality,
-                HelpBadge(
-                    QCoreApplication.translate(
-                        "PropertiesPanel",
-                        "Minimum detection quality. Higher levels find smaller or partly "
-                        "hidden people but cost more CPU; “auto” adapts the floor to the "
-                        "current load.",
-                    )
-                ),
-            ),
+            QCoreApplication.translate("PropertiesPanel", "Scan rate"),
+            _with_chip(self._quality, HelpBadge(rate_help)),
         )
         # Live readout of what "auto" is actually resolving to right now (and why).
         self._quality_effective = QLabel("")
         self._quality_effective.setWordWrap(True)
         self._muted_captions.append(self._quality_effective)
         df.addRow("", self._quality_effective)
-        self._detect_interval = QSpinBox()
+        self._detect_interval = ExactValue()
         self._detect_interval.setRange(1, 30)
         self._detect_interval.valueChanged.connect(self._schedule)
         self._detect_chip = CostChip("heavy")
         self._detect_chip.setToolTip(_cost_help("detect_interval"))
         df.addRow(
-            QCoreApplication.translate("PropertiesPanel", "Detect every N frames"),
+            QCoreApplication.translate("PropertiesPanel", "Frame interval"),
             _with_chip(
-                self._detect_interval,
+                slider_field(
+                    "Frame interval", self._detect_interval, _cost_help("detect_interval")
+                ),
                 self._detect_chip,
-                HelpBadge(_cost_help("detect_interval")),
             ),
         )
         # Live readout of the *effective* cadence when the engine auto-adjusts it.
@@ -571,12 +669,53 @@ class PropertiesPanel(QWidget):
         self._detect_effective.setWordWrap(True)
         self._muted_captions.append(self._detect_effective)
         df.addRow("", self._detect_effective)
-        d.add_widget(_wrap(df))
-        self._col.addWidget(d)
+        self._track_reason = QLabel(" ")
+        self._track_reason.setWordWrap(False)
+        self._track_reason.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self._muted_captions.append(self._track_reason)
+        df.addRow(self._track_reason)
+        self._track_reason.hide()
 
+        self._tracker = QComboBox()
+        self._tracker.addItems(["botsort", "deepocsort", "bytetrack"])
+        self._tracker.setToolTip(_cost_help("tracker"))
+        self._tracker.currentTextChanged.connect(self._schedule)
+        self._tracker.currentTextChanged.connect(self._refresh_tracker_tip)
+        self._tracker_chip = CostChip("medium")
+        self._tracker_chip.setToolTip(_cost_help("tracker"))
+        df.addRow(
+            QCoreApplication.translate("PropertiesPanel", "Tracker"),
+            _with_chip(
+                self._tracker,
+                self._tracker_chip,
+                HelpBadge(_cost_help("tracker")),
+            ),
+        )
+        self._distant_people = self._option(
+            QCoreApplication.translate("PropertiesPanel", "Find distant people"),
+            "For wide shots where people go undetected. BoT-SORT waits for three scans before showing a weaker match. May add false tracks in busy scenes.",
+        )
+        distant_row = self._check_row(df, self._distant_people)
+        self._tracker.currentTextChanged.connect(
+            lambda value: df.setRowVisible(distant_row, value == "botsort")
+        )
+        d.add_widget(_wrap(df))
+        return d
+
+    def _build_overlays(self) -> CollapsibleGroup:
         # Overlays — global on-video display toggles (mirror View ▸ Overlays).
-        ov = CollapsibleGroup(QCoreApplication.translate("PropertiesPanel", "Overlays"))
+        ov = CollapsibleGroup(
+            QCoreApplication.translate("PropertiesPanel", "Overlays"), expanded=False
+        )
         ovf = _form()
+        scope = QLabel(
+            QCoreApplication.translate(
+                "PropertiesPanel", "All camera previews · hidden from outputs"
+            )
+        )
+        scope.setWordWrap(True)
+        self._muted_captions.append(scope)
+        ovf.addRow(scope)
         self._overlay_boxes: dict[str, QCheckBox] = {}
         cur_ov = _safe(lambda: self._client.overlays(), {}) or {}
         for key, label, tip in (
@@ -590,20 +729,14 @@ class PropertiesPanel(QWidget):
             (
                 "faces",
                 QCoreApplication.translate("PropertiesPanel", "Face boxes"),
-                QCoreApplication.translate(
-                    "PropertiesPanel",
-                    "Show face-recognition boxes with the matched name "
-                    "(needs Face recognition enabled in Services).",
-                ),
+                "Show face-recognition boxes with the matched name "
+                "(turn on Recognize faces in Services).",
             ),
             (
                 "pose",
                 QCoreApplication.translate("PropertiesPanel", "Pose skeleton"),
-                QCoreApplication.translate(
-                    "PropertiesPanel",
-                    "Draw the selected person's body skeleton — shows for whoever you "
-                    "click/track (needs Pose enabled in Services).",
-                ),
+                "Draw the selected person's body skeleton — shows for whoever you "
+                "click/track (turn on Body framing in Services).",
             ),
             (
                 "prediction",
@@ -620,15 +753,15 @@ class PropertiesPanel(QWidget):
             cb.setToolTip(tip)
             cb.toggled.connect(lambda on, k=key: self._client.setOverlay(k, on))
             self._overlay_boxes[key] = cb
-            ovf.addRow("", _with_chip(cb, HelpBadge(tip)))
+            ovf.addRow(_with_chip(cb, HelpBadge(tip)))
         ov.add_widget(_wrap(ovf))
-        self._col.addWidget(ov)
-        _connect(self._client, "overlaysChanged", self._refresh_overlay_boxes)
 
+        _connect(self._client, "overlaysChanged", self._refresh_overlay_boxes)
+        return ov
+
+    def _build_tracking(self) -> CollapsibleGroup:
         # Tracking
-        tr = CollapsibleGroup(
-            QCoreApplication.translate("PropertiesPanel", "Tracking"), expanded=False
-        )
+        tr = CollapsibleGroup(QCoreApplication.translate("PropertiesPanel", "Tracking"))
         # Prominent Start/Stop button — the unmistakable master switch (the #1
         # ask was an obvious STOP).  Big, full-width, accent when off / red when
         # on, with enough height that the descender in "Stop" isn't clipped.
@@ -644,29 +777,11 @@ class PropertiesPanel(QWidget):
         self._track_btn.toggled.connect(self._on_track_toggled)
         tr.add_widget(self._track_btn)
 
-        # Live tracking-state readout (R-6): what the engine is doing right now
-        # (locked/coasting/searching/ambiguous/...) and, separately, *why* the
-        # detector cadence is degraded when the quality ladder has engaged —
-        # same "configured→effective(reason)" transparency as the Detection
-        # section's ``_quality_effective``/``_detect_effective`` rows below.
-        # Both captions are ALWAYS visible, single-line, and elided — text-only
-        # updates, never show/hide — so the panel below them doesn't jump every
-        # time the state or the quality ladder changes (which is frequent under
-        # load). The full text lives in the tooltip. CRITICAL: a non-wrapping
-        # QLabel's minimum width is its FULL text width, which would silently
-        # widen the whole scroll body past the dock (clipping every row's right
-        # edge) — an Ignored horizontal policy keeps them from inflating the
-        # layout, so they take exactly the width the panel gives them.
+        # One useful line in every state keeps controls still during changes.
         self._track_state = QLabel(" ")
         self._track_state.setWordWrap(False)
         self._track_state.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self._muted_captions.append(self._track_state)
-        tr.add_widget(self._track_state)
-        self._track_reason = QLabel(" ")
-        self._track_reason.setWordWrap(False)
-        self._track_reason.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        self._muted_captions.append(self._track_reason)
-        tr.add_widget(self._track_reason)
 
         tf = _form()
         self._target_combo = QComboBox()
@@ -679,9 +794,7 @@ class PropertiesPanel(QWidget):
                 HelpBadge(
                     QCoreApplication.translate(
                         "PropertiesPanel",
-                        "Lock tracking to a registered person — the camera follows them "
-                        "whenever they're recognized. Choose “— Anyone —” to follow whoever "
-                        "is detected. Register people in the Identities panel.",
+                        "Lock tracking to a registered person — the camera follows them whenever they're recognized. Choose “— Anyone —” to follow whoever is detected. Double-click a person in the video to add a name.",
                     )
                 ),
             ),
@@ -689,344 +802,363 @@ class PropertiesPanel(QWidget):
         self._tracking_mode = QComboBox()
         for value, caption in _TRACKING_MODE_CHOICES:
             self._tracking_mode.addItem(_tr(caption), value)
-        self._tracking_mode.setToolTip(
-            QCoreApplication.translate(
-                "PropertiesPanel",
-                "Stable holds the selected person through crossings using appearance "
-                "ReID (needs the ReID feature on in Services). Responsive follows the "
-                "freshest detection with no ReID hold and less delay.",
-            )
+        mode_help = (
+            "Stable uses appearance to keep the same person through crossings. "
+            "Turn on Recover after crossings in Services. Responsive follows the "
+            "latest detection with less delay and works best for one person."
         )
+        self._tracking_mode.setToolTip(mode_help)
         self._tracking_mode.currentIndexChanged.connect(self._schedule)
         self._tracking_mode.currentIndexChanged.connect(self._refresh_reid_gating)
         tf.addRow(
             QCoreApplication.translate("PropertiesPanel", "Mode"),
-            _with_chip(
-                self._tracking_mode,
-                HelpBadge(
-                    QCoreApplication.translate(
-                        "PropertiesPanel",
-                        "Stable is best for crowded scenes and uses ReID for person-level "
-                        "recovery (toggle ReID in Services). Responsive is lower latency and "
-                        "better for solo scenes, but can switch bodies more easily.",
-                    )
-                ),
-            ),
+            _with_chip(self._tracking_mode, HelpBadge(mode_help)),
         )
         # Caption shown when Stable is picked but the global ReID feature is off.
         self._mode_caption = QLabel("")
         self._mode_caption.setWordWrap(True)
         self._muted_captions.append(self._mode_caption)
-        tf.addRow("", self._mode_caption)
-        self._tracker = QComboBox()
-        self._tracker.addItems(["botsort", "deepocsort", "bytetrack"])
-        self._tracker.setToolTip(_cost_help("tracker"))
-        self._tracker.currentTextChanged.connect(self._schedule)
-        self._tracker.currentTextChanged.connect(self._refresh_tracker_tip)
-        self._tracker_chip = CostChip("medium")
-        self._tracker_chip.setToolTip(_cost_help("tracker"))
-        tf.addRow(
-            QCoreApplication.translate("PropertiesPanel", "Tracker"),
-            _with_chip(
-                self._tracker,
-                self._tracker_chip,
-                HelpBadge(_cost_help("tracker")),
-            ),
-        )
-        # Unified "Framing" control — one dropdown that drives BOTH where the
-        # camera centers (aim) AND how tight it zooms.  Replaces the old separate
-        # "Aim at" + "Zoom framing" dropdowns.
-        # Builder, part 1 — the region to frame on (drives aim height + zoom).
-        self._framing = QComboBox()
-        for value, caption in _FRAMING_CHOICES:
-            self._framing.addItem(_tr(caption), value)
-        self._framing.setToolTip(
-            QCoreApplication.translate(
-                "PropertiesPanel",
-                "Where the camera centers on the person and how tightly it zooms — "
-                "from a tight face shot to the full body.",
-            )
-        )
-        self._framing.currentIndexChanged.connect(self._schedule)
-        framing_help = HelpBadge(
-            QCoreApplication.translate(
-                "PropertiesPanel",
-                "The region to build the shot around. “Face” aims high on the head and "
-                "zooms in close; “Full body” aims at the torso centre and zooms out to "
-                "fit the whole person. Drives BOTH the aim point and the auto-zoom "
-                "tightness. Pair it with “Ignore arms” below.",
-            )
-        )
-        tf.addRow(
-            QCoreApplication.translate("PropertiesPanel", "Frame on"),
-            _with_chip(self._framing, framing_help),
-        )
-        # Builder, part 2 — whether arms are ignored (steady) or included (widen).
-        self._ignore_arms = QCheckBox(
-            QCoreApplication.translate("PropertiesPanel", "Ignore arms (steadier)")
-        )
-        self._ignore_arms.setToolTip(
-            QCoreApplication.translate(
-                "PropertiesPanel",
-                "On: the aim sits on the body (pose torso) and the zoom stays steady "
-                "when arms move — raising a hand won't yank or widen the shot. "
-                "Off: the shot widens to include outstretched arms.",
-            )
-        )
-        self._ignore_arms.toggled.connect(self._schedule)
-        tf.addRow(
-            "",
-            _with_chip(
-                self._ignore_arms,
-                HelpBadge(
-                    QCoreApplication.translate(
-                        "PropertiesPanel",
-                        "Builds on “Frame on”: choose whether arms are ignored for steadier "
-                        "framing, or included so reaching out widens the shot. The aim circle "
-                        "always stays on the body either way.",
-                    )
-                ),
-            ),
-        )
+        tf.addRow(self._mode_caption)
         # ReID is no longer a per-camera checkbox: it's the global "reid" feature
         # (Services) combined with the per-camera Mode above ("Stable" uses it).
         # Face recognition likewise has no per-camera toggle — it's the global
         # "face_recognition" feature (Services), gated per the selected target.
         tr.add_widget(_wrap(tf))
-        self._col.addWidget(tr)
+        tr.add_widget(self._track_state)
+        return tr
 
-        # PTZ
-        pz = CollapsibleGroup("PTZ", expanded=False)
-        pf = _form()
-
-        # Center Stage: the user-facing toggle for software auto-framing. When on,
-        # this camera uses the digital backend (crop-follow) instead of hardware PTZ;
-        # the raw transport selector (moved to Advanced below) is then overridden.
-        self._center_stage = QCheckBox(
-            QCoreApplication.translate("PropertiesPanel", "Center Stage — auto-frame (no PTZ)")
+    def _build_motor_connection(self) -> None:
+        change = self._on_center_stage_toggled
+        self._motor_section = CollapsibleGroup(
+            QCoreApplication.translate("PropertiesPanel", "PTZ connection"), expanded=False
         )
-        self._center_stage.setToolTip(
-            QCoreApplication.translate(
-                "PropertiesPanel",
-                "Software auto-framing: digitally pans and zooms a crop to follow the "
-                "selected target, for cameras without motorised PTZ. Select a person to "
-                "follow; enable Virtual camera output to publish the framed crop.",
-            )
-        )
-        self._center_stage.toggled.connect(self._on_center_stage_toggled)
-        pf.addRow(
-            "",
-            _with_chip(
-                self._center_stage,
-                HelpBadge(
-                    QCoreApplication.translate(
-                        "PropertiesPanel",
-                        "Center Stage digitally frames the subject (crop + zoom) on cameras "
-                        "with no motorised PTZ. It follows the target you select. Enable "
-                        "Virtual camera output to send the framed crop to apps like Zoom or "
-                        "OBS (needs a system virtual-camera driver installed).",
-                    )
-                ),
-            ),
-        )
-        self._group_framing = QCheckBox(
-            QCoreApplication.translate("PropertiesPanel", "Frame the group when no one is locked")
-        )
-        self._group_framing.setToolTip(
-            QCoreApplication.translate(
-                "PropertiesPanel",
-                "With several people in view and no one locked, frame everyone together "
-                "instead of one person. A person you explicitly lock always wins.",
-            )
-        )
-        self._group_framing.toggled.connect(self._schedule)
-        pf.addRow(
-            "",
-            _with_chip(
-                self._group_framing,
-                HelpBadge(
-                    QCoreApplication.translate(
-                        "PropertiesPanel",
-                        "When several people are present and you have not locked a target, "
-                        "widen the shot to frame the whole group rather than picking one "
-                        "subject. Locking a person always overrides this.",
-                    )
-                ),
-            ),
-        )
-        self._auto_zoom = QCheckBox(
-            QCoreApplication.translate("PropertiesPanel", "Auto-zoom to frame the subject")
-        )
-        self._auto_zoom.setToolTip(
-            QCoreApplication.translate(
-                "PropertiesPanel",
-                "Let the controller zoom in/out to keep the chosen Framing "
-                "(set in the Tracking section).",
-            )
-        )
-        self._auto_zoom.toggled.connect(self._schedule)
-        self._auto_zoom.setVisible(False)
-        self._ndi_out = QCheckBox(
-            QCoreApplication.translate("PropertiesPanel", "NDI output (other computers)")
-        )
-        self._ndi_out.setToolTip(
-            QCoreApplication.translate(
-                "PropertiesPanel",
-                "Publish the framed feed as an NDI source on your network, so any "
-                "computer running an NDI receiver (OBS, vMix, a monitor) can pick it up.",
-            )
-        )
-        self._ndi_out.toggled.connect(self._schedule)
-        pf.addRow(
-            "",
-            _with_chip(
-                self._ndi_out,
-                HelpBadge(
-                    QCoreApplication.translate(
-                        "PropertiesPanel",
-                        "NDI sends the feed over the network — recommended for using it on "
-                        "OTHER computers. Any NDI receiver on the LAN sees "
-                        '"<this computer> (AutoPTZ <camera name>)". Free NDI Tools can also '
-                        "turn it into a webcam on the receiving machine.",
-                    )
-                ),
-            ),
-        )
-        self._vcam_out = QCheckBox(
-            QCoreApplication.translate("PropertiesPanel", "Virtual camera (this computer)")
-        )
-        self._vcam_out.setToolTip(
-            QCoreApplication.translate(
-                "PropertiesPanel",
-                "Publish the framed feed as a virtual camera device on THIS computer "
-                "(Zoom / Teams / OBS). Needs a system virtual-camera driver installed.",
-            )
-        )
-        self._vcam_out.toggled.connect(self._schedule)
-        pf.addRow(
-            "",
-            _with_chip(
-                self._vcam_out,
-                HelpBadge(
-                    QCoreApplication.translate(
-                        "PropertiesPanel",
-                        "A virtual camera appears in apps on THIS computer only, and needs a "
-                        "system virtual-camera driver. To reach other computers, use NDI "
-                        "output above.",
-                    )
-                ),
-            ),
-        )
-        pz.add_widget(_wrap(pf))
-
-        # Advanced — the raw transport selector + address, tucked away. Most users
-        # use Center Stage (software) or leave the backend on auto-probe, so the
-        # protocol picker lives here rather than front-and-centre.
-        adv_ptz = CollapsibleGroup(
-            QCoreApplication.translate("PropertiesPanel", "Advanced"), expanded=False
-        )
-        apf = _form()
+        mf = _form()
+        self._motor_section.add_widget(_wrap(mf))
         self._backend = QComboBox()
-        self._backend.addItems(["auto", "ndi", "visca_ip", "visca_usb", "onvif"])
+        for label, value in (
+            (QCoreApplication.translate("PropertiesPanel", "Auto"), "auto"),
+            (QCoreApplication.translate("PropertiesPanel", "USB · VISCA serial"), "visca_usb"),
+            (QCoreApplication.translate("PropertiesPanel", "VISCA IP · Direct"), "visca_direct"),
+            (QCoreApplication.translate("PropertiesPanel", "VISCA IP · Traditional"), "visca_ip"),
+            (QCoreApplication.translate("PropertiesPanel", "NDI PTZ"), "ndi"),
+            ("ONVIF", "onvif"),
+        ):
+            self._backend.addItem(label, value)
         self._backend.setToolTip(
             QCoreApplication.translate(
                 "PropertiesPanel",
-                "How PTZ move commands reach a motorised camera. “auto” probes "
-                "NDI → ONVIF → VISCA-IP; pick a specific protocol if you know your camera. "
-                "Overridden while Center Stage is on.",
+                "Choose how to send movement commands. The video cable can be different. Auto looks for a compatible connection.",
             )
         )
-        self._backend.currentTextChanged.connect(self._schedule)
-        apf.addRow(
-            QCoreApplication.translate("PropertiesPanel", "Backend"),
-            _with_chip(
-                self._backend,
-                HelpBadge(
-                    QCoreApplication.translate(
-                        "PropertiesPanel",
-                        "How PTZ move commands reach a motorised camera. “auto” probes "
-                        "NDI → ONVIF → VISCA-IP; pick a specific protocol if you already know "
-                        "what your camera speaks. Ignored while Center Stage is enabled.",
-                    )
-                ),
-            ),
+        self._backend.currentIndexChanged.connect(change)
+        mf.addRow(
+            QCoreApplication.translate("PropertiesPanel", "Control"),
+            _with_chip(self._backend, HelpBadge(self._backend.toolTip())),
         )
-        self._ptz_address = QLineEdit()
+        self._endpoint = MotorAddress()
+        self._ptz_address = self._endpoint.lineEdit()
+        self._endpoint.activated.connect(self._schedule)
         self._ptz_address.editingFinished.connect(self._schedule)
-        self._ptz_address.setToolTip(
-            QCoreApplication.translate(
-                "PropertiesPanel",
-                "Host:port (IP backends) or serial port (VISCA-USB). Leave blank for auto.",
-            )
-        )
-        apf.addRow(
-            QCoreApplication.translate("PropertiesPanel", "Address"),
-            _with_chip(
-                self._ptz_address,
-                HelpBadge(
-                    QCoreApplication.translate(
-                        "PropertiesPanel",
-                        "Where to send PTZ commands: host:port for IP backends (NDI / ONVIF / "
-                        "VISCA-IP) or the serial port for VISCA-USB. Leave blank to let the "
-                        "backend auto-discover.",
-                    )
-                ),
-            ),
-        )
+        self._addr_label = QLabel()
+        self._addr_tip = HelpBadge("")
+        self._addr_row = _with_chip(self._endpoint, self._addr_tip)
+        mf.addRow(self._addr_label, self._addr_row)
+        self._protocols = {"visca_ip": "tcp", "visca_direct": "tcp"}
         self._visca_transport = QComboBox()
-        self._visca_transport.addItems(["tcp", "udp"])
-        self._visca_transport.setToolTip(
-            "Network transport for VISCA-IP. Vaddio and some other cameras require UDP."
+        for name in ("TCP", "UDP"):
+            self._visca_transport.addItem(name, name.lower())
+        tip = QCoreApplication.translate(
+            "Motor",
+            "Match the camera’s raw VISCA port. Start with TCP for reliable delivery. UDP skips retransmission, so a lost Stop may leave the camera moving.",
         )
-        self._visca_transport.currentTextChanged.connect(self._schedule)
-        apf.addRow(
-            "VISCA transport",
-            _with_chip(
-                self._visca_transport,
-                HelpBadge(
-                    "Choose UDP when the camera manual specifies VISCA over UDP; otherwise "
-                    "leave the backwards-compatible TCP default."
-                ),
-            ),
-        )
+        self._visca_transport.setToolTip(tip)
+        self._visca_transport.currentIndexChanged.connect(change)
+        self._protocol_row = _with_chip(self._visca_transport, HelpBadge(tip))
+        self._connection_form = mf
+        mf.addRow(QCoreApplication.translate("PropertiesPanel", "Transport"), self._protocol_row)
         self._ptz_baud = QComboBox()
         self._ptz_baud.setEditable(True)
         self._ptz_baud.addItems(["9600", "38400", "115200"])
-        self._ptz_baud.setToolTip(
+        self._ptz_baud.currentTextChanged.connect(self._schedule)
+        self._baud_row = _with_chip(
+            self._ptz_baud,
+            HelpBadge(
+                QCoreApplication.translate(
+                    "PropertiesPanel",
+                    "Use the serial speed in your camera manual. The wrong speed can prevent movement.",
+                )
+            ),
+        )
+        self._baud_label = QLabel(QCoreApplication.translate("PropertiesPanel", "Baud rate"))
+        mf.addRow(self._baud_label, self._baud_row)
+        self._motor_state = QLabel()
+        self._motor_state.setWordWrap(True)
+        self._muted_captions.append(self._motor_state)
+        mf.addRow(self._motor_state)
+        self._motor_advice = QLabel()
+        self._motor_advice.setWordWrap(True)
+        self._muted_captions.append(self._motor_advice)
+        mf.addRow(self._motor_advice)
+        self._network_hint = QLabel(
             QCoreApplication.translate(
                 "PropertiesPanel",
-                "VISCA-USB serial baud. 9600 suits most Sony cameras; many newer USB "
-                "PTZ cameras use 115200. Ignored by non-USB backends.",
+                "Ethernet or Wi-Fi both work. Prefer Ethernet for more consistent timing.",
             )
         )
-        self._ptz_baud.currentTextChanged.connect(self._schedule)
-        apf.addRow(
-            QCoreApplication.translate("PropertiesPanel", "Baud (USB)"),
+        self._network_hint.setWordWrap(True)
+        self._muted_captions.append(self._network_hint)
+        mf.addRow(self._network_hint)
+
+    def _build_framing(self) -> tuple[CollapsibleGroup, CollapsibleGroup]:
+        # PTZ
+        pz = CollapsibleGroup(
+            QCoreApplication.translate("PropertiesPanel", "Framing + PTZ"), expanded=False
+        )
+
+        def section(title, group=pz):
+            widget = QWidget()
+            layout = QVBoxLayout(widget)
+            layout.setContentsMargins(0, 4, 0, 0)
+            layout.setSpacing(6)
+            layout.addWidget(section_label(title))
+            form = _form()
+            layout.addLayout(form)
+            group.add_widget(widget)
+            return widget, form
+
+        change = self._on_center_stage_toggled
+        self._zone_mode = False
+        self._zone_draft = {}
+        self._follow_mode = QButtonGroup(self)
+        self._center_stage = QPushButton(QCoreApplication.translate("PropertiesPanel", "Auto Crop"))
+        self._ptz_only = QPushButton("PTZ")
+        self._hybrid = QPushButton(QCoreApplication.translate("PropertiesPanel", "Hybrid"))
+        mode_row = QHBoxLayout()
+        mode_row.setSpacing(3)
+        for button, tip in (
+            (self._ptz_only, "Move the camera and keep the full sensor view."),
+            (self._center_stage, "Follow people digitally without moving the camera."),
+            (
+                self._hybrid,
+                "One shot. The crop follows small shifts. The motor follows larger moves. Share this shot from Outputs.",
+            ),
+        ):
+            button.setObjectName("followMode")
+            button.setCheckable(True)
+            button.setToolTip(tip)
+            button.setAccessibleDescription(tip)
+            self._follow_mode.addButton(button)
+            mode_row.addWidget(button, 1)
+        self._follow_mode.buttonToggled.connect(lambda _button, on: change() if on else None)
+        pz.body.addLayout(mode_row)
+        self._mode_hint = QLabel()
+        self._mode_hint.setWordWrap(True)
+        self._muted_captions.append(self._mode_hint)
+        pz.add_widget(self._mode_hint)
+        _, pf = section(QCoreApplication.translate("PropertiesPanel", "Composition"))
+        self._framing = QComboBox()
+        for value, caption in _FRAMING_CHOICES:
+            self._framing.addItem(_tr(caption), value)
+        self._framing.currentIndexChanged.connect(self._schedule)
+        self._framing.currentIndexChanged.connect(
+            lambda: None if self._loading else self._update_effective_detection()
+        )
+        pf.addRow(
+            QCoreApplication.translate("PropertiesPanel", "Frame on"),
             _with_chip(
-                self._ptz_baud,
+                self._framing,
                 HelpBadge(
                     QCoreApplication.translate(
                         "PropertiesPanel",
-                        "Serial speed for a VISCA-USB camera. If a USB camera doesn't move, "
-                        "try 115200 — a camera set to the wrong baud silently ignores every "
-                        "command. On the 'auto' backend this is detected for you.",
+                        "Choose a body region to aim at. Face works without name recognition. Zoom can change the shot size only when enabled.",
                     )
                 ),
             ),
         )
-        adv_ptz.add_widget(_wrap(apf))
-        pz.add_widget(adv_ptz)
-
-        pz.add_widget(self._build_ptz_controls())
-        pz.add_widget(self._build_presets())
-        self._col.addWidget(pz)
-
-        # Remove — the shared destructive button (theme-tracked, no inline color).
-        self._remove_btn = DangerButton(
-            QCoreApplication.translate("PropertiesPanel", "Remove Camera")
+        self._ignore_arms = self._option(
+            QCoreApplication.translate("PropertiesPanel", "Ignore raised arms"),
+            "Use pose to aim at the torso so a wave has less effect on the shot. Falls back to the person box without pose.",
         )
-        self._remove_btn.clicked.connect(self._remove)
-        self._col.addWidget(self._remove_btn)
+        self._group_framing = self._option(
+            QCoreApplication.translate("PropertiesPanel", "Fit group until a person is selected"),
+            "With tracking on, follow the group while no person is selected. Select one person to follow them instead. Fixed zoom can limit who fits.",
+        )
+        self._guide = self._option(
+            QCoreApplication.translate("PropertiesPanel", "Show shot guide"),
+            "The white pointer stays where you want the subject. With headroom on, it marks the desired top of the head. Open Clean preview to see the shot without guides.",
+        )
+        self._portrait = self._option(
+            QCoreApplication.translate("PropertiesPanel", "Set space above the head"),
+            "Place the top of the person at a fixed distance from the top edge. This replaces target height. Raised hands can affect the estimate.",
+            change,
+        )
+        self._check_row(pf, self._ignore_arms)
+        self._pose_hint = QLabel()
+        self._pose_hint.setWordWrap(True)
+        self._muted_captions.append(self._pose_hint)
+        pf.addRow(self._pose_hint)
+        self._check_row(pf, self._group_framing)
+        tune = CollapsibleGroup(
+            QCoreApplication.translate("PropertiesPanel", "Framing adjustments"), expanded=False
+        )
+        _, pf = section(QCoreApplication.translate("PropertiesPanel", "Position"), tune)
+        self._check_row(pf, self._guide)
+        self._guide_caption = QLabel()
+        self._guide_caption.setWordWrap(True)
+        self._muted_captions.append(self._guide_caption)
+        pf.addRow(self._guide_caption)
+        self._guide.toggled.connect(self._guide_caption.setVisible)
+        self._check_row(pf, self._portrait)
+
+        def percent(form, name, low, high, tip):
+            spin = ExactValue()
+            spin.setRange(low, high)
+            spin.setSuffix("%")
+            if low == 0:
+                spin.setSpecialValueText(QCoreApplication.translate("PropertiesPanel", "Preset"))
+            spin.valueChanged.connect(self._schedule)
+            field = slider_field(name, spin, tip)
+            form.addRow(name, field)
+            return spin, field
+
+        self._shot_form = pf
+        self._shot_x, self._x_field = percent(
+            pf,
+            QCoreApplication.translate("PropertiesPanel", "Subject position"),
+            20,
+            80,
+            "One person, measured from the left edge. Try 33% for left third, 50% for centre or 67% for right third. Groups stay centred.",
+        )
+        self._headroom, self._head_field = percent(
+            pf,
+            QCoreApplication.translate("PropertiesPanel", "Headroom"),
+            4,
+            35,
+            "Gap above the person as a percentage of picture height. Try 12%.",
+        )
+        self._shot_height, self._height_field = percent(
+            pf,
+            QCoreApplication.translate("PropertiesPanel", "Target height"),
+            0,
+            90,
+            "Where the tracking dot sits, measured from the top of the crop. Set to zero for the framing preset.",
+        )
+
+        self._crop_section, cf = section(
+            QCoreApplication.translate("PropertiesPanel", "Digital zoom")
+        )
+        self._digital_zoom = self._option(
+            QCoreApplication.translate("PropertiesPanel", "Resize crop as people move"),
+            "Zoom in digitally when a person moves away. Turn off to keep one magnification. Higher zoom loses detail.",
+            change,
+        )
+        self._check_row(cf, self._digital_zoom)
+        self._zoom_limit = QComboBox()
+        for label, value in [
+            (QCoreApplication.translate("PropertiesPanel", "Framing preset"), 0),
+            (QCoreApplication.translate("PropertiesPanel", "Full view"), 1),
+            ("1.5×", 1.5),
+            ("2×", 2),
+            ("3×", 3),
+            ("4×", 4),
+        ]:
+            self._zoom_limit.addItem(label, value)
+        self._zoom_limit.currentIndexChanged.connect(change)
+        self._zoom_label = QLabel()
+        cf.addRow(
+            self._zoom_label,
+            _with_chip(
+                self._zoom_limit,
+                HelpBadge(
+                    QCoreApplication.translate(
+                        "PropertiesPanel",
+                        "Full view leaves no room for a moving crop. Try 1.5× for gentle reframing. A fixed preset uses its widest shot.",
+                    )
+                ),
+            ),
+        )
+        self._wide_hint = QLabel(
+            QCoreApplication.translate(
+                "PropertiesPanel",
+                "Full view keeps the whole picture. Choose a higher zoom to follow by cropping.",
+            )
+        )
+        self._wide_hint.setWordWrap(True)
+        cf.addRow(self._wide_hint)
+        self._lens_section, lf = section(
+            QCoreApplication.translate("PropertiesPanel", "Camera lens")
+        )
+        self._auto_zoom = self._option(
+            QCoreApplication.translate("PropertiesPanel", "Zoom the lens automatically"),
+            "Moves the camera lens to keep the chosen shot size. Requires a zoom lens. In Hybrid mode, the lens stays wider and waits for panning to settle before zooming in.",
+        )
+        self._check_row(lf, self._auto_zoom)
+        self._lens_hint = QLabel(
+            QCoreApplication.translate(
+                "PropertiesPanel", "Automatic lens zoom needs a connected motor with zoom support."
+            )
+        )
+        self._lens_hint.setWordWrap(True)
+        self._muted_captions.append(self._lens_hint)
+        lf.addRow(self._lens_hint)
+
+        self._zone_section, zf = section(
+            QCoreApplication.translate("PropertiesPanel", "When to follow"), tune
+        )
+        self._zone_form = zf
+        self._zone = self._option(
+            QCoreApplication.translate("PropertiesPanel", "Ignore small movements"),
+            "Let the subject move within a central area. A wider area means less following. Turn on Show movement zones to see the limits.",
+            change,
+        )
+        self._movement_zones = self._option(
+            QCoreApplication.translate("PropertiesPanel", "Show movement zones"),
+            "For tuning only. Hiding the outlines keeps the same following behavior. They never appear in the output.",
+        )
+        self._check_row(zf, self._movement_zones)
+        self._zone_key = QLabel()
+        self._zone_key.setWordWrap(True)
+        zf.addRow(self._zone_key)
+        self._movement_zones.toggled.connect(self._zone_key.setVisible)
+        self._zone_editor = QComboBox()
+        self._zone_editor.addItems(
+            [
+                QCoreApplication.translate("PropertiesPanel", "Camera motor"),
+                QCoreApplication.translate("PropertiesPanel", "Digital crop"),
+            ]
+        )
+        self._zone_editor.currentIndexChanged.connect(self._select_zone)
+        zf.addRow(QCoreApplication.translate("PropertiesPanel", "Adjust"), self._zone_editor)
+        self._check_row(zf, self._zone)
+        self._guide_w, self._width_field = percent(
+            zf,
+            QCoreApplication.translate("PropertiesPanel", "Width"),
+            3,
+            90,
+            "Horizontal freedom before following. Increase this if the picture moves too often.",
+        )
+        self._guide_h, self._zone_height_field = percent(
+            zf,
+            QCoreApplication.translate("PropertiesPanel", "Height"),
+            3,
+            90,
+            "Vertical freedom before following. Increase this for a person who often nods.",
+        )
+        self._zone_hint = QLabel()
+        self._zone_hint.setWordWrap(True)
+        self._muted_captions.append(self._zone_hint)
+        zf.addRow(self._zone_hint)
+        return pz, tune
+
+    def _build_manual(self) -> None:
+        self._motor_pad = self._build_ptz_controls()
+        self._motor_presets = self._build_presets()
+        self._manual = CollapsibleGroup(
+            QCoreApplication.translate("PropertiesPanel", "Manual PTZ"), expanded=False
+        )
+        self._manual.add_widget(self._motor_pad)
+        self._manual.add_widget(self._motor_presets)
+        self._manual.hide()
 
     def _build_ptz_controls(self) -> QWidget:
         """Manual PTZ: a draggable joystick (pan/tilt) beside the button pad."""
@@ -1044,11 +1176,7 @@ class PropertiesPanel(QWidget):
             HelpBadge(
                 QCoreApplication.translate(
                     "PropertiesPanel",
-                    "Drive the camera by hand: drag the joystick or hold a D-pad arrow "
-                    "(including the diagonals) to pan/tilt, hold ＋/－ to zoom — release to "
-                    "stop. ⌂ recalls Home, ☰ opens the camera's menu. The same controls "
-                    "are on each camera tile (hover the top-right corner). Tracking pauses "
-                    "while you nudge.",
+                    "Drive the camera by hand: drag the joystick or hold a D-pad arrow (including the diagonals) to pan/tilt, hold ＋/－ to zoom — release to stop. ⌂ recalls Home, ☰ opens the camera's menu. The same controls are available when a PTZ device is connected. Tracking pauses while you nudge.",
                 )
             )
         )
@@ -1392,7 +1520,8 @@ class PropertiesPanel(QWidget):
         top = QHBoxLayout()
         top.setContentsMargins(0, 0, 0, 0)
         top.setSpacing(8)
-        self._fps = QSlider(Qt.Orientation.Horizontal)
+        self._fps = ValueSlider()
+        self._fps.setAccessibleName("Camera frame rate")
         self._fps.setRange(1, 60)
         self._fps.setTracking(False)
         self._fps.setToolTip(
@@ -1471,7 +1600,221 @@ class PropertiesPanel(QWidget):
 
     # ── public ─────────────────────────────────────────────────────────────────
 
+    def _show_preview(self):
+        if self._frames is None or not self._camera_id:
+            return
+        if self._preview is None:
+            self._preview = ShotPreview(self, self._frames)
+        self._preview.present(self._camera_id, self._name.text())
+
+    def _show_outputs(self):
+        group = self._outputs_group
+        if not group._expanded:
+            group._toggle.click()
+        QTimer.singleShot(0, self, lambda: self._scroll.ensureWidgetVisible(group, 0, 12))
+
+    def _open_camera_setup(self):
+        from pathlib import Path
+
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QDesktopServices
+
+        companion = Path("/Applications/AutoPTZ Cameras.app")
+        if companion.is_dir() and QDesktopServices.openUrl(QUrl.fromLocalFile(str(companion))):
+            return
+        QMessageBox.information(
+            self,
+            "Set up Mac webcams",
+            "Install the signed AutoPTZ Cameras companion in Applications on macOS 13 or newer. "
+            "Open it, choose Enable webcams and allow the camera extension in System Settings. "
+            "Then turn on Create webcam for each shot.\n\n"
+            "Share in a browser works without the companion or OBS.",
+        )
+
+    def _used_unity_devices(self) -> set[str]:
+        devices = set()
+        for cid in self._client.cameraModel.camera_ids():
+            if cid == self._camera_id:
+                continue
+            ptz = self._client.getCameraConfig(cid).get("ptz", {})
+            if ptz.get("native_camera_out") and ptz.get("unity_device"):
+                devices.add(ptz["unity_device"].casefold())
+        return devices
+
+    def _show_unity_devices(self, on: bool):
+        from autoptz.engine.pipeline.native_camera import unity_devices
+
+        self._output_form.setRowVisible(self._unity, on)
+        if not on:
+            return
+        used = self._used_unity_devices()
+        saved = self._unity.currentText()
+        choices = [name for name in unity_devices() if name.casefold() not in used]
+        self._unity.clear()
+        self._unity.addItems(choices)
+        if self._loading or (saved and saved.casefold() not in used):
+            self._unity.setEditText(saved)
+
+    def _build_outputs(self) -> CollapsibleGroup:
+        output = CollapsibleGroup(
+            QCoreApplication.translate("PropertiesPanel", "Outputs"), expanded=False
+        )
+        self._outputs_group = output
+        pf = _form()
+        hint = QLabel(
+            QCoreApplication.translate(
+                "PropertiesPanel",
+                "OBS is optional. The clean preview works without any output. Share one framed shot with the apps you choose.",
+            )
+        )
+        hint.setWordWrap(True)
+        self._muted_captions.append(hint)
+        pf.addRow(hint)
+        pf.addRow(
+            section_label(QCoreApplication.translate("PropertiesPanel", "Webcam for video apps"))
+        )
+        windows = sys.platform == "win32"
+        self._native_out = self._option(
+            "Use Unity Capture" if windows else "Create webcam",
+            "Choose this source as a local webcam in a meeting or video app. Sends clean video at up to 720p, 30 fps. Other apps with camera access can see it.",
+        )
+        self._check_row(pf, self._native_out)
+        if windows:
+            self._unity = QComboBox()
+            self._unity.setEditable(True)
+            self._unity.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+            self._unity.lineEdit().setPlaceholderText(
+                QCoreApplication.translate("PropertiesPanel", "Choose or enter device")
+            )
+            self._unity.lineEdit().setMaxLength(128)
+            self._unity.lineEdit().editingFinished.connect(self._schedule)
+            self._unity.activated.connect(self._schedule)
+            pf.addRow(QCoreApplication.translate("PropertiesPanel", "Device"), self._unity)
+            self._native_out.toggled.connect(
+                lambda on: None if self._loading else self._show_unity_devices(on)
+            )
+        self._native_status = QLabel()
+        self._native_status.setTextFormat(Qt.TextFormat.PlainText)
+        self._native_status.setWordWrap(True)
+        self._muted_captions.append(self._native_status)
+        pf.addRow(self._native_status)
+        if sys.platform == "darwin":
+            self._setup_webcams = QPushButton(
+                QCoreApplication.translate("PropertiesPanel", "Set up Mac webcams…")
+            )
+            self._setup_webcams.clicked.connect(self._open_camera_setup)
+            pf.addRow(self._setup_webcams)
+        self._native_out.toggled.connect(lambda: self._refresh_route())
+        pf.addRow(section_label(QCoreApplication.translate("PropertiesPanel", "Local link")))
+        self._browser_out = self._option(
+            QCoreApplication.translate("PropertiesPanel", "Share in a browser"),
+            "Open on this computer in a browser or OBS Browser Source. Each live shot needs extra JPEG encoding while viewed. Keep the link private.",
+        )
+        self._check_row(pf, self._browser_out)
+        self._copy_link = QPushButton(
+            QCoreApplication.translate("PropertiesPanel", "Copy local link")
+        )
+        self._copy_link.clicked.connect(self._copy_browser_link)
+        self._browser_status = QLabel()
+        self._browser_status.setWordWrap(True)
+        self._browser_status.setTextFormat(Qt.TextFormat.PlainText)
+        pf.addRow(self._copy_link)
+        pf.addRow(self._browser_status)
+        self._browser_out.toggled.connect(self._refresh_browser)
+        self._vcam_out = self._option(
+            "Use existing loopback"
+            if sys.platform.startswith("linux")
+            else "Use OBS Virtual Camera",
+            "Uses the first available v4l2loopback device. Use Create webcam for separate devices."
+            if sys.platform.startswith("linux")
+            else "Requires the OBS virtual camera driver. Only one source can use it at a time. Switching here moves that output. Leave OBS’s own virtual camera stopped.",
+        )
+        self._output_status = QLabel()
+        self._output_status.setWordWrap(True)
+        pf.addRow(section_label(QCoreApplication.translate("PropertiesPanel", "Network")))
+        self._ndi_out = self._option(
+            QCoreApplication.translate("PropertiesPanel", "Share via NDI"),
+            "Publishes video to receivers on your network. Use a different name for each camera. Leave off for local browser links.",
+        )
+        self._check_row(pf, self._ndi_out)
+        self._ndi_name = QLineEdit()
+        self._ndi_name.editingFinished.connect(self._schedule)
+        self._output_form = pf
+        self._ndi_out.toggled.connect(
+            lambda on: self._output_form.setRowVisible(self._ndi_name, on)
+        )
+        pf.addRow(QCoreApplication.translate("PropertiesPanel", "Feed name"), self._ndi_name)
+        pf.addRow(section_label(QCoreApplication.translate("PropertiesPanel", "Existing driver")))
+        self._check_row(pf, self._vcam_out)
+        pf.addRow(self._output_status)
+        output.add_widget(_wrap(pf))
+        return output
+
+    def _refresh_route(self, live=None):
+        routes = []
+        if hasattr(self, "_setup_webcams"):
+            ready = native_status(live) in {"Sending", "Waiting for a reader"}
+            self._setup_webcams.setVisible(not (ready and self._native_out.isChecked()))
+        if self._native_out.isChecked():
+            status = native_status(live)
+            if sys.platform == "win32" and not self._unity.currentText().strip():
+                status = "Choose an unused Unity Capture device"
+            fps = getattr(live, "native_camera_fps", 0.0)
+            if status == "Sending" and fps > 0:
+                status = f"Sending {fps:.1f} fps"
+            routes.append(f"Webcam · {status}")
+            label = getattr(live, "native_camera_name", "")
+            self._native_status.setText(f"{label} · {status}" if label else status)
+        elif sys.platform == "darwin":
+            self._native_status.setText(
+                QCoreApplication.translate(
+                    "PropertiesPanel",
+                    "One per source. Requires AutoPTZ Cameras on macOS 13 or newer.",
+                )
+            )
+        elif sys.platform == "win32":
+            self._native_status.setText(
+                QCoreApplication.translate(
+                    "PropertiesPanel",
+                    "Install Unity Capture and use a different device name for each source.",
+                )
+            )
+        else:
+            self._native_status.setText(
+                QCoreApplication.translate(
+                    "PropertiesPanel", "One per source. Requires v4l2loopback and v4l2loopback-ctl."
+                )
+            )
+        if self._browser_out.isChecked():
+            viewers = getattr(live, "browser_viewers", 0)
+            routes.append(
+                f"Link · {viewers} viewing"
+                if viewers
+                else "Local link · ready"
+                if getattr(live, "browser_port", 0)
+                else "Local link · waiting"
+            )
+        if self._vcam_out.isChecked():
+            state = getattr(live, "virtual_camera_state", "off")
+            driver = "Loopback" if sys.platform.startswith("linux") else "OBS webcam"
+            routes.append(
+                driver
+                if state == "active"
+                else f"{driver} · " + ("unavailable" if state == "unavailable" else "waiting")
+            )
+        if self._ndi_out.isChecked():
+            routes.append("NDI")
+        summary = " · ".join(routes) or "Preview only"
+        if summary != self._route.text():
+            self._route.setText(summary)
+
     def set_camera(self, camera_id: str) -> None:
+        if self._preview is not None and self._camera_id != camera_id:
+            self._preview.close()
+        self._finish_adjustment()
+        if self._push_timer.isActive():
+            self._push_timer.stop()
+            self._push()
         self._camera_id = camera_id or ""
         self._empty.setVisible(not self._camera_id)
         self._scroll.setVisible(bool(self._camera_id))
@@ -1492,7 +1835,7 @@ class PropertiesPanel(QWidget):
             tr = cfg.get("tracking", {}) or {}
             pz = cfg.get("ptz", {}) or {}
             self._name.setText(cfg.get("name", ""))
-            self._source_type.setText(src.get("type", "—"))
+            self._source_type.setText(src.get("source_label") or str(src.get("type", "—")).upper())
             # Long addresses (NDI names / RTSP URLs) are elided with the full
             # value on the tooltip so they can never widen the form.
             self._set_caption(self._address, _short(src.get("address", "")))
@@ -1509,6 +1852,7 @@ class PropertiesPanel(QWidget):
             self._detect_interval.setValue(int(tr.get("detect_interval", 1) or 1))
             _set_combo_data(self._tracking_mode, tr.get("tracking_mode", "stable"))
             _set_combo(self._tracker, tr.get("tracker", "botsort"))
+            self._distant_people.setChecked(bool(tr.get("distant_people", False)))
             # Framing: read ``tracking.framing``; fall back to a legacy ``aim_region``
             # key from older configs so the selection migrates instead of resetting.
             _set_combo_data(
@@ -1518,14 +1862,71 @@ class PropertiesPanel(QWidget):
             self._ignore_arms.setChecked((tr.get("aim_body_mode") or "torso") == "torso")
             self._group_framing.setChecked(bool(tr.get("group_framing", False)))
             backend = pz.get("backend", "auto")
-            is_center_stage = backend == "digital"
-            self._center_stage.setChecked(is_center_stage)
-            _set_combo(self._backend, "auto" if is_center_stage else backend)
-            self._backend.setEnabled(not is_center_stage)
-            self._ptz_address.setText(pz.get("address") or "")
-            _set_combo(self._visca_transport, pz.get("visca_transport", "tcp"))
+            digital = backend == "digital"
+            selected = (
+                self._center_stage
+                if digital
+                else self._hybrid
+                if pz.get("hybrid_framing", False)
+                else self._ptz_only
+            )
+            selected.setChecked(True)
+            _set_combo_data(self._backend, pz.get("motor_backend", "auto") if digital else backend)
+            self._digital_zoom.setChecked(pz.get("digital_auto_zoom", True))
+            self._guide.setChecked(pz.get("framing_guide", False))
+            self._movement_zones.setChecked(pz.get("show_movement_zones", False))
+            with QSignalBlocker(self._zone_editor):
+                self._zone_editor.setCurrentIndex(0)
+            self._zone_mode = not digital
+            self._zone_draft = {
+                True: (
+                    round(100 * pz.get("safe_zone_w", 0.15)),
+                    round(100 * pz.get("safe_zone_h", 0.22)),
+                    pz.get("safe_zone_enabled", True),
+                ),
+                False: (
+                    round(100 * pz.get("crop_zone_w", 0.08)),
+                    round(100 * pz.get("crop_zone_h", 0.08)),
+                    pz.get("crop_zone_enabled")
+                    if pz.get("crop_zone_enabled") is not None
+                    else (pz.get("safe_zone_enabled", True) or pz.get("hybrid_framing", False)),
+                ),
+            }
+            self._zone.setChecked(self._zone_draft[not digital][2])
+            self._portrait.setChecked(pz.get("head_framing", False))
+            self._headroom.setValue(round(100 * pz.get("headroom", 0.11)))
+            self._shot_x.setValue(round(100 * pz.get("shot_x", 0.5)))
+            self._shot_height.setValue(round(100 * pz.get("shot_height", 0)))
+            self._guide_w.setValue(self._zone_draft[not digital][0])
+            self._guide_h.setValue(self._zone_draft[not digital][1])
+            self._endpoint.load(
+                self._backend.currentData(), pz.get("address") or "", src.get("address", "")
+            )
+            self._protocols = {
+                "visca_ip": pz.get("visca_transport", "tcp"),
+                "visca_direct": pz.get("direct_transport", "tcp"),
+            }
+            _set_combo_data(
+                self._visca_transport, self._protocols.get(self._backend.currentData(), "tcp")
+            )
             self._ptz_baud.setCurrentText(str(pz.get("baud", 9600)))
             self._auto_zoom.setChecked(bool(pz.get("auto_zoom", False)))
+            self._on_center_stage_toggled()
+            limit = float(pz.get("digital_max_zoom", 0))
+            if self._zoom_limit.findData(limit) < 0:
+                self._zoom_limit.addItem(f"Up to {limit:g}×", limit)
+            self._zoom_limit.setCurrentIndex(self._zoom_limit.findData(limit))
+            self._ndi_name.setText(pz.get("ndi_output_name", ""))
+            self._ndi_name.setPlaceholderText("AutoPTZ " + self._name.text())
+            self._output_form.setRowVisible(self._ndi_name, bool(pz.get("ndi_out", False)))
+
+            self._native_out.setChecked(bool(pz.get("native_camera_out")))
+            if sys.platform == "win32":
+                self._unity.clear()
+                self._unity.setEditText(pz.get("unity_device", ""))
+                self._show_unity_devices(self._native_out.isChecked())
+            self._browser_out.setChecked(bool(pz.get("browser_out")))
+            self._refresh_browser()
             self._vcam_out.setChecked(bool(pz.get("vcam_out", False)))
             self._ndi_out.setChecked(bool(pz.get("ndi_out", False)))
             self._refresh_presets()
@@ -1543,6 +1944,8 @@ class PropertiesPanel(QWidget):
             self._loading = False
         self._refresh_cost_chips()
         self._refresh_reid_gating()
+        self._update_effective_detection()
+        self._update_tracking_state_row()
 
     def _refresh_reid_gating(self) -> None:
         """Grey Mode▸Stable when the global ReID feature is off, and caption why.
@@ -1557,11 +1960,7 @@ class PropertiesPanel(QWidget):
         if item is not None:
             item.setEnabled(reid_on)
             item.setToolTip(
-                ""
-                if reid_on
-                else QCoreApplication.translate(
-                    "PropertiesPanel", "Enable ReID in Services to use Stable"
-                )
+                "" if reid_on else "Turn on Recover after crossings in Services to use Stable"
             )
             item.setData(QColor(T.CURRENT.text), Qt.ItemDataRole.ForegroundRole)
             item.setData(QColor(T.CURRENT.surface), Qt.ItemDataRole.BackgroundRole)
@@ -1580,8 +1979,7 @@ class PropertiesPanel(QWidget):
             self._mode_caption.setText(
                 QCoreApplication.translate(
                     "PropertiesPanel",
-                    "Stable needs the ReID feature (off in Services) — acting as "
-                    "Responsive until it's turned on.",
+                    "Using Responsive. Turn on Recover after crossings in Services to use Stable.",
                 )
             )
             self._mode_caption.setVisible(True)
@@ -1589,11 +1987,58 @@ class PropertiesPanel(QWidget):
             self._mode_caption.clear()
             self._mode_caption.setVisible(False)
 
+    def _begin_adjustment(self) -> None:
+        self._dragging_value = True
+        self._push_timer.stop()
+
+    def _preview_guide(self) -> None:
+        if self._loading or not self._dragging_value:
+            return
+        rec = _safe(lambda: self._client.cameraModel.get_record(self._camera_id), None)
+        if not rec or not rec.camera_config:
+            return
+        zone = "safe_zone_" if self._zone_mode else "crop_zone_"
+        slider = self.sender()
+        tuning_zone = isinstance(slider, ValueSlider) and slider.parentWidget() in (
+            self._width_field,
+            self._zone_height_field,
+        )
+        rec.guide_preview = rec.camera_config.ptz.model_copy(
+            update={
+                "framing_guide": True,
+                "show_movement_zones": self._movement_zones.isChecked() or tuning_zone,
+                # During a drag isolate the boundary being edited on the monitor.
+                **(
+                    {"crop_zone_enabled" if self._zone_mode else "safe_zone_enabled": False}
+                    if tuning_zone
+                    else {}
+                ),
+                "head_framing": self._portrait.isChecked(),
+                "headroom": self._headroom.value() / 100,
+                "shot_x": self._shot_x.value() / 100,
+                "shot_height": self._shot_height.value() / 100,
+                zone + "enabled": self._zone.isChecked(),
+                zone + "w": self._guide_w.value() / 100,
+                zone + "h": self._guide_h.value() / 100,
+            }
+        )
+
+    def _finish_adjustment(self) -> None:
+        if self._dragging_value:
+            self._dragging_value = False
+            rec = _safe(lambda: self._client.cameraModel.get_record(self._camera_id), None)
+            if rec:
+                rec.guide_preview = None
+            if not self._loading:
+                self._push_timer.stop()
+                self._push()
+
     def _schedule(self) -> None:
         if self._loading or not self._camera_id:
             return
         self._refresh_cost_chips()
-        self._push_timer.start()
+        if not self._dragging_value:
+            self._push_timer.start()
 
     def _refresh_overlay_boxes(self) -> None:
         """Mirror the global overlay flags into the checkboxes (e.g. View-menu toggle)."""
@@ -1610,10 +2055,258 @@ class PropertiesPanel(QWidget):
         tip = _tr(tracker_tip) if tracker_tip else _cost_help("tracker")
         self._tracker.setToolTip(tip)
 
-    def _on_center_stage_toggled(self, on: bool) -> None:
-        """Center Stage overrides the transport — grey the Advanced backend picker."""
-        self._backend.setEnabled(not on)
+    def _on_center_stage_toggled(self, *_: object) -> None:
+        motor = not self._center_stage.isChecked()
+        crop = not self._ptz_only.isChecked()
+        wide = crop and self._zoom_limit.currentData() == 1
+        self._motor_section.setVisible(motor)
+        self._backend.setEnabled(motor)
+        mode = self._backend.currentData()
+        if not self._loading:
+            previous = self._endpoint.mode
+            if previous != mode:
+                if previous in self._protocols:
+                    self._protocols[previous] = self._visca_transport.currentData()
+                with QSignalBlocker(self._visca_transport):
+                    _set_combo_data(self._visca_transport, self._protocols.get(mode, "tcp"))
+            self._endpoint.switch(mode)
+        usb = mode == "visca_usb"
+        self._connection_form.setRowVisible(
+            self._protocol_row, mode in ("visca_ip", "visca_direct")
+        )
+        self._addr_label.setText("Serial port" if usb else "Address")
+        tip = (
+            "Select the camera's USB serial adapter or enter its port. A webcam cable alone may only carry video."
+            if usb
+            else "Choose the host from the video source or enter host:port. The video and control ports can differ. Auto can discover NDI and USB control with a blank address."
+        )
+        self._addr_tip.set_help(tip)
+        self._endpoint.setToolTip(tip)
+        self._ptz_address.setPlaceholderText(
+            "Select or enter port"
+            if usb
+            else "Auto-detect"
+            if mode == "auto"
+            else "Choose host or type address"
+        )
+        for widget in (self._addr_row, self._addr_label):
+            widget.setVisible(mode != "ndi")
+        for widget in (self._baud_label, self._baud_row):
+            widget.setVisible(usb)
+        self._crop_section.setVisible(crop)
+        self._wide_hint.setVisible(wide)
+        self._digital_zoom.setEnabled(not wide)
+        self._zoom_label.setText("Zoom limit" if self._digital_zoom.isChecked() else "Fixed zoom")
+        self._lens_section.setVisible(motor)
+        self._shot_form.setRowVisible(self._head_field, self._portrait.isChecked())
+        self._shot_form.setRowVisible(
+            self._height_field, crop and not wide and not self._portrait.isChecked()
+        )
+        self._zone_section.setVisible(motor or not wide)
+        self._guide.setEnabled(motor or not wide)
+        self._guide_caption.setText(
+            "Full view leaves no room to crop."
+            if not motor and wide
+            else "The pointer marks where the top of the head should sit. The line shows the requested gap above it."
+            if self._portrait.isChecked()
+            else "The pointer marks where the tracking dot should sit. The dot moves with the person."
+        )
+        self._guide_caption.setVisible(self._guide.isChecked())
+        self._x_field.setEnabled(motor or not wide)
+        self._portrait.setEnabled(motor or not wide)
+        self._head_field.setEnabled(motor or not wide)
+        dual = self._hybrid.isChecked() and not wide
+        self._zone_form.setRowVisible(self._zone_editor, dual)
+        if not dual:
+            with QSignalBlocker(self._zone_editor):
+                self._zone_editor.setCurrentIndex(0)
+        self._select_zone(self._zone_editor.currentIndex())
+        rec = _safe(lambda: self._client.cameraModel.get_record(self._camera_id), None)
+        source = self._cfg.get("source", {}).get("type", "")
+        for index in range(self._backend.count()):
+            option = self._backend.itemData(index)
+            self._backend.setItemData(
+                index,
+                motor_advice(
+                    option,
+                    source,
+                    self._visca_transport.currentData() == "udp"
+                    if option == mode
+                    else self._protocols.get(option) == "udp",
+                ),
+                Qt.ItemDataRole.ToolTipRole,
+            )
+        self._refresh_connection(
+            getattr(rec, "telemetry", None)
+            if getattr(self._client, "engineRunning", False)
+            else None
+        )
         self._schedule()
+
+    def _select_zone(self, index: int) -> None:
+        """Switch the editor without switching the camera or sending a command."""
+        crop = not self._ptz_only.isChecked() and self._zoom_limit.currentData() != 1
+        motor = not self._center_stage.isChecked()
+        edit_motor = motor and not (crop and index == 1)
+        if not self._loading and self._zone_mode != edit_motor:
+            self._zone_draft[self._zone_mode] = (
+                self._guide_w.value(),
+                self._guide_h.value(),
+                self._zone.isChecked(),
+            )
+            self._zone_mode = edit_motor
+            width, height, enabled = self._zone_draft[edit_motor]
+            self._loading = True
+            try:
+                self._guide_w.setValue(width)
+                self._guide_h.setValue(height)
+            finally:
+                self._loading = False
+            with QSignalBlocker(self._zone):
+                self._zone.setChecked(enabled)
+        self._zone.setText(
+            "Hold camera for small movements" if edit_motor else "Hold crop for small movements"
+        )
+        enabled = self._zone.isChecked()
+        for field in (self._width_field, self._zone_height_field):
+            self._zone_form.setRowVisible(field, enabled)
+
+        def status(key):
+            on = enabled if key == edit_motor else self._zone_draft.get(key, (0, 0, False))[2]
+            return "" if on else " (off)"
+
+        lines = []
+        shape = self._cfg.get("ptz", {}).get("safe_zone_roundness", 1)
+        label = "oval" if shape == 1 else "rectangle" if shape == 0 else "rounded zone"
+        if crop:
+            lines.append(f"Cyan {label} · crop stays still inside" + status(False))
+        if motor:
+            lines.append(f"Gold {label} · motor stays still inside" + status(True))
+            if crop and not status(True):
+                lines.append("Gold moves on screen as the crop slides across the camera view.")
+        self._zone_key.setText("\n".join(lines))
+        self._zone_key.setVisible(self._movement_zones.isChecked())
+        self._zone_hint.setText(
+            "Custom motor zone off. The camera keeps a small central tolerance."
+            if edit_motor and not enabled
+            else "Crop hold is off. The crop still glides."
+            if not enabled
+            else "Size uses the full sensor. The motor zone includes 25% extra travel to prevent repeated starts. The camera can keep moving until settled."
+            if edit_motor
+            else "Size uses the cropped picture. Small shifts inside the zone are ignored. Frame edges can limit placement."
+        )
+
+    def _refresh_pose_hint(self, live) -> None:
+        features = _safe(lambda: self._client.features(), {}) or {}
+        pose = next(
+            (row for row in getattr(live, "runtime_services", ()) if row.key == "pose"), None
+        )
+        if not features.get("detection", True):
+            reason = "Turn on Find people in Services first."
+        elif not features.get("pose", True):
+            reason = "Body framing is off in Services. Using the person box."
+        elif pose and pose.state in {"failed", "disabled"}:
+            reason = "Body framing unavailable. Check the pose model in Manage Models. Using the person box."
+        else:
+            reason = ""
+        self._ignore_arms.setEnabled(not reason)
+        self._pose_hint.setText(
+            reason or "Face aims near the head. Recognize faces is only needed for names."
+        )
+        self._pose_hint.setVisible(bool(reason) or self._framing.currentData() == "face")
+
+    def _refresh_connection(self, tel=None):
+        mode = self._backend.currentData()
+        current = getattr(getattr(tel, "ptz", None), "backend", "")
+        linked = (
+            self._backend.isEnabled()
+            and current in {"visca_usb", "visca_ip", "visca_direct", "onvif", "ndi"}
+            and mode in ("auto", current)
+        )
+        if self._hybrid.isChecked() and not linked and self._zoom_limit.currentData() == 1:
+            self._mode_hint.setText(
+                QCoreApplication.translate(
+                    "PropertiesPanel",
+                    "Motor disconnected and Full view selected. Increase digital zoom or connect a motor to follow.",
+                )
+            )
+        elif self._hybrid.isChecked() and not linked:
+            self._mode_hint.setText(
+                QCoreApplication.translate(
+                    "PropertiesPanel", "Motor disconnected. Only the crop can follow."
+                )
+            )
+        elif self._ptz_only.isChecked() and not linked:
+            self._mode_hint.setText(
+                QCoreApplication.translate(
+                    "PropertiesPanel",
+                    "Connect a motor under PTZ connection to move the camera. The guide is a preview.",
+                )
+            )
+        else:
+            selected = self._follow_mode.checkedButton()
+            self._mode_hint.setText(selected.toolTip() if selected else "")
+        self._lens_hint.setVisible(not linked)
+        self._auto_zoom.setEnabled(linked or self._auto_zoom.isChecked())
+        self._manual.setVisible(linked)
+        self._motor_pad.setVisible(linked)
+        self._motor_presets.setVisible(linked)
+        udp = self._visca_transport.currentData() == "udp"
+        source = self._cfg.get("source", {}).get("type", "")
+        limits = self._cfg.get("ptz", {}).get("soft_limits")
+        self._network_hint.setVisible(mode != "visca_usb" and (mode != "auto" or source != "usb"))
+        self._motor_advice.setText(
+            "Direct cannot enforce travel limits. Choose VISCA IP · Traditional with position feedback."
+            if mode == "visca_direct" and limits is not None
+            else motor_advice(mode, source, udp)
+        )
+        self._backend.model().item(self._backend.findData("visca_direct")).setEnabled(
+            limits is None
+        )
+        if linked and getattr(tel.ptz, "limits_waiting", False):
+            message = "Auto movement paused. Travel limits need a camera that reports position."
+        elif linked and getattr(tel.ptz, "network_transport", "") == "udp":
+            message = f"{transport_label(mode, tel, 'udp')} · camera response unverified"
+        elif linked:
+            message = f"Connected · {transport_label(mode, tel)}"
+        else:
+            message = "No active control" if tel else "Waiting for video"
+        self._motor_state.setText(message)
+
+    def _refresh_browser(self, *_):
+        on = self._browser_out.isChecked()
+        self._copy_link.setVisible(on)
+        self._browser_status.setVisible(on)
+        self._copy_link.setEnabled(False)
+        self._browser_status.setText(
+            QCoreApplication.translate("PropertiesPanel", "Start the camera to get a local link.")
+        )
+
+    def _copy_browser_link(self):
+        from PySide6.QtWidgets import QApplication
+
+        from autoptz.engine.pipeline.obs_browser import browser_url
+
+        rec = self._client.cameraModel.get_record(self._camera_id)
+        port = getattr(getattr(rec, "telemetry", None), "browser_port", 0)
+        key = self._cfg.get("ptz", {}).get("browser_key")
+        if port and key and self._browser_out.isChecked():
+            QApplication.clipboard().setText(browser_url(key, port))
+            self._copy_link.setText(QCoreApplication.translate("PropertiesPanel", "Link copied"))
+            QTimer.singleShot(
+                1800,
+                self,
+                lambda: self._copy_link.setText(
+                    QCoreApplication.translate("PropertiesPanel", "Copy local link")
+                ),
+            )
+
+    def _auto_rate(self) -> None:
+        self._quality.setCurrentText("auto")
+        self._detect_interval.setValue(1)
+        self._push_timer.stop()
+        self._push()
+        self._update_effective_detection()
 
     def _refresh_cost_chips(self) -> None:
         di = self._detect_interval.value()
@@ -1625,7 +2318,7 @@ class PropertiesPanel(QWidget):
     def _push(self) -> None:
         if not self._camera_id or not self._cfg:
             return
-        cfg = dict(self._cfg)
+        cfg = dict(_safe(lambda: self._client.getCameraConfig(self._camera_id), None) or self._cfg)
         cfg.setdefault("source", {})
         cfg["source"] = dict(cfg["source"])
         cfg.setdefault("tracking", {})
@@ -1641,6 +2334,7 @@ class PropertiesPanel(QWidget):
         cfg["tracking"]["detect_interval"] = self._detect_interval.value()
         cfg["tracking"]["tracking_mode"] = self._tracking_mode.currentData() or "stable"
         cfg["tracking"]["tracker"] = self._tracker.currentText()
+        cfg["tracking"]["distant_people"] = self._distant_people.isChecked()
         # The single Framing control drives both aim and zoom. The worker reads
         # ``tracking.framing`` for aim; the PTZ controller reads ``ptz.zoom_framing``
         # for zoom, so mirror the value there too (zoom_framing also offers a "wide"
@@ -1651,11 +2345,50 @@ class PropertiesPanel(QWidget):
             "torso" if self._ignore_arms.isChecked() else "full_silhouette"
         )
         cfg["tracking"]["group_framing"] = self._group_framing.isChecked()
-        cfg["ptz"]["backend"] = (
-            "digital" if self._center_stage.isChecked() else self._backend.currentText()
+        hybrid = self._hybrid.isChecked()
+        motor = self._backend.currentData() or "auto"
+        pz = cfg["ptz"]
+        pz["motor_backend"] = motor
+        pz["backend"] = "digital" if self._center_stage.isChecked() else motor
+        pz["hybrid_framing"] = hybrid
+        pz["digital_auto_zoom"] = self._digital_zoom.isChecked()
+        pz["framing_guide"] = self._guide.isChecked()
+        pz["show_movement_zones"] = self._movement_zones.isChecked()
+        pz["head_framing"] = self._portrait.isChecked()
+        if round(100 * pz.get("headroom", 0.11)) != self._headroom.value():
+            pz["headroom"] = self._headroom.value() / 100
+        self._zone_draft[self._zone_mode] = (
+            self._guide_w.value(),
+            self._guide_h.value(),
+            self._zone.isChecked(),
         )
+        for is_motor, (width, height, enabled) in self._zone_draft.items():
+            zone = "safe_zone_" if is_motor else "crop_zone_"
+            pz[zone + "enabled"] = enabled
+            for key, value in ((zone + "w", width), (zone + "h", height)):
+                if round(pz.get(key, 0) * 100) != value:
+                    pz[key] = value / 100
+        if round(100 * pz.get("shot_x", 0.5)) != self._shot_x.value():
+            pz["shot_x"] = self._shot_x.value() / 100
+        if round(100 * pz.get("shot_height", 0)) != self._shot_height.value():
+            pz["shot_height"] = self._shot_height.value() / 100
+        pz["native_camera_out"] = self._native_out.isChecked()
+        if sys.platform == "win32":
+            device = self._unity.currentText().strip()
+            if self._native_out.isChecked() and device.casefold() in self._used_unity_devices():
+                device = ""
+                self._unity.setEditText("")
+            pz["unity_device"] = device
+        pz["browser_out"] = self._browser_out.isChecked()
+        if pz["browser_out"] and not pz.get("browser_key"):
+            import secrets
+
+            pz["browser_key"] = secrets.token_hex(16)
+        if motor in self._protocols:
+            self._protocols[motor] = self._visca_transport.currentData() or "tcp"
+        pz["visca_transport"] = self._protocols["visca_ip"]
+        pz["direct_transport"] = self._protocols["visca_direct"]
         cfg["ptz"]["address"] = self._ptz_address.text().strip() or None
-        cfg["ptz"]["visca_transport"] = self._visca_transport.currentText()
         try:
             cfg["ptz"]["baud"] = int(str(self._ptz_baud.currentText()).strip())
         except (TypeError, ValueError):
@@ -1663,11 +2396,14 @@ class PropertiesPanel(QWidget):
         cfg["ptz"]["auto_zoom"] = self._auto_zoom.isChecked()
         cfg["ptz"]["vcam_out"] = self._vcam_out.isChecked()
         cfg["ptz"]["ndi_out"] = self._ndi_out.isChecked()
+        cfg["ptz"]["ndi_output_name"] = self._ndi_name.text().strip()
+        cfg["ptz"]["digital_max_zoom"] = float(self._zoom_limit.currentData() or 0)
         cfg["ptz"]["zoom_framing"] = framing
         # Advanced PTZ internals are no longer normal-user controls. Preserve any
         # saved legacy values from ``_cfg``; do not rewrite speed/gain/dead-zone
         # fields during ordinary PropertiesPanel saves.
         self._cfg = cfg
+        self._refresh_route()
         try:
             self._client.updateCameraConfig(self._camera_id, json.dumps(cfg))
         except Exception:  # noqa: BLE001
@@ -1695,52 +2431,54 @@ class PropertiesPanel(QWidget):
         except Exception:  # noqa: BLE001
             log.debug("setTargetFps failed", exc_info=True)
 
-    def _on_telemetry(self) -> None:
-        """Per-tick UI refresh driven by ``telemetryUpdated``."""
+    def _on_telemetry(self, camera_id: str = "") -> None:
+        if camera_id and camera_id != self._camera_id:
+            return
+        now = time.monotonic()
+        if camera_id and now - getattr(self, "_last_refresh", 0.0) < 0.2:
+            return
+        self._last_refresh = now
         self._update_measured_fps()
         self._update_effective_detection()
-        self._update_tracking_state_row()
         self._sync_track_state()
+        self._update_tracking_state_row()
 
     def _update_tracking_state_row(self) -> None:
-        """Echo the live tracking state + degradation reason (R-6, text form).
-
-        Reuses the same record/telemetry lookup as
-        ``_update_effective_detection`` — no new refresh path, just two more
-        rows fed by the tick that's already firing.  Hidden when there's
-        nothing to say (idle / no telemetry yet), same convention as the
-        Detection section's effective-value rows.
-        """
+        """Keep one stable status line under the target settings. Explain scan changes below."""
         if not self._camera_id:
             return
         rec = _safe(lambda: self._client.cameraModel.get_record(self._camera_id), None)
         status = _safe(lambda: rec.tracking_status_as_dict(), {}) if rec is not None else {}
         state = str(status.get("state", "") or "")
-        if state and state != "idle":
+        features = _safe(lambda: self._client.features(), {}) or {}
+        needed = next(
+            (
+                label
+                for key, label in (("detection", "Find people"), ("tracking", "Follow a person"))
+                if not features.get(key, True)
+            ),
+            None,
+        )
+        # A stop action must remain usable even when a service is disabled.
+        self._track_btn.setEnabled(not needed or self._track_btn.isChecked())
+        if needed:
+            self._set_caption(self._track_state, f"Turn on {needed} in Services.")
+        elif state and state != "idle":
             headline = str(status.get("headline", "") or "") or state.capitalize()
             self._set_caption(
                 self._track_state,
-                QCoreApplication.translate("PropertiesPanel", "State: {headline} ({state})").format(
-                    headline=headline, state=state
-                ),
+                f"{state.capitalize()} · {headline}" if headline.lower() != state else headline,
             )
         else:
-            self._set_caption(self._track_state, "")
+            self._set_caption(self._track_state, "Click a person in the preview to follow them.")
 
         qs = _safe(lambda: rec.quality_state_as_dict(), {}) if rec is not None else {}
         configured = int(qs.get("configured_interval", 1) or 1)
         effective = int(qs.get("detect_interval", configured) or configured)
+        self._track_reason.setVisible(configured > 0 and effective > configured)
         if configured > 0 and effective > configured:
-            multiplier = quality_multiplier(effective, configured)
-            reason = str(qs.get("reason", "") or "") or QCoreApplication.translate(
-                "PropertiesPanel", "Auto quality ladder engaged."
-            )
-            self._set_caption(
-                self._track_reason,
-                QCoreApplication.translate(
-                    "PropertiesPanel", "Degraded ×{multiplier}: {reason}"
-                ).format(multiplier=multiplier, reason=reason),
-            )
+            reason = str(qs.get("reason", "") or "") or cadence(effective)
+            self._set_caption(self._track_reason, reason)
         else:
             self._set_caption(self._track_reason, "")
 
@@ -1783,7 +2521,7 @@ class PropertiesPanel(QWidget):
             if label is not None and label.toolTip():
                 self._set_caption(label, label.toolTip())
 
-    def _update_effective_detection(self) -> None:
+    def _update_effective_detection(self, *_: object) -> None:
         """Echo what the engine is *actually* doing next to the configured values.
 
         When the user picks ``auto`` quality or the engine relaxes the detector
@@ -1796,15 +2534,38 @@ class PropertiesPanel(QWidget):
         tel = getattr(rec, "telemetry", None) if rec is not None else None
         qs = getattr(tel, "quality_state", None) if tel is not None else None
 
+        live = tel if getattr(self._client, "engineRunning", False) else None
+        self._refresh_connection(live)
+        self._refresh_pose_hint(live)
+        self._refresh_route(live)
+        if self._browser_out.isChecked():
+            port = getattr(live, "browser_port", 0)
+            pz = self._cfg.get("ptz", {})
+            self._copy_link.setEnabled(bool(port and pz.get("browser_key")))
+            self._browser_status.setText(
+                f"Browser or OBS · {pz.get('digital_output_w', 1280)} × {pz.get('digital_output_h', 720)} · {getattr(live, 'browser_viewers', 0)} viewing"
+                if port
+                else "Waiting for camera. Start video to get a link."
+            )
+        configured = self._backend.currentData() if self._backend.isEnabled() else "digital"
+        self._control_status.setText(
+            ("Crop + " if self._hybrid.isChecked() else "")
+            + transport_label(configured, live, self._visca_transport.currentData())
+        )
+        state = getattr(live, "virtual_camera_state", "off")
+        if state == "active":
+            self._output_status.setText(
+                f"{getattr(live, 'virtual_camera_fps', 0):.1f} fps sent to driver"
+            )
+        elif state == "unavailable":
+            driver = "v4l2loopback" if sys.platform.startswith("linux") else "the OBS driver"
+            self._output_status.setText(f"Check {driver} and pyvirtualcam")
+        self._output_status.setVisible(state != "off")
         # Quality floor: when "auto", surface the level it's resolving to + why.
         active = str(getattr(qs, "active", "") or "") if qs is not None else ""
         reason = str(getattr(qs, "reason", "") or "") if qs is not None else ""
         if self._quality.currentText() == "auto" and active and active != "auto":
-            self._quality_effective.setText(
-                QCoreApplication.translate("PropertiesPanel", "auto → currently {active}").format(
-                    active=active
-                )
-            )
+            self._quality_effective.setText(cadence(getattr(qs, "detect_interval", 1)))
             self._quality_effective.setToolTip(reason)
             self._quality_effective.setVisible(True)
         else:
@@ -1815,17 +2576,7 @@ class PropertiesPanel(QWidget):
         base = self._detect_interval.value()
         eff = int(getattr(qs, "detect_interval", base) or base) if qs is not None else base
         if eff and eff != base:
-            self._detect_effective.setText(
-                QCoreApplication.translate(
-                    "PropertiesPanel",
-                    "effective: every {count} frames (auto-adjusted under load)",
-                ).format(count=eff)
-                if eff != 1
-                else QCoreApplication.translate(
-                    "PropertiesPanel",
-                    "effective: every frame (auto-adjusted under load)",
-                )
-            )
+            self._detect_effective.setText(f"Scanning every {eff} frames")
             self._detect_effective.setToolTip(reason)
             self._detect_effective.setVisible(True)
         else:
@@ -1869,15 +2620,11 @@ class PropertiesPanel(QWidget):
         # When the camera can't reach the requested rate, say so plainly instead
         # of leaving the operator to wonder why "30" runs at 15.
         if requested >= 1.0 and m < requested * 0.8 and (requested - m) >= 3.0:
-            if self._has_trusted_fps_cap():
-                text += QCoreApplication.translate(
-                    "PropertiesPanel",
-                    " — source tops out near {fps:.0f}; lower the rate or this is the hardware ceiling",
-                ).format(fps=m)
-            else:
-                text += QCoreApplication.translate(
-                    "PropertiesPanel", " — source isn't reaching {fps:.0f} fps"
-                ).format(fps=requested)
+            text += (
+                f" — below target (camera limit {self._fps_cap():.0f} fps)"
+                if self._has_trusted_fps_cap()
+                else f" — source isn't reaching {requested:.0f} fps"
+            )
         self._fps_measured.setText(text)
         # The hardware cap can arrive after load (it rides telemetry); raise the
         # slider's ceiling to the real maximum once it's known.
@@ -1941,6 +2688,7 @@ class PropertiesPanel(QWidget):
 
     def _on_track_toggled(self, on: bool) -> None:
         self._apply_track_label(on)
+        self._update_tracking_state_row()
         if self._loading or not self._camera_id:
             return
         try:
@@ -1950,11 +2698,7 @@ class PropertiesPanel(QWidget):
 
     def _apply_track_label(self, on: bool) -> None:
         """Make the on-state unmistakable: a red ■ Stop Tracking button."""
-        self._track_btn.setText(
-            QCoreApplication.translate("PropertiesPanel", "■  Stop Tracking")
-            if on
-            else QCoreApplication.translate("PropertiesPanel", "Track")
-        )
+        self._track_btn.setText("Stop tracking" if on else "Start tracking")
         self._restyle_track_btn(on)
 
     def _restyle_track_btn(self, on: bool) -> None:

@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import logging
 import time
+from copy import copy
 from typing import Any
 
 from PySide6.QtCore import (
@@ -45,6 +46,7 @@ from PySide6.QtGui import (
     QPixmap,
 )
 from PySide6.QtWidgets import (
+    QApplication,
     QComboBox,
     QHBoxLayout,
     QMenu,
@@ -150,6 +152,12 @@ class CameraTile(QWidget):
         self._client = client
         self._model = client.cameraModel
         self._frames = frame_source
+        self._painted_image = None
+        self._painted_telemetry = None
+        self._press_crop = None
+        self._press_expiry = QTimer(self)
+        self._press_expiry.setSingleShot(True)
+        self._press_expiry.timeout.connect(lambda: setattr(self, "_press_crop", None))
         # Right-click context menu gate.  The normal app keeps it (set/clear
         # target, rename, remove camera); AutoPTZ Mark disables it so the demo
         # viewer can't mutate the throwaway engine via the menu.
@@ -177,6 +185,8 @@ class CameraTile(QWidget):
         # unchanged tile every tick (esp. while idle/no-signal) wastes GUI-thread CPU.
         # ``_dirty`` forces a paint (set on first tick + any explicit state change);
         # ``_last_paint_state`` catches stream/health transitions with no new frame.
+        self._last_help_update = 0.0
+        self.overlay_ms = 0.0
         self._dirty = True
         self._last_paint_state: tuple[bool, str] | None = None
 
@@ -337,7 +347,9 @@ class CameraTile(QWidget):
         self._update_target_button(cur)
 
     def _update_target_button(self, current_id: str = "") -> None:
-        self._target_btn.setText(self._target_button_label())
+        label = self._target_button_label()
+        if self._target_btn.text() != label:
+            self._target_btn.setText(label)
 
     def _show_target_menu(self) -> None:
         menu = QMenu(self._target_btn)
@@ -401,18 +413,16 @@ class CameraTile(QWidget):
         if ident:
             for name, iid in self._target_choices:
                 if iid == ident:
-                    return _format_target_button_label(
-                        name or QCoreApplication.translate("CameraTile", "Person")
-                    )
-            return _format_target_button_label(QCoreApplication.translate("CameraTile", "Person"))
-        track_id = getattr(rec, "target_track_id", None)
-        if track_id is not None:
-            return _format_target_button_label(f"ID {track_id}")
+                    return _format_target_button_label(name or "Person")
+            return _format_target_button_label("Person")
         for t in _tracks(rec):
             if t.get("is_target"):
                 label = t.get("identity") or f"ID {t.get('track_id', '?')}"
                 return _format_target_button_label(str(label))
-        return _format_target_button_label(QCoreApplication.translate("CameraTile", "Anyone"))
+        track_id = getattr(rec, "target_track_id", None)
+        if track_id is not None:
+            return _format_target_button_label(f"ID {track_id}")
+        return _format_target_button_label("Anyone")
 
     def _set_overlay_target(self, ident: str) -> None:
         try:
@@ -507,7 +517,12 @@ class CameraTile(QWidget):
         interval = int(1000 / max(8.0, min(30.0, fps if fps > 0 else 12.0)))
         if interval != self._timer.interval():
             self._timer.setInterval(interval)
-        self._info_badge.set_help(self._compose_perf_tooltip(rec))
+        now = time.monotonic()
+        if now - self._last_help_update >= 0.5:
+            self._info_badge.set_help(self._compose_perf_tooltip(rec))
+            # Reacquisition can change the live ID without a user selection.
+            self._update_target_button()
+            self._last_help_update = now
         # Repaint only when something visible could have changed: a new preview
         # frame, a stream/health transition, or an explicit dirty flag.  Skipping
         # otherwise-identical repaints is the per-tile GUI-thread CPU win.
@@ -521,45 +536,19 @@ class CameraTile(QWidget):
             self.update()
 
     def _compose_perf_tooltip(self, rec: Any) -> str:
-        """Per-stage performance text for the "?" badge.
-
-        Shows capture fps plus the *effective* fps each cumulative stage cost
-        would sustain (capture → +detection → +face), mirroring the operator's
-        mental model of the "30 → 23 → 19 fps" cliff, with the per-stage ms.
-        """
+        """Show independent measurements. Capture and inference overlap."""
         if rec is None:
             return QCoreApplication.translate("CameraTile", "No telemetry yet.")
         tel = getattr(rec, "telemetry", None)
-        cap = float(getattr(rec, "fps", 0.0) or 0.0)
-        ingest = float(getattr(tel, "ingest_ms", 0.0) or 0.0) if tel else 0.0
-        detect = float(getattr(tel, "detect_ms", 0.0) or 0.0) if tel else 0.0
-        face = float(getattr(tel, "face_ms", 0.0) or 0.0) if tel else 0.0
-
-        def eff(total_ms: float) -> str:
-            if total_ms <= 0.0:
-                return "—"
-            f = 1000.0 / total_ms
-            if cap > 0.0:
-                f = min(f, cap)
-            return f"{f:.0f} fps"
-
         lines = [
-            QCoreApplication.translate(
-                "CameraTile", "Capture      {fps:.0f} fps   (ingest {ms:.1f} ms)"
-            ).format(fps=cap, ms=ingest)
-            if cap > 0
-            else QCoreApplication.translate("CameraTile", "Capture      — (no signal)"),
-            QCoreApplication.translate(
-                "CameraTile", "+ Detection  {fps}   (detect {ms:.1f} ms)"
-            ).format(fps=eff(ingest + detect), ms=detect)
-            if detect > 0
-            else QCoreApplication.translate("CameraTile", "+ Detection  — (off / warming up)"),
-            QCoreApplication.translate(
-                "CameraTile", "+ Face       {fps}   (face {ms:.1f} ms)"
-            ).format(fps=eff(ingest + detect + face), ms=face)
-            if face > 0
-            else QCoreApplication.translate("CameraTile", "+ Face       — (off / not yet run)"),
+            f"Capture  {getattr(rec, 'fps', 0) or 0:.1f} fps",
+            f"Tracking  {getattr(tel, 'tracking_fps', 0):.1f} fps",
+            f"Detection  {getattr(tel, 'detector_fps', 0):.1f} passes/s",
+            f"Last face pass  {getattr(tel, 'face_ms', 0):.1f} ms",
+            f"Overlay drawing  {self.overlay_ms:.2f} ms per repaint",
         ]
+        if self.overlay_ms > 2.0:
+            lines.append("Drawing is expensive. Hide unused overlays in View.")
         # Source line: resolution + friendly source kind.
         src = {}
         try:
@@ -581,9 +570,7 @@ class CameraTile(QWidget):
         deg = _degradation_chip_info(rec)
         if deg.get("visible"):
             reason = str(deg.get("tooltip", "") or "").strip()
-            line = QCoreApplication.translate(
-                "CameraTile", "Auto quality: detector cadence relaxed {cadence}"
-            ).format(cadence=deg.get("text"))
+            line = f"Time between person scans {deg.get('text')}"
             lines.append(f"{line} ({reason})" if reason else line)
         return "\n".join(lines)
 
@@ -608,6 +595,10 @@ class CameraTile(QWidget):
 
         # video frame
         img = self._frames.latest_qimage(self.camera_id) if self._frames else None
+        # Keep references to what was actually drawn. The next capture and the
+        # next telemetry update can both arrive before a double click completes.
+        self._painted_image = img
+        self._painted_telemetry = getattr(rec, "telemetry", None)
         if img is not None and not img.isNull():
             iw, ih = max(1, img.width()), max(1, img.height())
             scale = min(w / iw, h / ih)
@@ -627,10 +618,13 @@ class CameraTile(QWidget):
         if not streaming:
             self._paint_no_signal(p, health)
 
+        draw_start = time.perf_counter()
         # HUD overlays (only meaningful once we have a frame/telemetry)
         if rec is not None:
             self._target_label_drawn = False
             self._paint_tracks(p, rec)
+            if streaming:
+                self._paint_framing_guide(p, rec)
             self._paint_name_pill(p, rec)
             self._paint_fps_chip(p, rec)
             # One status surface at a time: when a target label drew at top-left
@@ -644,6 +638,7 @@ class CameraTile(QWidget):
         self._paint_border(p, rec)
         self._paint_selection(p)
         p.end()
+        self.overlay_ms += 0.1 * ((time.perf_counter() - draw_start) * 1000 - self.overlay_ms)
 
     def _paint_no_signal(self, p: QPainter, health: str) -> None:
         p.save()
@@ -859,6 +854,17 @@ class CameraTile(QWidget):
     def _on_overlays_changed(self) -> None:
         self._overlays = self._read_overlays()
         self.update()
+
+    def _paint_framing_guide(self, p: QPainter, rec: Any) -> None:
+        camera = getattr(rec, "camera_config", None)
+        cfg = getattr(rec, "guide_preview", None) or getattr(camera, "ptz", None)
+        if not (
+            getattr(cfg, "framing_guide", False) or getattr(cfg, "show_movement_zones", False)
+        ) or (cfg.backend == "digital" and cfg.digital_max_zoom == 1):
+            return
+        from autoptz.ui.widgets.framing_guides import paint
+
+        paint(p, self._painted_rect, cfg, camera.tracking.framing, getattr(rec, "telemetry", None))
 
     def _paint_tracks(self, p: QPainter, rec: Any) -> None:
         tracks = _tracks(rec)
@@ -1136,20 +1142,27 @@ class CameraTile(QWidget):
         detail_fm = QFontMetrics(detail_font)
         pad_x = 8
         bounds = self._painted_rect if self._painted_rect.isValid() else QRectF(self.rect())
-        max_width = min(360.0, max(120.0, bounds.width() - 16.0))
-        min_width = min(max_width, 180.0)
+        # Keep the face and upper body clear. Narrow tiles show the headline
+        # alone, with the full tracking explanation available in Properties.
+        if bounds.width() < 480 or bounds.height() < 250:
+            detail = ""
+        max_width = min(360.0, max(48.0, bounds.width() - 16.0))
+        min_width = min(max_width, 90.0)
         text_width = fm.horizontalAdvance(text)
         detail_width = detail_fm.horizontalAdvance(detail) if detail else 0
         width = min(max_width, max(min_width, float(max(text_width, detail_width) + pad_x * 2)))
         x = bounds.left() + 8.0
-        y = bounds.top() + 36.0
         height = 38.0 if detail else 22.0
-        if y + height > bounds.bottom() - 4.0:
-            y = bounds.top() + 8.0
+        bottom = bounds.bottom()
+        if self._overlay.isVisible():
+            bottom = min(bottom, float(self._overlay.y()))
+        y = max(bounds.top() + 33.0, bottom - height - 6.0)
         rect = QRectF(x, y, width, height)
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(bg)
+        p.setBrush(T.VIDEO_SCRIM)
         p.drawRoundedRect(rect, 5, 5)
+        p.setBrush(bg)
+        p.drawRoundedRect(QRectF(x, y + 2, 3, height - 4), 1.5, 1.5)
         p.setPen(QColor(T.VIDEO_TEXT))
         p.drawText(
             QRectF(rect.left(), rect.top(), rect.width(), 22),
@@ -1183,8 +1196,7 @@ class CameraTile(QWidget):
         f.setWeight(QFont.Weight.DemiBold)
         p.setFont(f)
         fm = QFontMetrics(f)
-        tw = min(fm.horizontalAdvance(name), self.width() - 80)
-        name = fm.elidedText(name, Qt.TextElideMode.ElideRight, int(tw))
+        name = fm.elidedText(name, Qt.TextElideMode.ElideRight, max(0, self.width() - 140))
         tw = fm.horizontalAdvance(name)
         # A solid dark scrim + hairline keeps the chip readable on *any* video —
         # so it stays legible in light mode where the frame behind it may be
@@ -1310,16 +1322,23 @@ class CameraTile(QWidget):
         self._empty_press_global = None
         self._reorder_dragging = False
         if event.button() == Qt.MouseButton.LeftButton:
+            self._press_crop = None
             track_id, is_target = self._hit_test_track(event.position())
             if track_id is not None:
-                # Person clicks always select the camera. Clicking the current
-                # target clears the target only; it never toggles camera
-                # selection off, which avoids the deselect/reselect bug.
+                # Selecting a target can immediately move the digital crop.
+                # Freeze only this small patch, before selecting the person.
+                pos = event.position()
+                self._press_crop = (
+                    int(track_id),
+                    self._normalized_video_point(pos),
+                    self._enrollment_crop_qimage(int(track_id), pos),
+                )
+                self._press_expiry.start(QApplication.doubleClickInterval() + 80)
+                # Repeated clicks and the first press of a double-click are
+                # idempotent. Stop and Clear are explicit, separate actions.
                 self.selectExclusiveRequested.emit(self.camera_id)
                 try:
-                    if is_target or self._is_current_track_target(int(track_id)):
-                        self._client.clearTargetAndStop(self.camera_id)
-                    else:
+                    if not (is_target or self._is_current_track_target(int(track_id))):
                         self._apply_target_payload(self._target_payload_for_track(int(track_id)))
                 except Exception:  # noqa: BLE001
                     log.debug("click target failed", exc_info=True)
@@ -1368,7 +1387,10 @@ class CameraTile(QWidget):
     def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:  # noqa: N802
         """Double-click a person → name them (or assign to an existing person)."""
         if event.button() == Qt.MouseButton.LeftButton:
-            track_id, _ = self._hit_test_track(event.position())
+            if self._press_crop is not None:
+                track_id = self._press_crop[0]
+            else:
+                track_id, _ = self._hit_test_track(event.position())
             if track_id is not None:
                 self.selectExclusiveRequested.emit(self.camera_id)
                 self._open_assign_dialog(int(track_id), event.position())
@@ -1390,10 +1412,20 @@ class CameraTile(QWidget):
             QLineEdit,
         )
 
+        frozen = (
+            self._press_crop
+            if self._press_crop and self._press_crop[0] == track_id and click_pos is not None
+            else None
+        )
+        self._press_crop = None
+        click = frozen[1] if frozen else self._normalized_video_point(click_pos)
         dlg = QDialog(self)
         dlg.setWindowTitle(QCoreApplication.translate("CameraTile", "Name this person"))
         lay = QVBoxLayout(dlg)
-        preview, thumbnail = self._enrollment_preview_and_thumbnail(track_id, click_pos)
+        if frozen and frozen[2] is not None:
+            preview, thumbnail = self._preview_and_thumbnail(frozen[2])
+        else:
+            preview, thumbnail = self._enrollment_preview_and_thumbnail(track_id, click_pos)
         if preview is not None:
             img = QLabel(dlg)
             img.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -1433,10 +1465,11 @@ class CameraTile(QWidget):
         lay.addWidget(buttons)
         dlg.resize(max(T.fs(430), dlg.sizeHint().width()), max(T.fs(360), dlg.sizeHint().height()))
 
+        # The tile can live for hours. Do not retain previous face dialogs.
+        dlg.finished.connect(dlg.deleteLater)
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return
         identity_id = combo.currentData() or ""
-        click = self._normalized_video_point(click_pos) if click_pos is not None else None
         try:
             if identity_id:
                 if click is not None:
@@ -1492,6 +1525,9 @@ class CameraTile(QWidget):
         click_pos: QPointF | None,
     ) -> tuple[QPixmap | None, bytes | None]:
         crop = self._enrollment_crop_qimage(track_id, click_pos)
+        return self._preview_and_thumbnail(crop)
+
+    def _preview_and_thumbnail(self, crop):
         if crop is None or crop.isNull():
             return None, None
         pix = QPixmap.fromImage(crop)
@@ -1510,10 +1546,12 @@ class CameraTile(QWidget):
         track_id: int,
         click_pos: QPointF | None,
     ) -> Any | None:
-        img = self._frames.latest_qimage(self.camera_id) if self._frames else None
+        img = self._painted_image
+        if img is None:
+            img = self._frames.latest_qimage(self.camera_id) if self._frames else None
         if img is None or img.isNull():
             return None
-        rec = self._record()
+        rec = self._painted_record()
         if rec is None:
             return None
         track = next((t for t in _tracks(rec) if t.get("track_id") == track_id), None)
@@ -1521,7 +1559,14 @@ class CameraTile(QWidget):
             return None
         click = self._normalized_video_point(click_pos)
         track_box = track.get("bbox", {})
-        face_box = self._face_bbox_for_preview(rec, track_box, click)
+        faces = [
+            f
+            for f in _faces(rec)
+            if f.get("track_id") in (None, track_id)
+            and f["bbox"]["x2"] > f["bbox"]["x1"]
+            and f["bbox"]["y2"] > f["bbox"]["y1"]
+        ]
+        face_box = _select_enrollment_face_bbox(faces, track_box, click)
         # No detected face → frame the head region, not the whole person/frame.
         crop_box = face_box or _head_bbox(track_box)
         return self._crop_qimage(img, crop_box, pad=0.28 if face_box else 0.18)
@@ -1555,14 +1600,6 @@ class CameraTile(QWidget):
             return bytes(data)
         finally:
             buf.close()
-
-    def _face_bbox_for_preview(
-        self,
-        rec: Any,
-        track_box: dict[str, float],
-        click: tuple[float, float] | None,
-    ) -> dict[str, float] | None:
-        return _select_enrollment_face_bbox(_faces(rec), track_box, click)
 
     def _crop_qimage(
         self,
@@ -1662,29 +1699,44 @@ class CameraTile(QWidget):
         rec = self._record()
         if rec is None:
             return False
+        tracks = _tracks(rec)
+        for track in tracks:
+            if track.get("is_target"):
+                return track.get("track_id") == track_id
         if getattr(rec, "target_track_id", None) == track_id:
             return True
         try:
             identity_id = rec.camera_config.target.identity_id or ""
         except Exception:  # noqa: BLE001
             identity_id = ""
-        for t in _tracks(rec):
-            if t.get("track_id") != track_id:
-                continue
-            return bool(t.get("is_target") or (identity_id and t.get("identity_id") == identity_id))
-        return False
+        return bool(identity_id) and any(
+            t.get("track_id") == track_id and t.get("identity_id") == identity_id for t in tracks
+        )
+
+    def _painted_record(self):
+        rec = self._record()
+        if rec is not None and self._painted_telemetry is not None:
+            rec = copy(rec)
+            rec.telemetry = self._painted_telemetry
+        return rec
 
     def _hit_test_track(self, pos: QPointF) -> tuple[int | None, bool]:
         """Return ``(track_id, is_target)`` for the box under ``pos`` (else ``(None, False)``).
 
-        The target box is tested too so that clicking it can clear the lock; it is
+        The target box is tested too so that clicking it preserves the lock; it is
         preferred over overlapping non-target boxes.
         """
-        rec = self._record()
+        rec = self._painted_record()
         if rec is None:
             return None, False
+        tracks = _tracks(rec)
+        for face in _faces(rec):
+            if face.get("track_id") is not None and self._map_bbox(face["bbox"]).contains(pos):
+                for track in tracks:
+                    if track["track_id"] == face["track_id"]:
+                        return track["track_id"], bool(track.get("is_target"))
         hit_other: int | None = None
-        for t in _tracks(rec):
+        for t in tracks:
             if not self._map_bbox(t.get("bbox", {})).contains(pos):
                 continue
             if t.get("is_target"):

@@ -44,11 +44,15 @@ ponto de partida validado e adequado para transmissões; um conceito = um contro
 | `kp` / `kd` / `kv` | `0.6` / `0.05` / `0.1` | Ganhos proporcional, derivativo e de feed-forward de velocidade. |
 | `lead_time_s` | `0.15` | Predição de movimento: projeta o ponto de mira adiante por esse tempo, usando a velocidade medida. |
 | `aim_smoothing` | `0.5` | 0 = mais rápido, 1 = mais suave (corresponde à frequência de corte do filtro one-euro). |
-| `safe_zone_enabled` | `true` | Zona de silêncio/banda morta interna. Enquanto o alvo fica dentro dela, o PTZ permanece parado para evitar oscilações causadas por jitter. |
-| `safe_zone_x/y/w/h` | centralizada, `0.15`×`0.22` | Deslocamento do centro e meias-extensões internos, persistidos (fração do meio quadro). A interface normal não os expõe como ajustes. |
-| `safe_zone_roundness` | `1.0` | Formato interno da zona de silêncio. A interface normal não a desenha; remover a banda morta exigiria novos testes de histerese. |
-| `deadzone_x` / `deadzone_y` | `0.05` | Zona morta circular por eixo (usada quando a zona segura está desligada). |
-| `auto_zoom` | `false` | Somente em Labs durante a estabilização da versão 2.2. O zoom fixo é o padrão do release porque é mais fácil estabilizar pan/tilt quando o zoom não altera a escala da imagem. |
+| `safe_zone_enabled` | `true` | Mantém o motor parado durante pequenos movimentos. |
+| `safe_zone_w/h` | `0.15` × `0.22` | Largura e altura da zona do motor em relação à imagem original. |
+| `crop_zone_w/h` | `0.08` × `0.08` | Zona do recorte digital em relação à saída. |
+| `safe_zone_roundness` | `1.0` | Formato das duas zonas. O padrão é oval. |
+| `framing_guide` / `show_movement_zones` | `false` | Guia fixa e contornos opcionais na prévia. |
+| `shot_x` | `0.5` | Posição horizontal da pessoa, de 20% a 80% da largura. |
+| `head_framing` / `headroom` | `false` / `0.11` | Define o espaço acima da cabeça. |
+| `visca_transport` / `direct_transport` | `tcp` | Transporte independente para VISCA IP Tradicional e Direto. Selecione UDP apenas em câmeras compatíveis. |
+| `auto_zoom` | `false` | Ativa o zoom óptico em uma câmera compatível. |
 | `zoom_framing` | `upper_body` | Altura-alvo do zoom automático: `face`, `head_shoulders`, `upper_body`, `full_body` ou `wide`. Espelha `framing`; `wide` é a única opção extra (mais aberta). |
 | `group_framing` | `false` | Caixa de seleção por câmera em **Propriedades → PTZ** (ao lado do Center Stage): com várias pessoas em cena e nenhum alvo travado, enquadra o grupo inteiro em vez de um só assunto. Vale tanto para o Center Stage quanto para o PTZ físico (eles compartilham o mesmo seletor de alvo de enquadramento). Travar uma pessoa sempre tem prioridade. |
 | `ndi_out` | `false` | Publica a imagem enquadrada como uma **fonte NDI na rede** (Propriedades → PTZ), para que qualquer computador da rede local a receba com um receptor NDI gratuito (OBS, vMix, NDI Tools). Aparece como `<host> (AutoPTZ <nome da câmera>)`; altere o nome com `ndi_output_name`. Reaproveita o SDK NDI já incluído para a entrada — sem dependência extra. Recomendado para usar a imagem em OUTROS computadores. |

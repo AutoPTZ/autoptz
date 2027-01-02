@@ -8,6 +8,7 @@ this dialog never mutates the environment or restarts the engine itself.
 from __future__ import annotations
 
 import logging
+import sys
 from typing import Any
 
 from PySide6.QtCore import QT_TRANSLATE_NOOP, QCoreApplication, Qt, QTimer
@@ -94,12 +95,7 @@ class ExperimentalFeaturesDialog(QDialog):
         outer.setSpacing(8)
 
         intro = QLabel(
-            QCoreApplication.translate(
-                "ExperimentalFeaturesDialog",
-                "Optional engine features and overrides, grouped by area. They are read "
-                "when the engine starts, so use Apply and restart when prompted for "
-                "changes to take effect.",
-            )
+            "For testing and troubleshooting. For everyday tracking use Services and camera Properties. Changes here apply across cameras after restart."
         )
         intro.setWordWrap(True)
         intro.setStyleSheet(f"color: {T.CURRENT.subtext};")
@@ -168,7 +164,18 @@ class ExperimentalFeaturesDialog(QDialog):
         close_btn.clicked.connect(self.reject)
         outer.addWidget(buttons)
 
+        server = self._bool_boxes["AUTOPTZ_MODEL_SERVER"]
+        diagnostics = self._bool_boxes["AUTOPTZ_MS_DIAG"]
+        server.toggled.connect(diagnostics.setEnabled)
         self._load()
+        diagnostics.setEnabled(server.isChecked())
+        if sys.platform != "darwin":
+            self._choice_combos["AUTOPTZ_COREML_UNITS"].setEnabled(False)
+        device = self._choice_combos["AUTOPTZ_REID_DEVICE"]
+        unsupported = "cuda" if sys.platform == "darwin" else "mps"
+        item = device.model().item(device.findData(unsupported))
+        item.setEnabled(False)
+        item.setToolTip("Unavailable on this operating system")
         # Baseline for "did the user change anything since this was last applied?"
         # — drives whether Apply offers a restart (no nag when nothing changed).
         self._applied_snapshot = self._collect()
@@ -236,17 +243,14 @@ class ExperimentalFeaturesDialog(QDialog):
         lay.addWidget(HelpBadge(_flag_description(flag)), 0, 4)
         if flag.restart_required:
             lay.addWidget(_restart_badge(), 0, 5, Qt.AlignmentFlag.AlignRight)
-        default_text = (
-            QCoreApplication.translate("ExperimentalFeaturesDialog", "(auto)")
-            if flag.default == ""
-            else flag.default
+        default = (
+            ("On" if flag.default == "1" else "Off")
+            if flag.kind == "bool"
+            else (flag.default or "Auto")
         )
         desc = QLabel(
-            f"<span style='color:{T.CURRENT.subtext}'>{_flag_description(flag)} "
-            + QCoreApplication.translate("ExperimentalFeaturesDialog", "Default: {value}.").format(
-                value=default_text
-            )
-            + "</span>"
+            f"<span style='color:{T.CURRENT.subtext}'>{flag.description}"
+            f" Default · {default}.</span>"
         )
         desc.setTextFormat(Qt.TextFormat.RichText)
         desc.setWordWrap(True)

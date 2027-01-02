@@ -141,10 +141,6 @@
         <translation>Pessoas no quadro</translation>
     </message>
     <message>
-        <source>Identity</source>
-        <translation>Identidade</translation>
-    </message>
-    <message>
         <source>Display name</source>
         <translation>Nome de exibição</translation>
     </message>
@@ -155,10 +151,6 @@
     <message>
         <source>Address</source>
         <translation>Endereço</translation>
-    </message>
-    <message>
-        <source>Stream</source>
-        <translation>Fluxo</translation>
     </message>
     <message>
         <source>Resolution</source>
@@ -215,10 +207,6 @@
     <message>
         <source>NDI copy</source>
         <translation>Cópia NDI</translation>
-    </message>
-    <message>
-        <source>Runtime</source>
-        <translation>Execução</translation>
     </message>
     <message>
         <source>Target fps</source>
@@ -285,10 +273,6 @@
         <translation>Serviço de rastreamento</translation>
     </message>
     <message>
-        <source>ReID</source>
-        <translation>ReID</translation>
-    </message>
-    <message>
         <source>Face</source>
         <translation>Rosto</translation>
     </message>
@@ -299,10 +283,6 @@
     <message>
         <source>Framing</source>
         <translation>Enquadramento</translation>
-    </message>
-    <message>
-        <source>Performance</source>
-        <translation>Desempenho</translation>
     </message>
     <message>
         <source>Ingest</source>
@@ -333,76 +313,12 @@
         <translation>Latência ponta a ponta</translation>
     </message>
     <message>
-        <source>PTZ</source>
-        <translation>PTZ</translation>
-    </message>
-    <message>
         <source>Backend</source>
         <translation>Backend</translation>
     </message>
     <message>
-        <source>Engine</source>
-        <translation>Motor</translation>
-    </message>
-    <message>
         <source>Inference EP</source>
         <translation>Provedor de inferência</translation>
-    </message>
-    <message>
-        <source>Who the camera is following right now: the locked person (or “no target”), the match confidence, lock state, and how many people are currently in view.</source>
-        <translation>Quem a câmera está seguindo agora: a pessoa travada (ou “sem alvo”), a confiança da correspondência, o estado da trava e quantas pessoas estão no quadro.</translation>
-    </message>
-    <message>
-        <source>The camera&apos;s display name and where its video comes from (source type and address; credentials are hidden).</source>
-        <translation>O nome de exibição da câmera e a origem do vídeo (tipo de fonte e endereço; as credenciais ficam ocultas).</translation>
-    </message>
-    <message>
-        <source>Live video health: current resolution, measured frames per second, an overall health flag, and how many frames have been dropped.</source>
-        <translation>Saúde do vídeo ao vivo: resolução atual, quadros por segundo medidos, um indicador geral de saúde e quantos quadros foram perdidos.</translation>
-    </message>
-    <message>
-        <source>Effective runtime choices: FPS budget, load against that budget, active quality level, and the reason for the current auto/manual setting.</source>
-        <translation>Escolhas efetivas de execução: orçamento de FPS, carga em relação a esse orçamento, nível de qualidade ativo e o motivo da configuração atual (automática/manual).</translation>
-    </message>
-    <message>
-        <source>The shared detector model and per-camera tracker backend in effect, including any current or recent switch.</source>
-        <translation>O modelo de detector compartilhado e o backend de rastreamento de cada câmera em uso, incluindo qualquer troca atual ou recente.</translation>
-    </message>
-    <message>
-        <source>Enabled/active service state for this selected camera. Disabled or stale services keep their last-known timing ghosted instead of pretending they are 0 ms.</source>
-        <translation>Estado dos serviços (ativo/habilitado) da câmera selecionada. Serviços desativados ou desatualizados mantêm o último tempo conhecido esmaecido, em vez de fingir que levam 0 ms.</translation>
-    </message>
-    <message>
-        <source>Per-stage processing time. Rows show last + rolling average by default, with Disabled/Stale labels when a service is off or no longer fresh.</source>
-        <translation>Tempo de processamento por etapa. As linhas mostram o último valor e a média móvel, com os rótulos Desativado/Desatualizado quando um serviço está desligado ou deixou de ser atual.</translation>
-    </message>
-    <message>
-        <source>The pan/tilt/zoom backend in use for this camera (NDI, ONVIF, VISCA-IP/USB, or auto).</source>
-        <translation>O backend de pan/tilt/zoom usado por esta câmera (NDI, ONVIF, VISCA-IP/USB ou automático).</translation>
-    </message>
-    <message>
-        <source>The detection settings in effect: quality floor, the tracking algorithm, and how often the detector runs (every N frames).</source>
-        <translation>As configurações de detecção em uso: qualidade mínima, algoritmo de rastreamento e a frequência do detector (a cada N quadros).</translation>
-    </message>
-    <message>
-        <source>The ONNX Runtime execution provider doing inference (e.g. CoreML / CUDA / CPU).</source>
-        <translation>O provedor de execução do ONNX Runtime que faz a inferência (ex.: CoreML / CUDA / CPU).</translation>
-    </message>
-    <message>
-        <source>engine stopped</source>
-        <translation>motor parado</translation>
-    </message>
-    <message>
-        <source>no target</source>
-        <translation>sem alvo</translation>
-    </message>
-    <message>
-        <source>Locked</source>
-        <translation>Travado</translation>
-    </message>
-    <message>
-        <source>Searching</source>
-        <translation>Procurando</translation>
     </message>
     <message>
         <source>waiting for video…</source>
@@ -411,6 +327,134 @@
     <message>
         <source>0 fps</source>
         <translation>0 fps</translation>
+    </message>
+    <message>
+        <source>Live picture</source>
+        <translation>Imagem ao vivo</translation>
+    </message>
+    <message>
+        <source>Framing mode</source>
+        <translation>Modo de enquadramento</translation>
+    </message>
+    <message>
+        <source>Tracking fps</source>
+        <translation>Rastreamento (fps)</translation>
+    </message>
+    <message>
+        <source>Detection rate</source>
+        <translation>Taxa de detecção</translation>
+    </message>
+    <message>
+        <source>Outputs</source>
+        <translation>Saídas</translation>
+    </message>
+    <message>
+        <source>Local webcam</source>
+        <translation>Webcam local</translation>
+    </message>
+    <message>
+        <source>OBS link</source>
+        <translation>Link do OBS</translation>
+    </message>
+    <message>
+        <source>NDI output</source>
+        <translation>Saída NDI</translation>
+    </message>
+    <message>
+        <source>Virtual camera</source>
+        <translation>Câmera virtual</translation>
+    </message>
+    <message>
+        <source>Video input</source>
+        <translation>Entrada de vídeo</translation>
+    </message>
+    <message>
+        <source>NDI input</source>
+        <translation>Entrada NDI</translation>
+    </message>
+    <message>
+        <source>Detection details</source>
+        <translation>Detalhes da detecção</translation>
+    </message>
+    <message>
+        <source>Face scans</source>
+        <translation>Análises de rosto</translation>
+    </message>
+    <message>
+        <source>Processing times</source>
+        <translation>Tempos de processamento</translation>
+    </message>
+    <message>
+        <source>Face queue</source>
+        <translation>Fila de rostos</translation>
+    </message>
+    <message>
+        <source>Camera</source>
+        <translation>Câmera</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>Status</translation>
+    </message>
+    <message>
+        <source>Box confidence</source>
+        <translation>Confiança na detecção</translation>
+    </message>
+    <message>
+        <source>Accelerator</source>
+        <translation>Acelerador</translation>
+    </message>
+    <message>
+        <source>Local link</source>
+        <translation>Link local</translation>
+    </message>
+    <message>
+        <source>Body matching</source>
+        <translation>Identificação pelo corpo</translation>
+    </message>
+    <message>
+        <source>Face wait</source>
+        <translation>Espera por rosto</translation>
+    </message>
+    <message>
+        <source>Rate change</source>
+        <translation>Mudança de taxa</translation>
+    </message>
+    <message>
+        <source>Time per frame</source>
+        <translation>Tempo por quadro</translation>
+    </message>
+    <message>
+        <source>Tracking work</source>
+        <translation>Carga de rastreamento</translation>
+    </message>
+    <message>
+        <source>Rate setting</source>
+        <translation>Ajuste da taxa</translation>
+    </message>
+    <message>
+        <source>Detect people</source>
+        <translation>Detectar pessoas</translation>
+    </message>
+    <message>
+        <source>Capture fps</source>
+        <translation>Captura (fps)</translation>
+    </message>
+    <message>
+        <source>Control</source>
+        <translation>Controle</translation>
+    </message>
+    <message>
+        <source>Frame age</source>
+        <translation>Idade do quadro</translation>
+    </message>
+    <message>
+        <source>Read + tracking</source>
+        <translation>Leitura + rastreamento</translation>
+    </message>
+    <message>
+        <source>Control estimate</source>
+        <translation>Estimativa do controle</translation>
     </message>
 </context>
 <context>
@@ -456,44 +500,12 @@
         <translation>Para o rastreamento e limpa o alvo selecionado.</translation>
     </message>
     <message>
-        <source>Person</source>
-        <translation>Pessoa</translation>
-    </message>
-    <message>
         <source>No telemetry yet.</source>
         <translation>Ainda sem telemetria.</translation>
     </message>
     <message>
-        <source>Capture      {fps:.0f} fps   (ingest {ms:.1f} ms)</source>
-        <translation>Captura       {fps:.0f} fps   (entrada {ms:.1f} ms)</translation>
-    </message>
-    <message>
-        <source>Capture      — (no signal)</source>
-        <translation>Captura       — (sem sinal)</translation>
-    </message>
-    <message>
-        <source>+ Detection  {fps}   (detect {ms:.1f} ms)</source>
-        <translation>+ Detecção    {fps}   (detecção {ms:.1f} ms)</translation>
-    </message>
-    <message>
-        <source>+ Detection  — (off / warming up)</source>
-        <translation>+ Detecção    — (desligada / aquecendo)</translation>
-    </message>
-    <message>
-        <source>+ Face       {fps}   (face {ms:.1f} ms)</source>
-        <translation>+ Rosto       {fps}   (rosto {ms:.1f} ms)</translation>
-    </message>
-    <message>
-        <source>+ Face       — (off / not yet run)</source>
-        <translation>+ Rosto       — (desligado / ainda não executado)</translation>
-    </message>
-    <message>
         <source>Source: {resolution}</source>
         <translation>Fonte: {resolution}</translation>
-    </message>
-    <message>
-        <source>Auto quality: detector cadence relaxed {cadence}</source>
-        <translation>Qualidade automática: cadência do detector reduzida {cadence}</translation>
     </message>
     <message>
         <source>No Signal</source>
@@ -676,10 +688,6 @@ Adicione uma fonte pelo menu Câmeras.</translation>
         <translation>Recursos experimentais</translation>
     </message>
     <message>
-        <source>Optional engine features and overrides, grouped by area. They are read when the engine starts, so use Apply and restart when prompted for changes to take effect.</source>
-        <translation>Recursos opcionais e ajustes do motor, agrupados por área. Eles são lidos quando o motor inicia; use Aplicar e reinicie quando solicitado para que as mudanças tenham efeito.</translation>
-    </message>
-    <message>
         <source>Some changes need a restart to take effect.</source>
         <translation>Algumas mudanças precisam de reinício para ter efeito.</translation>
     </message>
@@ -706,10 +714,6 @@ Adicione uma fonte pelo menu Câmeras.</translation>
     <message>
         <source>Browse…</source>
         <translation>Procurar…</translation>
-    </message>
-    <message>
-        <source>Default: {value}.</source>
-        <translation>Padrão: {value}.</translation>
     </message>
     <message>
         <source>Choose a model file</source>
@@ -751,52 +755,8 @@ Adicione uma fonte pelo menu Câmeras.</translation>
         <translation>Usa um único modelo YOLO11-pose que gera as caixas das pessoas E os pontos-chave em uma só passagem, em vez de um detector separado mais uma passagem de pose. Volta ao detector simples se o modelo de pose não puder ser criado.</translation>
     </message>
     <message>
-        <source>Async appearance pass</source>
-        <translation>Passagem de aparência assíncrona</translation>
-    </message>
-    <message>
-        <source>Run face recognition and appearance ReID on their own thread so the heavy appearance work overlaps inference instead of stalling it. On by default; turn off to diagnose appearance-thread issues.</source>
-        <translation>Executa o reconhecimento facial e a ReID de aparência em uma thread própria, para que o trabalho pesado de aparência se sobreponha à inferência em vez de travá-la. Ativado por padrão; desative para diagnosticar problemas nessa thread.</translation>
-    </message>
-    <message>
-        <source>Background PTZ command pump</source>
-        <translation>Despachante de comandos PTZ em segundo plano</translation>
-    </message>
-    <message>
-        <source>Drive PTZ commands from a dedicated background loop instead of inline on the inference thread, to keep aim latency steady under load. Experimental — validate on real cameras before relying on it.</source>
-        <translation>Envia os comandos PTZ a partir de um laço dedicado em segundo plano, em vez de na própria thread de inferência, para manter a latência de mira estável sob carga. Experimental — valide em câmeras reais antes de depender dele.</translation>
-    </message>
-    <message>
-        <source>Auto-probe USB PTZ serial port</source>
-        <translation>Detectar automaticamente a porta serial PTZ USB</translation>
-    </message>
-    <message>
         <source>Scan serial ports for a companion VISCA control port when a USB PTZ camera opens, so pan/tilt/zoom and the camera menu work without manual setup. On by default; turn off if the scan stalls startup.</source>
         <translation>Procura nas portas seriais uma porta de controle VISCA complementar quando uma câmera PTZ USB é aberta, para que pan/tilt/zoom e o menu da câmera funcionem sem configuração manual. Ativado por padrão; desative se a busca atrasar a inicialização.</translation>
-    </message>
-    <message>
-        <source>ReID compute device</source>
-        <translation>Dispositivo de cálculo da ReID</translation>
-    </message>
-    <message>
-        <source>Force the OSNet appearance (ReID) model onto a specific device. Auto picks the best available (Apple mps / CUDA, else CPU); pin &apos;cpu&apos; if an OSNet op misbehaves on the GPU.</source>
-        <translation>Força o modelo de aparência OSNet (ReID) em um dispositivo específico. Auto escolhe o melhor disponível (Apple mps / CUDA, senão CPU); fixe &apos;cpu&apos; se alguma operação do OSNet se comportar mal na GPU.</translation>
-    </message>
-    <message>
-        <source>CoreML compute units (macOS)</source>
-        <translation>Unidades de cálculo do CoreML (macOS)</translation>
-    </message>
-    <message>
-        <source>Target for the CoreML execution provider on Apple/Intel-Mac builds. Auto uses ALL; &apos;CPUOnly&apos; measures whether the GPU helps, &apos;CPUAndGPU&apos; pins the discrete GPU, &apos;CPUAndNeuralEngine&apos; targets the Apple Neural Engine. Invalid values fall back to ALL.</source>
-        <translation>Destino do provedor de execução CoreML em compilações para Apple/Mac Intel. Auto usa ALL; &apos;CPUOnly&apos; mede se a GPU ajuda, &apos;CPUAndGPU&apos; fixa a GPU dedicada, &apos;CPUAndNeuralEngine&apos; usa o Apple Neural Engine. Valores inválidos voltam para ALL.</translation>
-    </message>
-    <message>
-        <source>True end-to-end latency lead</source>
-        <translation>Antecipação pela latência ponta a ponta real</translation>
-    </message>
-    <message>
-        <source>Lead the PTZ aim by the MEASURED whole-pipeline dead time (capture age + command send + configured actuation estimate) instead of just the ingest+inference latency. Off by default; the decomposition is always measured for telemetry, but only steers the lead when on.</source>
-        <translation>Antecipa a mira do PTZ pelo tempo morto MEDIDO de todo o pipeline (idade da captura + envio do comando + estimativa de atuação configurada), em vez de apenas a latência de captura + inferência. Desativado por padrão; a decomposição é sempre medida para telemetria, mas só influencia a antecipação quando ativado.</translation>
     </message>
     <message>
         <source>NDI receive color format</source>
@@ -805,14 +765,6 @@ Adicione uma fonte pelo menu Câmeras.</translation>
     <message>
         <source>Which color format to request from NDI sources. &apos;fastest&apos; takes the SDK&apos;s cheapest native format (lighter CPU); &apos;bgra&apos; forces the SDK&apos;s BGRA conversion as an escape hatch for misbehaving sources.</source>
         <translation>Qual formato de cor solicitar das fontes NDI. &apos;fastest&apos; usa o formato nativo mais barato do SDK (menos CPU); &apos;bgra&apos; força a conversão BGRA do SDK como alternativa para fontes problemáticas.</translation>
-    </message>
-    <message>
-        <source>Shared detection server (multi-camera)</source>
-        <translation>Servidor de detecção compartilhado (várias câmeras)</translation>
-    </message>
-    <message>
-        <source>Run one shared detection server process that every camera delegates to, instead of each camera loading its own model set. Validated as the best-scaling mode for many cameras (54 ms end-to-end at 16 cameras vs. 1.6 s for the threaded path) and now self-healing: the server auto-respawns on crash, fails fast during an outage instead of hanging cameras, and cameras fall back to their own local detector after repeated failures. Still experimental — off by default; validate on your hardware before relying on it.</source>
-        <translation>Executa um único processo de servidor de detecção compartilhado, ao qual todas as câmeras delegam o trabalho, em vez de cada câmera carregar seu próprio conjunto de modelos. Validado como o modo que melhor escala com muitas câmeras (54 ms ponta a ponta com 16 câmeras contra 1,6 s no caminho com threads) e agora com autorrecuperação: o servidor é reiniciado sozinho após uma falha, falha rápido durante uma queda em vez de travar as câmeras, e as câmeras recorrem ao próprio detector local após falhas repetidas. Ainda é experimental — desativado por padrão; valide no seu hardware antes de depender dele.</translation>
     </message>
     <message>
         <source>Detector model file</source>
@@ -839,14 +791,6 @@ Adicione uma fonte pelo menu Câmeras.</translation>
         <translation>Substitui a URL base de onde os arquivos ONNX de modelos prontos são baixados. Deixe vazio para usar a URL de release embutida.</translation>
     </message>
     <message>
-        <source>Shared-server diagnostics logging</source>
-        <translation>Log de diagnóstico do servidor compartilhado</translation>
-    </message>
-    <message>
-        <source>Emit periodic shared-detection-server health logs (queue depth, round-trip timing) to help diagnose model-server issues. Off by default.</source>
-        <translation>Emite logs periódicos de saúde do servidor de detecção compartilhado (tamanho da fila, tempo de ida e volta) para ajudar a diagnosticar problemas do servidor de modelos. Desativado por padrão.</translation>
-    </message>
-    <message>
         <source>Synthetic source debug logging</source>
         <translation>Log de depuração da fonte sintética</translation>
     </message>
@@ -869,6 +813,66 @@ Adicione uma fonte pelo menu Câmeras.</translation>
     <message>
         <source>Diagnostics</source>
         <translation>Diagnóstico</translation>
+    </message>
+    <message>
+        <source>Background face and body matching</source>
+        <translation>Identificação por rosto e corpo em segundo plano</translation>
+    </message>
+    <message>
+        <source>Keep on for live work. Turn off only to diagnose a problem with recognition or recovery.</source>
+        <translation>Mantenha esta opção ativada ao vivo. Desative apenas para investigar falhas de reconhecimento ou recuperação.</translation>
+    </message>
+    <message>
+        <source>Separate motor command loop</source>
+        <translation>Ciclo separado de comandos do motor</translation>
+    </message>
+    <message>
+        <source>Test motor timing under load. Applies to physical PTZ movement only. Validate stop and reconnect behavior before live use.</source>
+        <translation>Teste a resposta do motor sob carga. Aplica-se apenas a movimentos físicos da câmera PTZ. Verifique a parada e a reconexão antes da transmissão.</translation>
+    </message>
+    <message>
+        <source>Find USB motor ports automatically</source>
+        <translation>Localizar portas USB do motor automaticamente</translation>
+    </message>
+    <message>
+        <source>Body matching hardware</source>
+        <translation>Hardware de identificação pelo corpo</translation>
+    </message>
+    <message>
+        <source>Used for Stable target with Recover after crossings. Auto uses CPU on Apple Silicon. Use MPS only for comparison on a compatible Mac.</source>
+        <translation>Usado no modo Alvo estável com a recuperação após cruzamentos. Em Macs com Apple Silicon, o modo automático usa a CPU. Use MPS apenas para comparação em um Mac compatível.</translation>
+    </message>
+    <message>
+        <source>Core ML hardware</source>
+        <translation>Hardware do Core ML</translation>
+    </message>
+    <message>
+        <source>macOS only. Auto lets Core ML choose the hardware. Use CPUOnly for a baseline when comparing speed and memory.</source>
+        <translation>Somente no macOS. No modo automático, o Core ML escolhe o hardware. Use CPUOnly como referência ao comparar velocidade e memória.</translation>
+    </message>
+    <message>
+        <source>Predict motor delay</source>
+        <translation>Prever atraso do motor</translation>
+    </message>
+    <message>
+        <source>Estimate where a moving subject will be when the camera responds. Includes estimated motor delay. Too much prediction can overshoot.</source>
+        <translation>Estime onde a pessoa estará quando a câmera responder. Inclui o atraso estimado do motor. Uma previsão excessiva pode fazer a câmera passar do ponto.</translation>
+    </message>
+    <message>
+        <source>Separate detector process</source>
+        <translation>Processo separado para o detector</translation>
+    </message>
+    <message>
+        <source>For performance tests. Standard mode already shares models. Moving detection into a separate process adds frame transfers. Compare tracking age and recovery before using it live.</source>
+        <translation>Para testes de desempenho. O modo padrão já compartilha os modelos. Separar o detector exige transferir quadros entre processos. Compare o atraso do rastreamento e a recuperação antes de usar ao vivo.</translation>
+    </message>
+    <message>
+        <source>Detector process logs</source>
+        <translation>Registros do processo do detector</translation>
+    </message>
+    <message>
+        <source>Requires Separate detector process. Adds queue and timing logs while diagnosing delays.</source>
+        <translation>Requer um processo separado para o detector. Registra filas e tempos para investigar atrasos.</translation>
     </message>
 </context>
 <context>
@@ -929,10 +933,6 @@ Adicione uma fonte pelo menu Câmeras.</translation>
         <translation>Nível:</translation>
     </message>
     <message>
-        <source>Search…</source>
-        <translation>Pesquisar…</translation>
-    </message>
-    <message>
         <source>Capture:</source>
         <translation>Captura:</translation>
     </message>
@@ -975,6 +975,10 @@ Adicione uma fonte pelo menu Câmeras.</translation>
     <message>
         <source>Select All</source>
         <translation>Selecionar tudo</translation>
+    </message>
+    <message>
+        <source>Filter by camera ID, service or message</source>
+        <translation>Filtrar por ID da câmera, serviço ou mensagem</translation>
     </message>
 </context>
 <context>
@@ -1665,22 +1669,6 @@ O AutoPTZ {app_version} está atualizado.</translation>
         <translation>4K (Ultra HD)</translation>
     </message>
     <message>
-        <source>tracking</source>
-        <translation>rastreamento</translation>
-    </message>
-    <message>
-        <source>re-ID</source>
-        <translation>re-ID</translation>
-    </message>
-    <message>
-        <source>Center Stage</source>
-        <translation>Center Stage</translation>
-    </message>
-    <message>
-        <source>face recognition</source>
-        <translation>reconhecimento facial</translation>
-    </message>
-    <message>
         <source>Auto</source>
         <translation>Auto</translation>
     </message>
@@ -1950,30 +1938,6 @@ O AutoPTZ {app_version} está atualizado.</translation>
         <translation>Modelos do AutoPTZ</translation>
     </message>
     <message>
-        <source>Model Setup</source>
-        <translation>Configuração de modelos</translation>
-    </message>
-    <message>
-        <source>Models</source>
-        <translation>Modelos</translation>
-    </message>
-    <message>
-        <source>The &lt;b&gt;detector&lt;/b&gt; model is the foundation — it finds the bodies that everything else builds on. Face recognition, pose and ReID only label or stabilise bodies the detector already found, so with no detector model nothing is drawn. The &lt;b&gt;face recognition pack&lt;/b&gt; can be downloaded or removed here; &lt;b&gt;ReID&lt;/b&gt; weights are managed by their upstream package (optional install) and are never deleted by AutoPTZ.</source>
-        <translation>O modelo de &lt;b&gt;detector&lt;/b&gt; é a base — ele encontra os corpos sobre os quais tudo o mais se apoia. Reconhecimento facial, pose e ReID apenas identificam ou estabilizam corpos que o detector já encontrou; sem um modelo de detector, nada é desenhado. O &lt;b&gt;pacote de reconhecimento facial&lt;/b&gt; pode ser baixado ou removido aqui; os pesos da &lt;b&gt;ReID&lt;/b&gt; são gerenciados pelo pacote de origem (instalação opcional) e nunca são apagados pelo AutoPTZ.</translation>
-    </message>
-    <message>
-        <source>Active detector tier</source>
-        <translation>Nível de detector ativo</translation>
-    </message>
-    <message>
-        <source>Which detector the engine runs. Auto always works — it uses the Fast model that ships with AutoPTZ and automatically upgrades to a heavier tier once you download one. Fast/Balanced/Accurate trade speed for accuracy; a tier you haven&apos;t downloaded is greyed out unless automatic download is on.</source>
-        <translation>Qual detector o motor executa. Auto sempre funciona — usa o modelo Rápido que acompanha o AutoPTZ e passa automaticamente para um nível mais pesado assim que você baixar um. Rápido/Equilibrado/Preciso trocam velocidade por precisão; um nível que você não baixou fica esmaecido, a menos que o download automático esteja ligado.</translation>
-    </message>
-    <message>
-        <source>Auto is recommended and always available — no download required. Pick a specific tier only if you want to pin speed vs. accuracy.</source>
-        <translation>Auto é o recomendado e está sempre disponível — não exige download. Escolha um nível específico apenas se quiser fixar velocidade ou precisão.</translation>
-    </message>
-    <message>
         <source>Automatically download a missing detector tier when I select it</source>
         <translation>Baixar automaticamente um nível de detector ausente quando eu o selecionar</translation>
     </message>
@@ -2026,36 +1990,8 @@ O AutoPTZ {app_version} está atualizado.</translation>
         <translation>Falha ao listar os modelos: {exc}</translation>
     </message>
     <message>
-        <source>Downloaded</source>
-        <translation>Baixados</translation>
-    </message>
-    <message>
-        <source>No AutoPTZ-managed models are downloaded.</source>
-        <translation>Nenhum modelo gerenciado pelo AutoPTZ foi baixado.</translation>
-    </message>
-    <message>
-        <source>Face recognition pack</source>
-        <translation>Pacote de reconhecimento facial</translation>
-    </message>
-    <message>
         <source>Face pack status unavailable.</source>
         <translation>Estado do pacote facial indisponível.</translation>
-    </message>
-    <message>
-        <source>Available to download</source>
-        <translation>Disponíveis para baixar</translation>
-    </message>
-    <message>
-        <source>All AutoPTZ-managed models are downloaded.</source>
-        <translation>Todos os modelos gerenciados pelo AutoPTZ foram baixados.</translation>
-    </message>
-    <message>
-        <source>Upstream-managed models</source>
-        <translation>Modelos gerenciados externamente</translation>
-    </message>
-    <message>
-        <source>No upstream-managed optional model packs were reported.</source>
-        <translation>Nenhum pacote de modelos opcional gerenciado externamente foi informado.</translation>
     </message>
     <message>
         <source>Download the selected models that aren&apos;t available yet.</source>
@@ -2092,14 +2028,6 @@ O AutoPTZ {app_version} está atualizado.</translation>
     <message>
         <source>Starting model operation...</source>
         <translation>Iniciando a operação com modelos...</translation>
-    </message>
-    <message>
-        <source>Remove Face Pack</source>
-        <translation>Remover pacote facial</translation>
-    </message>
-    <message>
-        <source>Remove the downloaded face recognition pack from the AutoPTZ cache?</source>
-        <translation>Remover o pacote de reconhecimento facial baixado do cache do AutoPTZ?</translation>
     </message>
     <message>
         <source>Downloading face recognition pack (~300 MB)…</source>
@@ -2140,6 +2068,81 @@ O AutoPTZ {app_version} está atualizado.</translation>
     <message>
         <source>Selected models are cached.</source>
         <translation>Os modelos selecionados estão no cache.</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Face recognition pack&lt;/b&gt;</source>
+        <translation>&lt;b&gt;Pacote de reconhecimento facial&lt;/b&gt;</translation>
+    </message>
+    <message>
+        <source>Choose &lt;b&gt;one detector&lt;/b&gt; for all cameras. Start with Fast for the lowest delay. Try Balanced or Accurate if people are small or partly hidden.</source>
+        <translation>Escolha &lt;b&gt;um detector&lt;/b&gt; para todas as câmeras. Comece com Rápido para reduzir o atraso. Experimente Equilibrado ou Preciso se as pessoas aparecerem pequenas ou parcialmente ocultas.</translation>
+    </message>
+    <message>
+        <source>Person detector</source>
+        <translation>Detector de pessoas</translation>
+    </message>
+    <message>
+        <source>Auto starts with Fast. Choose Balanced or Accurate for small or obscured people. Check Camera Info for the model currently running.</source>
+        <translation>O modo automático começa com Rápido. Escolha Equilibrado ou Preciso para pessoas pequenas ou parcialmente ocultas. Veja o modelo em uso em Informações da câmera.</translation>
+    </message>
+    <message>
+        <source>Auto uses Fast. If your choice is missing at startup, the app tries Fast. Check Camera Info → Models to see what is running.</source>
+        <translation>O modo automático usa Rápido. Se o modelo escolhido estiver ausente na inicialização, o aplicativo tentará usar Rápido. Confira em Informações da câmera → Modelos.</translation>
+    </message>
+    <message>
+        <source>Face files may be shared. Excludes compiled models, archives and ReID.</source>
+        <translation>Os arquivos de reconhecimento facial podem ser compartilhados. Exclui modelos compilados, arquivos compactados e ReID.</translation>
+    </message>
+</context>
+<context>
+    <name>Motor</name>
+    <message>
+        <source>Only for raw UDP cameras. Stop is repeated but can still be lost. Test Stop before tracking. No travel limits.</source>
+        <translation>Somente para câmeras com UDP bruto. Mesmo repetido, o comando de parada pode se perder. Teste a parada antes de rastrear. Sem limites de movimento.</translation>
+    </message>
+    <message>
+        <source>Try Direct TCP for continuous tracking. It skips repeated speeds. Choose Traditional for travel limits or missed moves.</source>
+        <translation>Experimente o TCP Direto para rastreamento contínuo. Ele evita repetir velocidades. Use o Tradicional para limites de movimento ou se a câmera ignorar comandos.</translation>
+    </message>
+    <message>
+        <source>Use raw UDP only if required or tested faster. Delivery is unconfirmed. Test Stop and position feedback first.</source>
+        <translation>Use UDP bruto apenas se necessário ou se for mais rápido nos testes. A entrega não é confirmada. Teste a parada e a leitura de posição antes.</translation>
+    </message>
+    <message>
+        <source>Use Traditional TCP for position feedback, travel limits or compatibility. If both transports work, start with TCP.</source>
+        <translation>Use o TCP Tradicional para leitura de posição, limites de movimento ou compatibilidade. Se ambos funcionarem, comece com TCP.</translation>
+    </message>
+    <message>
+        <source>Use a VISCA serial adapter without a network. Match the camera’s baud rate.</source>
+        <translation>Use um adaptador serial VISCA sem rede. Ajuste a taxa de transmissão conforme a câmera.</translation>
+    </message>
+    <message>
+        <source>NDI PTZ needs an NDI video source. Choose VISCA or ONVIF for this input.</source>
+        <translation>O PTZ via NDI requer uma fonte de vídeo NDI. Escolha VISCA ou ONVIF para esta entrada.</translation>
+    </message>
+    <message>
+        <source>Keep NDI PTZ if motion and Stop respond promptly. If they lag, keep NDI video and try Direct TCP on a compatible camera.</source>
+        <translation>Mantenha o PTZ via NDI se a câmera se mover e parar sem atraso. Se houver atraso, mantenha o vídeo NDI e teste o TCP Direto em uma câmera compatível.</translation>
+    </message>
+    <message>
+        <source>Use ONVIF if your camera supports ONVIF PTZ. Check its port and credentials.</source>
+        <translation>Use ONVIF se a câmera aceitar PTZ via ONVIF. Confira a porta e as credenciais.</translation>
+    </message>
+    <message>
+        <source>Auto tries NDI PTZ first. Keep it if responsive. If movement lags, try VISCA IP Direct over TCP. For travel limits, use Traditional with position feedback.</source>
+        <translation>O modo automático tenta primeiro PTZ via NDI. Se houver atraso, teste VISCA IP Direto via TCP. Para limites de movimento, use o Tradicional com leitura de posição.</translation>
+    </message>
+    <message>
+        <source>Leave the address blank to find a serial adapter. A USB video cable alone may have no motor control.</source>
+        <translation>Deixe o endereço em branco para buscar um adaptador serial. O cabo de vídeo USB pode não controlar o motor.</translation>
+    </message>
+    <message>
+        <source>Auto tries ONVIF then Traditional TCP at this address. It checks compatibility, not speed. For continuous tracking, try Direct TCP if supported.</source>
+        <translation>O modo automático tenta ONVIF e depois TCP Tradicional neste endereço. Ele verifica a compatibilidade. Para rastreamento contínuo, teste o TCP Direto se disponível.</translation>
+    </message>
+    <message>
+        <source>Match the camera’s raw VISCA port. Start with TCP for reliable delivery. UDP skips retransmission, so a lost Stop may leave the camera moving.</source>
+        <translation>Use a porta VISCA bruta da câmera. Comece com TCP para entrega confiável. O UDP não retransmite comandos perdidos, e a câmera pode continuar em movimento.</translation>
     </message>
 </context>
 <context>
@@ -2196,6 +2199,10 @@ O AutoPTZ {app_version} está atualizado.</translation>
         <source>Could not add the camera.</source>
         <translation>Não foi possível adicionar a câmera.</translation>
     </message>
+    <message>
+        <source>/stream1</source>
+        <translation>/stream1</translation>
+    </message>
 </context>
 <context>
     <name>PeoplePanel</name>
@@ -2212,14 +2219,6 @@ O AutoPTZ {app_version} está atualizado.</translation>
         <translation>Pessoas cadastradas</translation>
     </message>
     <message>
-        <source>Named people. Tracking is assigned per camera. The engine keeps gathering fresh photos automatically while someone is on camera — open Photos to review, add, or pick the profile picture.</source>
-        <translation>Pessoas com nome. O rastreamento é atribuído por câmera. O motor continua reunindo fotos novas automaticamente enquanto alguém está na câmera — abra Fotos para revisar, adicionar ou escolher a foto de perfil.</translation>
-    </message>
-    <message>
-        <source>Recognized — not yet registered</source>
-        <translation>Reconhecidas — ainda não cadastradas</translation>
-    </message>
-    <message>
         <source>Clear all</source>
         <translation>Limpar tudo</translation>
     </message>
@@ -2228,16 +2227,8 @@ O AutoPTZ {app_version} está atualizado.</translation>
         <translation>Descarta todos os rostos não cadastrados</translation>
     </message>
     <message>
-        <source>Faces the engine spotted. Type a name and Register to keep them.</source>
-        <translation>Rostos que o motor encontrou. Digite um nome e clique em Cadastrar para guardá-los.</translation>
-    </message>
-    <message>
         <source>No one registered yet</source>
         <translation>Ninguém cadastrado ainda</translation>
-    </message>
-    <message>
-        <source>No unnamed faces — start the engine and point a camera at someone</source>
-        <translation>Nenhum rosto sem nome — inicie o motor e aponte uma câmera para alguém</translation>
     </message>
     <message>
         <source> · {count} awaiting a name</source>
@@ -2310,6 +2301,18 @@ O AutoPTZ {app_version} está atualizado.</translation>
     <message>
         <source>Merge {count} → 1</source>
         <translation>Mesclar {count} → 1</translation>
+    </message>
+    <message>
+        <source>Suggestions</source>
+        <translation>Sugestões</translation>
+    </message>
+    <message>
+        <source>Suggest new faces</source>
+        <translation>Sugerir novos rostos</translation>
+    </message>
+    <message>
+        <source>Across all cameras. Turning this off keeps recognition of saved people on.</source>
+        <translation>Vale para todas as câmeras. Mesmo desativada, a opção permite reconhecer pessoas já cadastradas.</translation>
     </message>
 </context>
 <context>
@@ -2458,26 +2461,6 @@ O AutoPTZ {app_version} está atualizado.</translation>
         <translation>Quadros por segundo solicitados à câmera. Valores maiores deixam o rastreamento mais suave, mas custam mais CPU/GPU; o máximo do controle é o limite de hardware detectado na fonte, e as mudanças valem na hora.</translation>
     </message>
     <message>
-        <source>Detection</source>
-        <translation>Detecção</translation>
-    </message>
-    <message>
-        <source>Minimum detection quality. Higher quality finds smaller/partly-hidden people but costs more; “auto” adapts to load.</source>
-        <translation>Qualidade mínima de detecção. Qualidade maior encontra pessoas menores ou parcialmente escondidas, mas custa mais; “auto” se adapta à carga.</translation>
-    </message>
-    <message>
-        <source>Quality floor</source>
-        <translation>Qualidade mínima</translation>
-    </message>
-    <message>
-        <source>Minimum detection quality. Higher levels find smaller or partly hidden people but cost more CPU; “auto” adapts the floor to the current load.</source>
-        <translation>Qualidade mínima de detecção. Níveis maiores encontram pessoas menores ou parcialmente escondidas, mas custam mais CPU; “auto” adapta o mínimo à carga atual.</translation>
-    </message>
-    <message>
-        <source>Detect every N frames</source>
-        <translation>Detectar a cada N quadros</translation>
-    </message>
-    <message>
         <source>Overlays</source>
         <translation>Sobreposições</translation>
     </message>
@@ -2494,16 +2477,8 @@ O AutoPTZ {app_version} está atualizado.</translation>
         <translation>Caixas de rosto</translation>
     </message>
     <message>
-        <source>Show face-recognition boxes with the matched name (needs Face recognition enabled in Services).</source>
-        <translation>Mostra as caixas de reconhecimento facial com o nome correspondente (exige o Reconhecimento facial ativado em Serviços).</translation>
-    </message>
-    <message>
         <source>Pose skeleton</source>
         <translation>Esqueleto de pose</translation>
-    </message>
-    <message>
-        <source>Draw the selected person&apos;s body skeleton — shows for whoever you click/track (needs Pose enabled in Services).</source>
-        <translation>Desenha o esqueleto do corpo da pessoa selecionada — aparece para quem você clicar/rastrear (exige a Pose ativada em Serviços).</translation>
     </message>
     <message>
         <source>Motion prediction</source>
@@ -2530,140 +2505,16 @@ O AutoPTZ {app_version} está atualizado.</translation>
         <translation>Rastrear pessoa</translation>
     </message>
     <message>
-        <source>Lock tracking to a registered person — the camera follows them whenever they&apos;re recognized. Choose “— Anyone —” to follow whoever is detected. Register people in the Identities panel.</source>
-        <translation>Trava o rastreamento em uma pessoa cadastrada — a câmera a segue sempre que ela for reconhecida. Escolha “— Qualquer pessoa —” para seguir quem for detectado. Cadastre pessoas no painel Identidades.</translation>
-    </message>
-    <message>
-        <source>Stable holds the selected person through crossings using appearance ReID (needs the ReID feature on in Services). Responsive follows the freshest detection with no ReID hold and less delay.</source>
-        <translation>Estável mantém a pessoa selecionada mesmo em cruzamentos, usando a ReID por aparência (exige o recurso ReID ativado em Serviços). Responsivo segue a detecção mais recente, sem retenção por ReID e com menos atraso.</translation>
-    </message>
-    <message>
         <source>Mode</source>
         <translation>Modo</translation>
-    </message>
-    <message>
-        <source>Stable is best for crowded scenes and uses ReID for person-level recovery (toggle ReID in Services). Responsive is lower latency and better for solo scenes, but can switch bodies more easily.</source>
-        <translation>Estável é melhor para cenas cheias e usa a ReID para recuperar a pessoa (ative a ReID em Serviços). Responsivo tem menor latência e é melhor para cenas com uma só pessoa, mas pode trocar de pessoa com mais facilidade.</translation>
     </message>
     <message>
         <source>Tracker</source>
         <translation>Rastreador</translation>
     </message>
     <message>
-        <source>Where the camera centers on the person and how tightly it zooms — from a tight face shot to the full body.</source>
-        <translation>Onde a câmera se centraliza na pessoa e o quanto ela aproxima — de um close no rosto ao corpo inteiro.</translation>
-    </message>
-    <message>
-        <source>The region to build the shot around. “Face” aims high on the head and zooms in close; “Full body” aims at the torso centre and zooms out to fit the whole person. Drives BOTH the aim point and the auto-zoom tightness. Pair it with “Ignore arms” below.</source>
-        <translation>A região em torno da qual montar o enquadramento. “Rosto” mira no alto da cabeça e aproxima bastante; “Corpo inteiro” mira no centro do tronco e afasta para caber a pessoa toda. Define TANTO o ponto de mira quanto o quanto o zoom automático aproxima. Combine com “Ignorar braços”, abaixo.</translation>
-    </message>
-    <message>
         <source>Frame on</source>
         <translation>Enquadrar em</translation>
-    </message>
-    <message>
-        <source>Ignore arms (steadier)</source>
-        <translation>Ignorar braços (mais estável)</translation>
-    </message>
-    <message>
-        <source>On: the aim sits on the body (pose torso) and the zoom stays steady when arms move — raising a hand won&apos;t yank or widen the shot. Off: the shot widens to include outstretched arms.</source>
-        <translation>Ligado: a mira fica no corpo (tronco da pose) e o zoom permanece estável quando os braços se mexem — levantar a mão não puxa nem alarga o enquadramento. Desligado: o enquadramento se alarga para incluir os braços esticados.</translation>
-    </message>
-    <message>
-        <source>Builds on “Frame on”: choose whether arms are ignored for steadier framing, or included so reaching out widens the shot. The aim circle always stays on the body either way.</source>
-        <translation>Complementa “Enquadrar em”: escolha se os braços são ignorados para um enquadramento mais estável ou incluídos, para que estender o braço alargue o plano. O círculo de mira fica sempre no corpo, de qualquer forma.</translation>
-    </message>
-    <message>
-        <source>Center Stage — auto-frame (no PTZ)</source>
-        <translation>Center Stage — enquadramento automático (sem PTZ)</translation>
-    </message>
-    <message>
-        <source>Software auto-framing: digitally pans and zooms a crop to follow the selected target, for cameras without motorised PTZ. Select a person to follow; enable Virtual camera output to publish the framed crop.</source>
-        <translation>Enquadramento automático por software: move e aproxima digitalmente um recorte para seguir o alvo selecionado, para câmeras sem PTZ motorizado. Selecione uma pessoa para seguir; ative a saída de câmera virtual para publicar o recorte enquadrado.</translation>
-    </message>
-    <message>
-        <source>Center Stage digitally frames the subject (crop + zoom) on cameras with no motorised PTZ. It follows the target you select. Enable Virtual camera output to send the framed crop to apps like Zoom or OBS (needs a system virtual-camera driver installed).</source>
-        <translation>O Center Stage enquadra digitalmente o assunto (recorte + zoom) em câmeras sem PTZ motorizado. Ele segue o alvo que você selecionar. Ative a saída de câmera virtual para enviar o recorte enquadrado a aplicativos como Zoom ou OBS (exige um driver de câmera virtual instalado no sistema).</translation>
-    </message>
-    <message>
-        <source>Frame the group when no one is locked</source>
-        <translation>Enquadrar o grupo quando ninguém estiver travado</translation>
-    </message>
-    <message>
-        <source>With several people in view and no one locked, frame everyone together instead of one person. A person you explicitly lock always wins.</source>
-        <translation>Com várias pessoas no quadro e ninguém travado, enquadra todo mundo junto em vez de uma só pessoa. Uma pessoa que você travar explicitamente sempre tem prioridade.</translation>
-    </message>
-    <message>
-        <source>When several people are present and you have not locked a target, widen the shot to frame the whole group rather than picking one subject. Locking a person always overrides this.</source>
-        <translation>Quando há várias pessoas e você não travou um alvo, alarga o enquadramento para pegar o grupo todo em vez de escolher um assunto. Travar uma pessoa sempre se sobrepõe a isso.</translation>
-    </message>
-    <message>
-        <source>Auto-zoom to frame the subject</source>
-        <translation>Zoom automático para enquadrar o assunto</translation>
-    </message>
-    <message>
-        <source>Let the controller zoom in/out to keep the chosen Framing (set in the Tracking section).</source>
-        <translation>Deixa o controlador aproximar/afastar para manter o Enquadramento escolhido (definido na seção Rastreamento).</translation>
-    </message>
-    <message>
-        <source>NDI output (other computers)</source>
-        <translation>Saída NDI (outros computadores)</translation>
-    </message>
-    <message>
-        <source>Publish the framed feed as an NDI source on your network, so any computer running an NDI receiver (OBS, vMix, a monitor) can pick it up.</source>
-        <translation>Publica a imagem enquadrada como uma fonte NDI na sua rede, para que qualquer computador com um receptor NDI (OBS, vMix, um monitor) possa captá-la.</translation>
-    </message>
-    <message>
-        <source>NDI sends the feed over the network — recommended for using it on OTHER computers. Any NDI receiver on the LAN sees &quot;&lt;this computer&gt; (AutoPTZ &lt;camera name&gt;)&quot;. Free NDI Tools can also turn it into a webcam on the receiving machine.</source>
-        <translation>O NDI envia a imagem pela rede — recomendado para usá-la em OUTROS computadores. Qualquer receptor NDI na rede local vê &quot;&lt;este computador&gt; (AutoPTZ &lt;nome da câmera&gt;)&quot;. As NDI Tools gratuitas também podem transformá-la em uma webcam na máquina que recebe.</translation>
-    </message>
-    <message>
-        <source>Virtual camera (this computer)</source>
-        <translation>Câmera virtual (este computador)</translation>
-    </message>
-    <message>
-        <source>Publish the framed feed as a virtual camera device on THIS computer (Zoom / Teams / OBS). Needs a system virtual-camera driver installed.</source>
-        <translation>Publica a imagem enquadrada como uma câmera virtual NESTE computador (Zoom / Teams / OBS). Exige um driver de câmera virtual instalado no sistema.</translation>
-    </message>
-    <message>
-        <source>A virtual camera appears in apps on THIS computer only, and needs a system virtual-camera driver. To reach other computers, use NDI output above.</source>
-        <translation>Uma câmera virtual aparece nos aplicativos apenas NESTE computador e exige um driver de câmera virtual no sistema. Para alcançar outros computadores, use a saída NDI acima.</translation>
-    </message>
-    <message>
-        <source>Advanced</source>
-        <translation>Avançado</translation>
-    </message>
-    <message>
-        <source>How PTZ move commands reach a motorised camera. “auto” probes NDI → ONVIF → VISCA-IP; pick a specific protocol if you know your camera. Overridden while Center Stage is on.</source>
-        <translation>Como os comandos de movimento PTZ chegam a uma câmera motorizada. “auto” testa NDI → ONVIF → VISCA-IP; escolha um protocolo específico se você conhece a sua câmera. Ignorado enquanto o Center Stage estiver ligado.</translation>
-    </message>
-    <message>
-        <source>Backend</source>
-        <translation>Backend</translation>
-    </message>
-    <message>
-        <source>How PTZ move commands reach a motorised camera. “auto” probes NDI → ONVIF → VISCA-IP; pick a specific protocol if you already know what your camera speaks. Ignored while Center Stage is enabled.</source>
-        <translation>Como os comandos de movimento PTZ chegam a uma câmera motorizada. “auto” testa NDI → ONVIF → VISCA-IP; escolha um protocolo específico se você já sabe qual a sua câmera usa. Ignorado enquanto o Center Stage estiver ativado.</translation>
-    </message>
-    <message>
-        <source>Host:port (IP backends) or serial port (VISCA-USB). Leave blank for auto.</source>
-        <translation>Host:porta (backends IP) ou porta serial (VISCA-USB). Deixe em branco para automático.</translation>
-    </message>
-    <message>
-        <source>Where to send PTZ commands: host:port for IP backends (NDI / ONVIF / VISCA-IP) or the serial port for VISCA-USB. Leave blank to let the backend auto-discover.</source>
-        <translation>Para onde enviar os comandos PTZ: host:porta nos backends IP (NDI / ONVIF / VISCA-IP) ou a porta serial no VISCA-USB. Deixe em branco para o backend descobrir sozinho.</translation>
-    </message>
-    <message>
-        <source>VISCA-USB serial baud. 9600 suits most Sony cameras; many newer USB PTZ cameras use 115200. Ignored by non-USB backends.</source>
-        <translation>Baud rate serial do VISCA-USB. 9600 serve para a maioria das câmeras Sony; muitas câmeras PTZ USB mais novas usam 115200. Ignorado pelos backends que não são USB.</translation>
-    </message>
-    <message>
-        <source>Baud (USB)</source>
-        <translation>Baud (USB)</translation>
-    </message>
-    <message>
-        <source>Serial speed for a VISCA-USB camera. If a USB camera doesn&apos;t move, try 115200 — a camera set to the wrong baud silently ignores every command. On the &apos;auto&apos; backend this is detected for you.</source>
-        <translation>Velocidade serial de uma câmera VISCA-USB. Se uma câmera USB não se mexe, tente 115200 — uma câmera com o baud errado ignora todos os comandos em silêncio. No backend &apos;auto&apos; isso é detectado para você.</translation>
     </message>
     <message>
         <source>Remove Camera</source>
@@ -2672,10 +2523,6 @@ O AutoPTZ {app_version} está atualizado.</translation>
     <message>
         <source>Manual control</source>
         <translation>Controle manual</translation>
-    </message>
-    <message>
-        <source>Drive the camera by hand: drag the joystick or hold a D-pad arrow (including the diagonals) to pan/tilt, hold ＋/－ to zoom — release to stop. ⌂ recalls Home, ☰ opens the camera&apos;s menu. The same controls are on each camera tile (hover the top-right corner). Tracking pauses while you nudge.</source>
-        <translation>Conduza a câmera manualmente: arraste o joystick ou mantenha uma seta do direcional (inclusive as diagonais) para mover pan/tilt, e mantenha ＋/－ para o zoom — solte para parar. ⌂ vai para a posição inicial, ☰ abre o menu da câmera. Os mesmos controles estão em cada bloco de câmera (passe o mouse no canto superior direito). O rastreamento pausa enquanto você move.</translation>
     </message>
     <message>
         <source>Zoom</source>
@@ -2742,38 +2589,6 @@ O AutoPTZ {app_version} está atualizado.</translation>
         <translation>30 fps</translation>
     </message>
     <message>
-        <source>Enable ReID in Services to use Stable</source>
-        <translation>Ative a ReID em Serviços para usar o modo Estável</translation>
-    </message>
-    <message>
-        <source>Stable needs the ReID feature (off in Services) — acting as Responsive until it&apos;s turned on.</source>
-        <translation>O modo Estável precisa do recurso ReID (desligado em Serviços) — funciona como Responsivo até que seja ligado.</translation>
-    </message>
-    <message>
-        <source>State: {headline} ({state})</source>
-        <translation>Estado: {headline} ({state})</translation>
-    </message>
-    <message>
-        <source>Auto quality ladder engaged.</source>
-        <translation>Escada de qualidade automática acionada.</translation>
-    </message>
-    <message>
-        <source>Degraded ×{multiplier}: {reason}</source>
-        <translation>Reduzido ×{multiplier}: {reason}</translation>
-    </message>
-    <message>
-        <source>auto → currently {active}</source>
-        <translation>auto → atualmente {active}</translation>
-    </message>
-    <message>
-        <source>effective: every {count} frames (auto-adjusted under load)</source>
-        <translation>efetivo: a cada {count} quadros (ajustado automaticamente sob carga)</translation>
-    </message>
-    <message>
-        <source>effective: every frame (auto-adjusted under load)</source>
-        <translation>efetivo: a cada quadro (ajustado automaticamente sob carga)</translation>
-    </message>
-    <message>
         <source>measured: —</source>
         <translation>medido: —</translation>
     </message>
@@ -2782,24 +2597,336 @@ O AutoPTZ {app_version} está atualizado.</translation>
         <translation>medido: {fps:.1f} fps</translation>
     </message>
     <message>
-        <source> — source tops out near {fps:.0f}; lower the rate or this is the hardware ceiling</source>
-        <translation> — a fonte chega no máximo a cerca de {fps:.0f}; reduza a taxa ou este é o limite do hardware</translation>
-    </message>
-    <message>
-        <source> — source isn&apos;t reaching {fps:.0f} fps</source>
-        <translation> — a fonte não está alcançando {fps:.0f} fps</translation>
-    </message>
-    <message>
         <source>— Anyone —</source>
         <translation>— Qualquer pessoa —</translation>
     </message>
     <message>
-        <source>■  Stop Tracking</source>
-        <translation>■  Parar rastreamento</translation>
-    </message>
-    <message>
         <source>Remove “{name}”?</source>
         <translation>Remover “{name}”?</translation>
+    </message>
+    <message>
+        <source>Control</source>
+        <translation>Controle</translation>
+    </message>
+    <message>
+        <source>Output</source>
+        <translation>Saída</translation>
+    </message>
+    <message>
+        <source>Clean preview</source>
+        <translation>Prévia limpa</translation>
+    </message>
+    <message>
+        <source>See the framed shot without tracking boxes. Uses the existing monitor feed.</source>
+        <translation>Veja o enquadramento sem as caixas de rastreamento. Usa a imagem do monitor.</translation>
+    </message>
+    <message>
+        <source>Outputs…</source>
+        <translation>Saídas…</translation>
+    </message>
+    <message>
+        <source>Video input</source>
+        <translation>Entrada de vídeo</translation>
+    </message>
+    <message>
+        <source>Auto-set tracking rate</source>
+        <translation>Ajustar taxa automaticamente</translation>
+    </message>
+    <message>
+        <source>Start with every frame and adapt to available processing time. Keeps video, framing, model and motor settings.</source>
+        <translation>Comece analisando cada quadro e adapte a taxa ao tempo de processamento disponível. Mantém os ajustes de vídeo, enquadramento, modelo e motor.</translation>
+    </message>
+    <message>
+        <source>Detection settings</source>
+        <translation>Ajustes de detecção</translation>
+    </message>
+    <message>
+        <source>Scan rate</source>
+        <translation>Taxa de análise</translation>
+    </message>
+    <message>
+        <source>Frame interval</source>
+        <translation>Intervalo de quadros</translation>
+    </message>
+    <message>
+        <source>Find distant people</source>
+        <translation>Detectar pessoas distantes</translation>
+    </message>
+    <message>
+        <source>All camera previews · hidden from outputs</source>
+        <translation>Todas as prévias · oculto nas saídas</translation>
+    </message>
+    <message>
+        <source>Lock tracking to a registered person — the camera follows them whenever they&apos;re recognized. Choose “— Anyone —” to follow whoever is detected. Double-click a person in the video to add a name.</source>
+        <translation>Fixe o rastreamento em uma pessoa cadastrada para segui-la sempre que for reconhecida. Escolha “— Qualquer pessoa —” para seguir quem for detectado. Clique duas vezes em uma pessoa no vídeo para dar um nome a ela.</translation>
+    </message>
+    <message>
+        <source>PTZ connection</source>
+        <translation>Conexão PTZ</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>Auto</translation>
+    </message>
+    <message>
+        <source>USB · VISCA serial</source>
+        <translation>USB · VISCA serial</translation>
+    </message>
+    <message>
+        <source>VISCA IP · Direct</source>
+        <translation>VISCA IP · Direto</translation>
+    </message>
+    <message>
+        <source>VISCA IP · Traditional</source>
+        <translation>VISCA IP · Tradicional</translation>
+    </message>
+    <message>
+        <source>NDI PTZ</source>
+        <translation>PTZ via NDI</translation>
+    </message>
+    <message>
+        <source>Choose how to send movement commands. The video cable can be different. Auto looks for a compatible connection.</source>
+        <translation>Escolha como enviar os comandos de movimento. O vídeo pode usar outro cabo. O modo automático procura uma conexão compatível.</translation>
+    </message>
+    <message>
+        <source>Transport</source>
+        <translation>Transporte</translation>
+    </message>
+    <message>
+        <source>Use the serial speed in your camera manual. The wrong speed can prevent movement.</source>
+        <translation>Use a velocidade serial indicada no manual da câmera. Uma velocidade incorreta pode impedir o movimento.</translation>
+    </message>
+    <message>
+        <source>Baud rate</source>
+        <translation>Taxa de transmissão</translation>
+    </message>
+    <message>
+        <source>Ethernet or Wi-Fi both work. Prefer Ethernet for more consistent timing.</source>
+        <translation>Funciona por Ethernet ou Wi-Fi. Prefira Ethernet para manter o tempo de resposta mais estável.</translation>
+    </message>
+    <message>
+        <source>Framing + PTZ</source>
+        <translation>Enquadramento e PTZ</translation>
+    </message>
+    <message>
+        <source>Auto Crop</source>
+        <translation>Recorte automático</translation>
+    </message>
+    <message>
+        <source>Hybrid</source>
+        <translation>Híbrido</translation>
+    </message>
+    <message>
+        <source>Composition</source>
+        <translation>Composição</translation>
+    </message>
+    <message>
+        <source>Choose a body region to aim at. Face works without name recognition. Zoom can change the shot size only when enabled.</source>
+        <translation>Escolha a parte do corpo que deve ficar em foco. A opção Rosto funciona sem identificar a pessoa pelo nome. O zoom só altera o enquadramento quando ativado.</translation>
+    </message>
+    <message>
+        <source>Ignore raised arms</source>
+        <translation>Ignorar braços levantados</translation>
+    </message>
+    <message>
+        <source>Fit group until a person is selected</source>
+        <translation>Enquadrar grupo até selecionar alguém</translation>
+    </message>
+    <message>
+        <source>Show shot guide</source>
+        <translation>Mostrar guia de enquadramento</translation>
+    </message>
+    <message>
+        <source>Set space above the head</source>
+        <translation>Ajustar espaço acima da cabeça</translation>
+    </message>
+    <message>
+        <source>Framing adjustments</source>
+        <translation>Ajustes de enquadramento</translation>
+    </message>
+    <message>
+        <source>Position</source>
+        <translation>Posição</translation>
+    </message>
+    <message>
+        <source>Preset</source>
+        <translation>Predefinição</translation>
+    </message>
+    <message>
+        <source>Subject position</source>
+        <translation>Posição da pessoa</translation>
+    </message>
+    <message>
+        <source>Headroom</source>
+        <translation>Espaço acima</translation>
+    </message>
+    <message>
+        <source>Target height</source>
+        <translation>Altura do alvo</translation>
+    </message>
+    <message>
+        <source>Digital zoom</source>
+        <translation>Zoom digital</translation>
+    </message>
+    <message>
+        <source>Resize crop as people move</source>
+        <translation>Ajustar recorte ao movimento</translation>
+    </message>
+    <message>
+        <source>Framing preset</source>
+        <translation>Enquadramento predefinido</translation>
+    </message>
+    <message>
+        <source>Full view</source>
+        <translation>Visão completa</translation>
+    </message>
+    <message>
+        <source>Full view leaves no room for a moving crop. Try 1.5× for gentle reframing. A fixed preset uses its widest shot.</source>
+        <translation>A visão completa não deixa espaço para deslocar o recorte. Experimente 1,5× para um ajuste suave. Uma predefinição fixa usa o plano mais aberto.</translation>
+    </message>
+    <message>
+        <source>Full view keeps the whole picture. Choose a higher zoom to follow by cropping.</source>
+        <translation>A visão completa mantém toda a imagem. Aumente o zoom para seguir a pessoa com o recorte.</translation>
+    </message>
+    <message>
+        <source>Camera lens</source>
+        <translation>Lente da câmera</translation>
+    </message>
+    <message>
+        <source>Zoom the lens automatically</source>
+        <translation>Ajustar zoom óptico automaticamente</translation>
+    </message>
+    <message>
+        <source>Automatic lens zoom needs a connected motor with zoom support.</source>
+        <translation>O zoom automático da lente requer um motor conectado com suporte a zoom.</translation>
+    </message>
+    <message>
+        <source>When to follow</source>
+        <translation>Quando seguir</translation>
+    </message>
+    <message>
+        <source>Ignore small movements</source>
+        <translation>Ignorar pequenos movimentos</translation>
+    </message>
+    <message>
+        <source>Show movement zones</source>
+        <translation>Mostrar zonas de movimento</translation>
+    </message>
+    <message>
+        <source>Camera motor</source>
+        <translation>Motor da câmera</translation>
+    </message>
+    <message>
+        <source>Digital crop</source>
+        <translation>Recorte digital</translation>
+    </message>
+    <message>
+        <source>Adjust</source>
+        <translation>Ajustar</translation>
+    </message>
+    <message>
+        <source>Width</source>
+        <translation>Largura</translation>
+    </message>
+    <message>
+        <source>Height</source>
+        <translation>Altura</translation>
+    </message>
+    <message>
+        <source>Manual PTZ</source>
+        <translation>PTZ manual</translation>
+    </message>
+    <message>
+        <source>Drive the camera by hand: drag the joystick or hold a D-pad arrow (including the diagonals) to pan/tilt, hold ＋/－ to zoom — release to stop. ⌂ recalls Home, ☰ opens the camera&apos;s menu. The same controls are available when a PTZ device is connected. Tracking pauses while you nudge.</source>
+        <translation>Arraste o joystick ou segure uma seta, inclusive na diagonal, para girar ou inclinar. Segure ＋/－ para ajustar o zoom e solte para parar. ⌂ volta à posição inicial e ☰ abre o menu da câmera. O rastreamento pausa durante o ajuste manual.</translation>
+    </message>
+    <message>
+        <source>Outputs</source>
+        <translation>Saídas</translation>
+    </message>
+    <message>
+        <source>OBS is optional. The clean preview works without any output. Share one framed shot with the apps you choose.</source>
+        <translation>O OBS é opcional. A prévia limpa funciona sem saídas. Compartilhe o enquadramento com os aplicativos que escolher.</translation>
+    </message>
+    <message>
+        <source>Webcam for video apps</source>
+        <translation>Webcam para aplicativos de vídeo</translation>
+    </message>
+    <message>
+        <source>Choose or enter device</source>
+        <translation>Selecione ou digite o dispositivo</translation>
+    </message>
+    <message>
+        <source>Device</source>
+        <translation>Dispositivo</translation>
+    </message>
+    <message>
+        <source>Set up Mac webcams…</source>
+        <translation>Configurar webcams no Mac…</translation>
+    </message>
+    <message>
+        <source>Local link</source>
+        <translation>Link local</translation>
+    </message>
+    <message>
+        <source>Share in a browser</source>
+        <translation>Compartilhar no navegador</translation>
+    </message>
+    <message>
+        <source>Copy local link</source>
+        <translation>Copiar link local</translation>
+    </message>
+    <message>
+        <source>Network</source>
+        <translation>Rede</translation>
+    </message>
+    <message>
+        <source>Share via NDI</source>
+        <translation>Compartilhar via NDI</translation>
+    </message>
+    <message>
+        <source>Feed name</source>
+        <translation>Nome da transmissão</translation>
+    </message>
+    <message>
+        <source>Existing driver</source>
+        <translation>Driver existente</translation>
+    </message>
+    <message>
+        <source>One per source. Requires AutoPTZ Cameras on macOS 13 or newer.</source>
+        <translation>Uma por fonte. Requer o AutoPTZ Cameras no macOS 13 ou posterior.</translation>
+    </message>
+    <message>
+        <source>Install Unity Capture and use a different device name for each source.</source>
+        <translation>Instale o Unity Capture e use um nome de dispositivo diferente para cada fonte.</translation>
+    </message>
+    <message>
+        <source>One per source. Requires v4l2loopback and v4l2loopback-ctl.</source>
+        <translation>Uma por fonte. Requer v4l2loopback e v4l2loopback-ctl.</translation>
+    </message>
+    <message>
+        <source>Using Responsive. Turn on Recover after crossings in Services to use Stable.</source>
+        <translation>Modo responsivo em uso. Ative Recuperar após cruzamentos em Serviços para usar o modo estável.</translation>
+    </message>
+    <message>
+        <source>Motor disconnected and Full view selected. Increase digital zoom or connect a motor to follow.</source>
+        <translation>Motor desconectado e visão completa selecionada. Aumente o zoom digital ou conecte um motor para seguir a pessoa.</translation>
+    </message>
+    <message>
+        <source>Motor disconnected. Only the crop can follow.</source>
+        <translation>Motor desconectado. Só o recorte pode seguir a pessoa.</translation>
+    </message>
+    <message>
+        <source>Connect a motor under PTZ connection to move the camera. The guide is a preview.</source>
+        <translation>Conecte um motor em Conexão PTZ para mover a câmera. A guia serve como prévia.</translation>
+    </message>
+    <message>
+        <source>Start the camera to get a local link.</source>
+        <translation>Inicie a câmera para obter um link local.</translation>
+    </message>
+    <message>
+        <source>Link copied</source>
+        <translation>Link copiado</translation>
     </message>
 </context>
 <context>
@@ -2836,64 +2963,8 @@ O AutoPTZ {app_version} está atualizado.</translation>
 <context>
     <name>ServicesPanel</name>
     <message>
-        <source>OK</source>
-        <translation>OK</translation>
-    </message>
-    <message>
-        <source>RUNNING</source>
-        <translation>EXECUTANDO</translation>
-    </message>
-    <message>
-        <source>FALLBACK</source>
-        <translation>ALTERNATIVO</translation>
-    </message>
-    <message>
-        <source>STOPPED</source>
-        <translation>PARADO</translation>
-    </message>
-    <message>
         <source>OFF</source>
         <translation>DESLIGADO</translation>
-    </message>
-    <message>
-        <source>Person detection</source>
-        <translation>Detecção de pessoas</translation>
-    </message>
-    <message>
-        <source>Disable person detection. Your choice persists and the detector model is skipped at startup (no CPU/RAM) until you re-enable it.</source>
-        <translation>Desativa a detecção de pessoas. Sua escolha é mantida e o modelo do detector não é carregado na inicialização (sem uso de CPU/RAM) até você reativá-la.</translation>
-    </message>
-    <message>
-        <source>Tracking</source>
-        <translation>Rastreamento</translation>
-    </message>
-    <message>
-        <source>Disable track association / PTZ follow. Persists across launches.</source>
-        <translation>Desativa a associação de trilhas / o acompanhamento PTZ. Mantido entre as execuções.</translation>
-    </message>
-    <message>
-        <source>Face recognition</source>
-        <translation>Reconhecimento facial</translation>
-    </message>
-    <message>
-        <source>Disable face matching. Persists; the face model is skipped at startup while off.</source>
-        <translation>Desativa a correspondência de rostos. Mantido; o modelo facial não é carregado na inicialização enquanto estiver desligado.</translation>
-    </message>
-    <message>
-        <source>Pose</source>
-        <translation>Pose</translation>
-    </message>
-    <message>
-        <source>Disable pose keypoints. Persists; the pose model is skipped at startup while off.</source>
-        <translation>Desativa os pontos-chave de pose. Mantido; o modelo de pose não é carregado na inicialização enquanto estiver desligado.</translation>
-    </message>
-    <message>
-        <source>ReID (stable tracking)</source>
-        <translation>ReID (rastreamento estável)</translation>
-    </message>
-    <message>
-        <source>Master switch for appearance ReID. A camera only uses it when this is on AND its tracking Mode is “Stable”. Turn it off to disable Stable mode everywhere. Persists across launches.</source>
-        <translation>Chave geral da ReID por aparência. Uma câmera só a usa quando isto está ligado E o Modo de rastreamento dela é “Estável”. Desligue para desativar o modo Estável em todo lugar. Mantido entre as execuções.</translation>
     </message>
     <message>
         <source>Auto</source>
@@ -2912,14 +2983,6 @@ O AutoPTZ {app_version} está atualizado.</translation>
         <translation>Preciso</translation>
     </message>
     <message>
-        <source>Services and Status</source>
-        <translation>Serviços e estado</translation>
-    </message>
-    <message>
-        <source>Live state of each engine service. Use Start / Stop / Restart to control the tracking engine.</source>
-        <translation>Estado ao vivo de cada serviço do motor. Use Iniciar / Parar / Reiniciar para controlar o motor de rastreamento.</translation>
-    </message>
-    <message>
         <source>Start</source>
         <translation>Iniciar</translation>
     </message>
@@ -2932,20 +2995,12 @@ O AutoPTZ {app_version} está atualizado.</translation>
         <translation>Reiniciar</translation>
     </message>
     <message>
-        <source>Modules</source>
-        <translation>Módulos</translation>
-    </message>
-    <message>
         <source>Enable all</source>
         <translation>Ativar todos</translation>
     </message>
     <message>
         <source>Re-enable every module (clears your disabled choices).</source>
         <translation>Reativa todos os módulos (limpa o que você desativou).</translation>
-    </message>
-    <message>
-        <source>Your choices persist across launches. A disabled module is skipped at startup, so it uses no CPU or memory until you turn it back on.</source>
-        <translation>Suas escolhas são mantidas entre as execuções. Um módulo desativado não é carregado na inicialização, então não usa CPU nem memória até você ligá-lo de novo.</translation>
     </message>
     <message>
         <source>Models</source>
@@ -2956,52 +3011,8 @@ O AutoPTZ {app_version} está atualizado.</translation>
         <translation>Gerenciar modelos...</translation>
     </message>
     <message>
-        <source>Open the model setup window: pick the detector tier, see cache status, and download or remove the detector/pose models AutoPTZ manages.</source>
-        <translation>Abre a janela de configuração de modelos: escolha o nível do detector, veja o estado do cache e baixe ou remova os modelos de detector/pose que o AutoPTZ gerencia.</translation>
-    </message>
-    <message>
-        <source> — always available, no download needed</source>
-        <translation> — sempre disponível, sem necessidade de download</translation>
-    </message>
-    <message>
-        <source>Active detector model: {name}{suffix}</source>
-        <translation>Modelo de detector ativo: {name}{suffix}</translation>
-    </message>
-    <message>
-        <source>AutoPTZ-managed: {detector} · {pose}</source>
-        <translation>Gerenciados pelo AutoPTZ: {detector} · {pose}</translation>
-    </message>
-    <message>
-        <source>Detector</source>
-        <translation>Detector</translation>
-    </message>
-    <message>
-        <source>Face &amp;amp; ReID weights are managed by their upstream packages.</source>
-        <translation>Os pesos de Rosto e ReID são gerenciados pelos pacotes de origem.</translation>
-    </message>
-    <message>
-        <source>{models} not downloaded — open Manage Models.</source>
-        <translation>{models} não baixado(s) — abra Gerenciar modelos.</translation>
-    </message>
-    <message>
         <source>Requires the detector model — open Manage Models to download it.</source>
         <translation>Requer o modelo do detector — abra Gerenciar modelos para baixá-lo.</translation>
-    </message>
-    <message>
-        <source>Disabled until the {component} component is available.</source>
-        <translation>Desativado até que o componente {component} esteja disponível.</translation>
-    </message>
-    <message>
-        <source>Unavailable.</source>
-        <translation>Indisponível.</translation>
-    </message>
-    <message>
-        <source>{get}
-
-{reason}</source>
-        <translation>{get}
-
-{reason}</translation>
     </message>
     <message>
         <source>UNAVAILABLE</source>
@@ -3010,6 +3021,86 @@ O AutoPTZ {app_version} está atualizado.</translation>
     <message>
         <source>ON</source>
         <translation>LIGADO</translation>
+    </message>
+    <message>
+        <source>Find people</source>
+        <translation>Detectar pessoas</translation>
+    </message>
+    <message>
+        <source>Draw person boxes and locate people for tracking. Choose a detector in Manage Models.</source>
+        <translation>Localize as pessoas e mostre as caixas de detecção. Escolha um detector em Gerenciar modelos.</translation>
+    </message>
+    <message>
+        <source>Follow a person</source>
+        <translation>Seguir uma pessoa</translation>
+    </message>
+    <message>
+        <source>Keep a local ID between scans. Click a person on the video and start tracking to follow them.</source>
+        <translation>Mantenha um ID local entre análises. Clique na pessoa no vídeo e inicie o rastreamento para segui-la.</translation>
+    </message>
+    <message>
+        <source>Body framing</source>
+        <translation>Enquadramento corporal</translation>
+    </message>
+    <message>
+        <source>Estimate joints for steadier crop and motor aim. Ignore raised arms needs this. Without pose the camera uses the person box.</source>
+        <translation>Estime as articulações para estabilizar o recorte e a câmera. Necessário para ignorar braços levantados. Sem a pose, a câmera usa a caixa da pessoa.</translation>
+    </message>
+    <message>
+        <source>Recognize faces</source>
+        <translation>Reconhecer rostos</translation>
+    </message>
+    <message>
+        <source>Match people to saved names. Face framing works without this. Double-click a person to add a name.</source>
+        <translation>Identifique pessoas cadastradas. O enquadramento do rosto funciona sem este recurso. Clique duas vezes em uma pessoa para dar um nome a ela.</translation>
+    </message>
+    <message>
+        <source>Recover after crossings</source>
+        <translation>Recuperar após cruzamentos</translation>
+    </message>
+    <message>
+        <source>Compare body appearance after someone disappears. Requires Stable target mode and BoxMOT body matching (ReID).</source>
+        <translation>Compare a aparência corporal após perder uma pessoa de vista. Requer o modo Alvo estável e a identificação pelo corpo do BoxMOT (ReID).</translation>
+    </message>
+    <message>
+        <source>Engine · all cameras</source>
+        <translation>Motor de processamento · todas as câmeras</translation>
+    </message>
+    <message>
+        <source>All processing runs in the desktop app. Use Start, Stop or Restart to control the tracking engine.</source>
+        <translation>O aplicativo faz todo o processamento. Use Iniciar, Parar ou Reiniciar para controlar o rastreamento.</translation>
+    </message>
+    <message>
+        <source>Start once for all cameras. Each camera keeps its own target.</source>
+        <translation>Inicie uma vez para todas as câmeras. Cada câmera mantém seu próprio alvo.</translation>
+    </message>
+    <message>
+        <source>Tracking essentials</source>
+        <translation>Rastreamento básico</translation>
+    </message>
+    <message>
+        <source>Both switches are needed to follow a person.</source>
+        <translation>Ative as duas opções para seguir uma pessoa.</translation>
+    </message>
+    <message>
+        <source>Optional features</source>
+        <translation>Recursos opcionais</translation>
+    </message>
+    <message>
+        <source>Body framing steadies the shot. Face recognition identifies people. Recovery helps keep the same person selected.</source>
+        <translation>O enquadramento corporal estabiliza a imagem. O reconhecimento facial identifica as pessoas. A recuperação ajuda a manter a mesma pessoa selecionada.</translation>
+    </message>
+    <message>
+        <source>Open the model setup window: pick the detector tier, see cache status, and download or remove detector, pose and face models.</source>
+        <translation>Abra os ajustes de modelos para escolher o detector, verificar o cache e baixar ou remover modelos de detecção, pose e rosto.</translation>
+    </message>
+    <message>
+        <source>Live status</source>
+        <translation>Status ao vivo</translation>
+    </message>
+    <message>
+        <source>Turn on Find people to use this service.</source>
+        <translation>Ative Detectar pessoas para usar este serviço.</translation>
     </message>
 </context>
 <context>
@@ -3077,14 +3168,6 @@ O AutoPTZ {app_version} está atualizado.</translation>
     <message>
         <source>{cams} · {avg:.0f} fps avg · &lt;span style=&quot;color:{color}&quot;&gt;●&lt;/span&gt; {label}</source>
         <translation>{cams} · {avg:.0f} fps em média · &lt;span style=&quot;color:{color}&quot;&gt;●&lt;/span&gt; {label}</translation>
-    </message>
-    <message>
-        <source>CPU -- · System Mem -- · App -- · App Mem --</source>
-        <translation>CPU -- · Mem. do sistema -- · App -- · Mem. do app --</translation>
-    </message>
-    <message>
-        <source>CPU {cpu:.0f}% · System Mem {mem:.0f}% · App {app_cpu:.1f}% · App Mem {app_mem:.1f}%</source>
-        <translation>CPU {cpu:.0f}% · Mem. do sistema {mem:.0f}% · App {app_cpu:.1f}% · Mem. do app {app_mem:.1f}%</translation>
     </message>
 </context>
 <context>
@@ -3194,14 +3277,6 @@ O AutoPTZ {app_version} está atualizado.</translation>
 <context>
     <name>_ExternalRow</name>
     <message>
-        <source>{detail} · only labels bodies the detector finds.&lt;br&gt;</source>
-        <translation>{detail} · só identifica corpos que o detector encontra.&lt;br&gt;</translation>
-    </message>
-    <message>
-        <source>Managed outside AutoPTZ.</source>
-        <translation>Gerenciado fora do AutoPTZ.</translation>
-    </message>
-    <message>
         <source>Used for: {why}
 Path: {path}</source>
         <translation>Usado para: {why}
@@ -3214,10 +3289,6 @@ Caminho: {path}</translation>
 </context>
 <context>
     <name>_FacePackRow</name>
-    <message>
-        <source>&lt;b&gt;Face recognition pack (insightface buffalo_l)&lt;/b&gt;</source>
-        <translation>&lt;b&gt;Pacote de reconhecimento facial (insightface buffalo_l)&lt;/b&gt;</translation>
-    </message>
     <message>
         <source>NOT DOWNLOADED</source>
         <translation>NÃO BAIXADO</translation>
@@ -3249,14 +3320,6 @@ Caminho: {path}</translation>
     <message>
         <source>Remove</source>
         <translation>Remover</translation>
-    </message>
-    <message>
-        <source>Remove the downloaded face pack from the AutoPTZ cache.</source>
-        <translation>Remove o pacote facial baixado do cache do AutoPTZ.</translation>
-    </message>
-    <message>
-        <source>Only a pack in the AutoPTZ cache can be removed (bundled / ~/.insightface packs can&apos;t).</source>
-        <translation>Só um pacote no cache do AutoPTZ pode ser removido (pacotes incluídos / em ~/.insightface não podem).</translation>
     </message>
     <message>
         <source>Named-person confirmation and face identity matching.</source>
@@ -3315,10 +3378,6 @@ Caminho: {path}</translation>
     <message>
         <source>Include this model in Download Selected or Remove Selected.</source>
         <translation>Inclui este modelo em Baixar selecionados ou Remover selecionados.</translation>
-    </message>
-    <message>
-        <source>ACTIVE</source>
-        <translation>ATIVO</translation>
     </message>
     <message>
         <source>INCLUDED</source>

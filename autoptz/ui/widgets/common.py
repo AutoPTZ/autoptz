@@ -319,6 +319,7 @@ class CollapsibleGroup(QWidget):
 
     def __init__(self, title: str, expanded: bool = True, parent: QWidget | None = None) -> None:
         super().__init__(parent)
+        self.instant = False
         self._expanded = expanded
 
         # Card outline so each section is a clearly bounded block.  Styling lives
@@ -398,6 +399,9 @@ class CollapsibleGroup(QWidget):
         self._expanded = checked
         self._toggle.setArrowType(Qt.ArrowType.DownArrow if checked else Qt.ArrowType.RightArrow)
         self._height_anim.stop()
+        if self.instant:
+            self._on_anim_finished()
+            return
         if checked:
             # Clip to 0 BEFORE showing so the content never flashes at full height
             # for a frame (the "start pop"); then measure the true target and grow.

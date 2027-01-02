@@ -42,6 +42,8 @@ class CameraRecord:
     target_track_id: int | None = None
     telemetry: TelemetryMsg | None = None
     camera_config: Any | None = None  # autoptz.config.models.CameraConfig
+    # Temporary preview while dragging. Never persisted or sent to the motor.
+    guide_preview: Any | None = field(default=None, init=False, repr=False)
     shm_name: str = field(init=False)
     shm_width: int = 1280
     shm_height: int = 720
@@ -372,6 +374,7 @@ class CameraRecord:
                     "x2": nx(f.bbox.x2),
                     "y2": ny(f.bbox.y2),
                 },
+                "track_id": getattr(f, "track_id", None),
                 "identity": f.identity or "",
                 "score": f.score,
             }

@@ -179,7 +179,7 @@ class _ModelRow(QFrame):
         lay.addWidget(cost, 0, 2, Qt.AlignmentFlag.AlignLeft)
 
         if self.active:
-            status_text = QCoreApplication.translate("_ModelRow", "ACTIVE")
+            status_text = "PREFERRED" if self.cached else "PREFERRED · MISSING"
         elif self.bundled:
             status_text = QCoreApplication.translate("_ModelRow", "INCLUDED")
         elif self.cached:
@@ -202,6 +202,8 @@ class _ModelRow(QFrame):
         description = str(row.get("description", ""))
         why = str(row.get("why", ""))
         size = str(row.get("size", ""))
+        if row.get("size_bytes"):
+            size = f"{int(row['size_bytes']) / 2**20:.1f} MiB"
         path = str(row.get("path", ""))
         meta_bits = [
             bit
@@ -258,16 +260,8 @@ class _ExternalRow(QFrame):
         lay.addWidget(title)
         detail = QLabel(
             f"<span style='color:{T.CURRENT.subtext}'>"
-            + QCoreApplication.translate(
-                "_ExternalRow", "{detail} · only labels bodies the detector finds.<br>"
-            ).format(detail=row.get("detail", ""))
-            + str(
-                row.get(
-                    "managed",
-                    QCoreApplication.translate("_ExternalRow", "Managed outside AutoPTZ."),
-                )
-            )
-            + "</span>"
+            "Stable target compares clothing and body shape to find someone again. "
+            "BoxMOT manages these files separately.</span>"
         )
         detail.setTextFormat(Qt.TextFormat.RichText)
         detail.setWordWrap(True)
@@ -304,6 +298,7 @@ class _FacePackRow(QFrame):
             f"QFrame#facePackRow {{ background: transparent; border: none;"
             f" border-bottom: 1px solid {T.CURRENT.border}; }}"
         )
+        self.path = str(status.get("path", ""))
         self.present = bool(status.get("present"))
         self.removable = bool(status.get("removable"))
         location = str(status.get("location", "missing"))
@@ -315,9 +310,7 @@ class _FacePackRow(QFrame):
         lay.setVerticalSpacing(4)
 
         title = QLabel(
-            QCoreApplication.translate(
-                "_FacePackRow", "<b>Face recognition pack (insightface buffalo_l)</b>"
-            )
+            QCoreApplication.translate("ModelManagerDialog", "<b>Face recognition pack</b>")
         )
         title.setTextFormat(Qt.TextFormat.RichText)
         lay.addWidget(title, 0, 0)
@@ -363,15 +356,9 @@ class _FacePackRow(QFrame):
         self.remove_btn = DangerButton(QCoreApplication.translate("_FacePackRow", "Remove"))
         self.remove_btn.setEnabled(self.removable)
         self.remove_btn.setToolTip(
-            QCoreApplication.translate(
-                "_FacePackRow", "Remove the downloaded face pack from the AutoPTZ cache."
-            )
+            f"Remove the pack at {self.path}. Other apps may share it."
             if self.removable
-            else QCoreApplication.translate(
-                "_FacePackRow",
-                "Only a pack in the AutoPTZ cache can be removed "
-                "(bundled / ~/.insightface packs can't).",
-            )
+            else "Bundled and custom packs are managed outside AutoPTZ."
         )
         self.remove_btn.clicked.connect(on_remove)
         btns = QHBoxLayout()
@@ -386,11 +373,13 @@ class _FacePackRow(QFrame):
             )
         ]
         if self.present and size:
-            detail_bits.append(f"{size / 1e6:.0f} MB")
-        detail_bits.append(str(status.get("path", "")))
+            detail_bits.append(f"{size / 2**20:.0f} MiB")
+        if location == "home":
+            detail_bits.append("Shared folder · other apps may use these files")
         detail = QLabel(f"<span style='color:{T.CURRENT.subtext}'>{' · '.join(detail_bits)}</span>")
         detail.setTextFormat(Qt.TextFormat.RichText)
         detail.setWordWrap(True)
+        detail.setToolTip(str(status.get("path", "")))
         lay.addWidget(detail, 2, 0, 1, 4)
         lay.setColumnStretch(0, 1)
 
@@ -427,22 +416,13 @@ class ModelManagerDialog(QDialog):
         root.setContentsMargins(20, 20, 20, 20)
         root.setSpacing(10)
 
-        title = QLabel(
-            QCoreApplication.translate("ModelManagerDialog", "Model Setup")
-            if startup_prompt
-            else QCoreApplication.translate("ModelManagerDialog", "Models")
-        )
+        title = QLabel("Set up tracking" if startup_prompt else "Manage models")
         title.setStyleSheet("font-size: 20px; font-weight: 700;")
         root.addWidget(title)
         intro = QLabel(
             QCoreApplication.translate(
                 "ModelManagerDialog",
-                "The <b>detector</b> model is the foundation — it finds the bodies that "
-                "everything else builds on. Face recognition, pose and ReID only label "
-                "or stabilise bodies the detector already found, so with no detector "
-                "model nothing is drawn. The <b>face recognition pack</b> can be "
-                "downloaded or removed here; <b>ReID</b> weights are managed by their "
-                "upstream package (optional install) and are never deleted by AutoPTZ.",
+                "Choose <b>one detector</b> for all cameras. Start with Fast for the lowest delay. Try Balanced or Accurate if people are small or partly hidden.",
             )
         )
         intro.setTextFormat(Qt.TextFormat.RichText)
@@ -453,7 +433,7 @@ class ModelManagerDialog(QDialog):
         tier_row = QHBoxLayout()
         tier_row.setSpacing(8)
         tier_row.addWidget(
-            QLabel(QCoreApplication.translate("ModelManagerDialog", "Active detector tier"))
+            QLabel(QCoreApplication.translate("ModelManagerDialog", "Person detector"))
         )
         self._tier = QComboBox()
         for value, label in _DETECTOR_TIERS:
@@ -461,11 +441,7 @@ class ModelManagerDialog(QDialog):
         self._tier.setToolTip(
             QCoreApplication.translate(
                 "ModelManagerDialog",
-                "Which detector the engine runs. Auto always works — it uses the Fast "
-                "model that ships with AutoPTZ and automatically upgrades to a heavier "
-                "tier once you download one. Fast/Balanced/Accurate trade speed for "
-                "accuracy; a tier you haven't downloaded is greyed out unless automatic "
-                "download is on.",
+                "Auto starts with Fast. Choose Balanced or Accurate for small or obscured people. Check Camera Info for the model currently running.",
             )
         )
         self._tier.currentIndexChanged.connect(self._on_tier_changed)
@@ -475,13 +451,15 @@ class ModelManagerDialog(QDialog):
         tier_help = QLabel(
             QCoreApplication.translate(
                 "ModelManagerDialog",
-                "Auto is recommended and always available — no download required. "
-                "Pick a specific tier only if you want to pin speed vs. accuracy.",
+                "Auto uses Fast. If your choice is missing at startup, the app tries Fast. Check Camera Info → Models to see what is running.",
             )
         )
         tier_help.setWordWrap(True)
         tier_help.setStyleSheet(f"color: {T.CURRENT.subtext};")
         root.addWidget(tier_help)
+        self._storage = QLabel()
+        self._storage.setWordWrap(True)
+        root.addWidget(self._storage)
 
         self._auto_download = QCheckBox(
             QCoreApplication.translate(
@@ -638,8 +616,7 @@ class ModelManagerDialog(QDialog):
                 value = str(combo.itemData(i) or "auto")
                 key = _detector_key_for_tier(value)
                 cached = bool(self._status_by_key.get(key, {}).get("cached"))
-                # Auto always works: it falls back to the bundled Fast model and
-                # upgrades automatically, so it is never greyed or flagged missing.
+                # Keep Auto available as the default even during initial setup.
                 if value == "auto":
                     suffix, enabled = "", True
                 elif cached:
@@ -692,26 +669,17 @@ class ModelManagerDialog(QDialog):
             self._status_by_key[str(row.get("key", ""))] = dict(row)
 
         downloaded = [row for row in model_rows if row.get("cached")]
-        missing = [row for row in model_rows if not row.get("cached")]
-        self._add_section_label(
-            QCoreApplication.translate("ModelManagerDialog", "Downloaded"), first=True
-        )
-        if downloaded:
-            for row in downloaded:
+        self._add_section_label("Person detection · check files to download or remove", first=True)
+        for row in model_rows:
+            if row.get("key") != "pose":
                 self._add_model_row(row, selected)
-        else:
-            self._add_empty_note(
-                QCoreApplication.translate(
-                    "ModelManagerDialog", "No AutoPTZ-managed models are downloaded."
-                )
-            )
-
-        # Face recognition pack sits WITH the other downloadable models (up top),
-        # with its own Download / Remove (it isn't a checkbox-selectable row).
+        self._add_section_label("Steadier body framing · optional")
+        for row in model_rows:
+            if row.get("key") == "pose":
+                self._add_model_row(row, selected)
         self._face_row = None
-        self._add_section_label(
-            QCoreApplication.translate("ModelManagerDialog", "Face recognition pack")
-        )
+        self._add_section_label("Recognize names · optional")
+        face_status: dict[str, Any] = {}
         try:
             from autoptz.engine.runtime.models import default_manager
 
@@ -728,22 +696,21 @@ class ModelManagerDialog(QDialog):
                 QCoreApplication.translate("ModelManagerDialog", "Face pack status unavailable.")
             )
 
-        self._add_section_label(
-            QCoreApplication.translate("ModelManagerDialog", "Available to download")
+        model_bytes = sum(
+            int(row.get("size_bytes") or 0) for row in downloaded if row.get("removable")
         )
-        if missing:
-            for row in missing:
-                self._add_model_row(row, selected)
-        else:
-            self._add_empty_note(
-                QCoreApplication.translate(
-                    "ModelManagerDialog", "All AutoPTZ-managed models are downloaded."
-                )
+        face_bytes = int(face_status.get("size_bytes") or 0)
+        self._storage.setText(
+            f"Downloaded detector and pose files  {model_bytes / 2**20:.0f} MiB    ·    "
+            f"Face model files  {face_bytes / 2**20:.0f} MiB"
+        )
+        self._storage.setToolTip(
+            QCoreApplication.translate(
+                "ModelManagerDialog",
+                "Face files may be shared. Excludes compiled models, archives and ReID.",
             )
-
-        self._add_section_label(
-            QCoreApplication.translate("ModelManagerDialog", "Upstream-managed models")
         )
+        self._add_section_label("Recover after crossings · managed by BoxMOT")
         external = []
         try:
             external = [
@@ -755,11 +722,7 @@ class ModelManagerDialog(QDialog):
             for row in external:
                 self._list.addWidget(_ExternalRow(row))
         else:
-            self._add_empty_note(
-                QCoreApplication.translate(
-                    "ModelManagerDialog", "No upstream-managed optional model packs were reported."
-                )
-            )
+            self._add_empty_note("No body matching model was reported.")
         self._list.addStretch(1)
         self._initial_selected.clear()
         self._refresh_action_state()
@@ -911,11 +874,9 @@ class ModelManagerDialog(QDialog):
     def _remove_face(self) -> None:
         answer = QMessageBox.question(
             self,
-            QCoreApplication.translate("ModelManagerDialog", "Remove Face Pack"),
-            QCoreApplication.translate(
-                "ModelManagerDialog",
-                "Remove the downloaded face recognition pack from the AutoPTZ cache?",
-            ),
+            "Remove Face Pack",
+            f"Remove the face recognition pack at {self._face_row.path if self._face_row else ''}?\n\n"
+            "Other apps may also use this pack. Saved identities will be kept.",
         )
         if answer != QMessageBox.StandardButton.Yes:
             return
