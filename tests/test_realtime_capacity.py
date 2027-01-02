@@ -415,3 +415,19 @@ def test_browser_sink_separate_local_frames_and_no_idle_encoding():
         for sink in sinks:
             sink.close()
             assert not sink.thread.is_alive()
+
+
+def test_direct_is_a_raw_tcp_preset_even_after_using_udp(monkeypatch):
+    from autoptz.engine.ptz import factory, visca_ip
+
+    monkeypatch.setattr(visca_ip.ViscaIPBackend, "_open", lambda self: None)
+    cfg = CameraConfig(
+        name="Test",
+        ptz={"backend": "visca_direct", "address": "camera.local:6000", "visca_transport": "udp"},
+    )
+    direct = factory.build_backend(cfg.ptz)
+    assert direct.network_transport == "tcp" and direct._port == 6000
+    assert direct._mode == "raw" and not direct.caps.query_position
+    assert "IP" in transport_label("visca_direct", None)
+    regular = factory.build_backend(cfg.ptz.model_copy(update={"backend": "visca_ip"}))
+    assert regular.network_transport == "udp" and regular.caps.query_position

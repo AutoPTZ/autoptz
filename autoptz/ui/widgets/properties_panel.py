@@ -722,7 +722,7 @@ class PropertiesPanel(QWidget):
             ("Auto", "auto"),
             ("USB · VISCA serial", "visca_usb"),
             ("VISCA over IP · TCP / UDP", "visca_ip"),
-            ("Direct VISCA · TCP", "visca_direct"),
+            ("VISCA over IP · Direct TCP", "visca_direct"),
             ("NDI PTZ", "ndi"),
             ("ONVIF", "onvif"),
         ):
@@ -2004,7 +2004,7 @@ class PropertiesPanel(QWidget):
         limits = self._cfg.get("ptz", {}).get("soft_limits")
         self._network_hint.setVisible(mode != "visca_usb" and (mode != "auto" or source != "usb"))
         self._motor_advice.setText(
-            "Direct VISCA cannot enforce your travel limits. Use VISCA over IP with TCP."
+            "Direct TCP cannot enforce travel limits. Choose standard VISCA over IP with position feedback."
             if mode == "visca_direct" and limits is not None
             else motor_advice(mode, source, udp)
         )

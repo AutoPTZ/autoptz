@@ -6,7 +6,7 @@ from typing import Any
 
 _TRANSPORT = {
     "digital": "Auto Crop",
-    "visca_direct": "Direct VISCA TCP",
+    "visca_direct": "VISCA IP · Direct TCP",
     "visca_ip": "VISCA over TCP",
     "visca_usb": "VISCA serial",
     "ndi": "NDI PTZ",
@@ -41,8 +41,8 @@ def motor_advice(mode: str, source: str, udp: bool = False) -> str:
     """Recommend a compatible motor connection without claiming measured latency."""
     if mode == "visca_direct":
         return (
-            "Direct is a raw VISCA TCP preset. Port 5678 by default. Short timeout, "
-            "no position checks or travel limits. Try regular TCP first."
+            "Direct uses the same IP commands as standard TCP. Port 5678 by default. Shorter timeout, "
+            "no position checks or travel limits. Try standard TCP first. Direct does not guarantee faster movement."
         )
     if mode == "visca_ip":
         if udp:

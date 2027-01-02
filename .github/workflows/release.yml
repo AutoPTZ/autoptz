@@ -1,7 +1,7 @@
 name: Release
 
 # Tag a release to build + publish installers:
-#   git tag v2.0.0 && git push origin v2.0.0
+# Manual runs build installer artifacts only. Only pushed version tags publish.
 # A "-" in the tag (e.g. v2.0.0-rc1) marks it as a GitHub pre-release, which the
 # in-app updater surfaces to users who opted into pre-releases.
 on:
@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   QT_QPA_PLATFORM: offscreen
@@ -58,7 +58,7 @@ jobs:
           notary-password: ${{ secrets.MACOS_NOTARY_PASSWORD }}
           sign-required: "1"
 
-  # Intel (x86_64) — required. Intel Macs are still a supported 2.2.0 target, so
+  # Intel (x86_64) — required. Intel Macs are a supported target, so
   # this build is part of the main release set, not an after-the-fact attachment.
   # SHA256SUMS is generated only after this job and the other installer jobs have
   # all succeeded, so an Intel DMG can never be uploaded without a manifest entry.
@@ -133,10 +133,14 @@ jobs:
 
   release:
     name: Publish GitHub Release
+    permissions:
+      contents: write
     needs: [macos, macos-intel, windows, linux]
     if: >-
       ${{
         always() &&
+        github.event_name == 'push' &&
+        startsWith(github.ref, 'refs/tags/v') &&
         needs.macos.result == 'success' &&
         needs['macos-intel'].result == 'success' &&
         needs.windows.result == 'success' &&
