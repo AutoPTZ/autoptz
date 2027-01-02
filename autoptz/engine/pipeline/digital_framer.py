@@ -177,6 +177,8 @@ class DigitalFramer:
     _LEAD_MAX_FRAC: float = 0.12
 
     subject_top: float | None = None
+    # Emergency floor while the slower, normal zoom filter catches up.
+    protected_height: float = 0.0
     _last_time: float | None = None
     _periods: float = 1.0
 
@@ -318,7 +320,7 @@ class DigitalFramer:
         # the fixed-size output resize stretches the subject. Ease HEIGHT through
         # the dead-band + slower size constant, then DERIVE width from the output
         # aspect so the crop stays locked on out_aspect every frame.
-        nh = self._ease_size(ch, th)
+        nh = max(min(th, self.protected_height), self._ease_size(ch, th))
         nw = nh * self.out_aspect
 
         # ── Position (x, y): dead-zone hold + hysteresis on the crop CENTRE ─────

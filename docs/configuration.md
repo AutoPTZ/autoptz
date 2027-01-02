@@ -54,7 +54,7 @@ Saved camera settings override the defaults below.
 | `shot_height` | `0` | Vertical placement of the tracked point in the crop. Zero follows the framing preset. |
 | `crop_zone_w/h` | `0.08` × `0.08` | Digital quiet area, relative to the crop size. |
 | `digital_auto_zoom` | `true` | Switch between adaptive crop size and a fixed scale. |
-| `digital_max_zoom` | `0` | Auto Crop digital zoom ceiling. Zero follows the framing preset, one keeps full view at matching aspect ratios. |
+| `digital_max_zoom` | `0` | Maximum digital magnification, or the exact zoom with automatic adjustment off. New cameras start at 2×, known fixed Mac cameras at 1.5×. Legacy zero uses the selected shot and 1× leaves no room to pan at the same aspect ratio. |
 | `zoom_framing` | `upper_body` | Auto-zoom target height: `face`, `head_shoulders`, `upper_body`, `full_body`, or `wide`. Mirrors `framing`; `wide` is the one extra (looser) option. |
 | `group_framing` | `false` | Per-camera checkbox in **Properties → Framing + PTZ** (next to Auto Crop): with several people in view and no locked target, frame the whole group instead of one subject. Applies to BOTH Auto Crop and physical PTZ (they share one framing-target selector). Locking a person always overrides it. |
 | `ndi_out` | `false` | Publish the framed feed as an **NDI network source** (Properties → Outputs) so any computer on the LAN can receive it with a free NDI receiver (OBS, vMix, NDI Tools). Advertised as `<host> (AutoPTZ <camera name>)`; override the name with `ndi_output_name`. Reuses the NDI SDK already shipped for input — no extra dependency. Recommended for using the feed on OTHER computers. |

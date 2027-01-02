@@ -35,10 +35,10 @@ class WebcamSetup(QToolButton):
         super().__init__()
         self.setAutoRaise(True)
         self.request = bundled_request()
-        self.state = "missing" if self.request else "unavailable"
+        self.state = "working" if self.request else "unavailable"
         self.timer = QTimer(self)
         self.timer.setInterval(500)
-        self.timer.timeout.connect(lambda: self.query(0))
+        self.timer.timeout.connect(lambda: self.query(1 if self.state == "approval" else 0))
         self.clicked.connect(lambda: self.query(2))
         self.hide()
         self.active = False
@@ -48,7 +48,7 @@ class WebcamSetup(QToolButton):
             return
         state = self.request(command)
         if state in ("working", "approval"):
-            self.timer.start()
+            self.timer.start(2000 if state == "approval" else 500)
         else:
             self.timer.stop()
         if state != self.state:

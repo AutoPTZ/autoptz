@@ -4684,6 +4684,7 @@ class CameraWorker:
                     framer.subject_top = None
             else:
                 framer.subject_top = None
+            framer.protected_height = 0.0
             if pz.digital_auto_zoom:
                 # Keep room for panning until the person needs more of the sensor.
                 # A torso box can start below the crown, especially at close range.
@@ -4692,6 +4693,11 @@ class CameraWorker:
                 framer.max_frac = min(1.0, max(framer.max_frac, needed / h))
                 if framer.subject_top is not None:
                     framer.min_frac = min(1.0, max(framer.min_frac, needed / h))
+                    # Keep the upper half visible on a sudden approach. The
+                    # remaining zoom-out eases at the normal rate.
+                    framer.protected_height = max(
+                        needed * 0.5, h / max(1, zoom_limit) if zoom_limit else 0
+                    )
             x, y, cw, ch = framer.frame_for(
                 target,
                 w,
@@ -4701,6 +4707,7 @@ class CameraWorker:
                 anchor_place=placement(pz, framing),
             )
         else:
+            framer.protected_height = 0.0
             x, y, cw, ch = framer.full_frame(w, h)
         # Log ONLY on a state change (target appears/vanishes or the tid flips):
         # the previous 2-second repeat of an unchanged state spammed the console
@@ -6614,7 +6621,7 @@ class CameraWorker:
         elif not self._tracking_enabled:
             state, reason = "disabled", "Press Track for this camera"
         elif not crop and not motor:
-            reason = "Full view · increase digital zoom" if digital else motor_reason
+            reason = "1× · raise maximum zoom to follow" if digital else motor_reason
         elif (
             self._target_track_id is None
             and self._target_identity_id is None

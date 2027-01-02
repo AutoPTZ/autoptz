@@ -462,4 +462,6 @@ def test_four_times_is_a_ceiling_when_subject_approaches():
         assert y <= top and h >= 180
         if tick == 19:
             assert h < 300
+        if tick >= 20:
+            assert y + h >= 363
     assert h >= 690

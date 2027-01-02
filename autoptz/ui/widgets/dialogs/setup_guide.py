@@ -26,6 +26,8 @@ _FRAMING = (
     "crop_zone_w",
     "crop_zone_h",
     "safe_zone_enabled",
+    "safe_zone_x",
+    "safe_zone_y",
     "safe_zone_w",
     "safe_zone_h",
     "safe_zone_roundness",
