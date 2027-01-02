@@ -13,7 +13,9 @@ import uuid
 from datetime import UTC, datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+from autoptz.config.display import display_address
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -113,6 +115,7 @@ class TrackingConfig(BaseModel, frozen=True):
     # Ignore people whose detection-box HEIGHT is smaller than this fraction of the
     # frame height — drops distant specks so the engine doesn't chase/save every
     # far-away person.  0.0 disables the gate.
+    distant_people: bool = False
     min_detection_size_frac: float = Field(default=0.05, ge=0.0, le=1.0)
     # Unified "one backbone, two heads": use a single YOLO11-pose model that emits
     # person boxes AND keypoints in one forward pass (feeding both the tracker and
@@ -186,8 +189,30 @@ class PtzPresetSlot(BaseModel, frozen=True):
 
 
 class PTZConfig(BaseModel, frozen=True):
-    backend: Literal["auto", "ndi", "visca_ip", "visca_usb", "onvif", "digital"] = "auto"
+    backend: Literal["auto", "ndi", "visca_ip", "visca_direct", "visca_usb", "onvif", "digital"] = (
+        "auto"
+    )
+    # Preserve the last motor choice across a digital-only session.
+    motor_backend: Literal["auto", "ndi", "visca_ip", "visca_direct", "visca_usb", "onvif"] = "auto"
+    hybrid_framing: bool = False
+    head_framing: bool = False
+    headroom: float = Field(default=0.11, ge=0.04, le=0.35)
+    framing_guide: bool = False
+    # Place the tracked point this far down the output. Zero follows the preset.
+    shot_height: float = Field(default=0, ge=0, le=0.9)
+    digital_auto_zoom: bool = True
+    crop_zone_enabled: bool | None = None
+
+    @property
+    def hold_crop(self) -> bool:
+        if self.crop_zone_enabled is None:
+            return self.safe_zone_enabled or self.hybrid_framing
+        return self.crop_zone_enabled
+
+    crop_zone_w: float = Field(default=0.08, ge=0.03, le=0.9)
+    crop_zone_h: float = Field(default=0.08, ge=0.03, le=0.9)
     address: str | None = None
+    visca_transport: Literal["tcp", "udp"] = "tcp"
     # VISCA-USB serial baud rate.  Most legacy Sony cameras are 9600; many newer
     # USB PTZ cameras run at 115200 and *silently ignore* every command at the
     # wrong rate.  Used by the ``visca_usb`` backend; the ``auto`` backend probes
@@ -316,9 +341,25 @@ class PTZConfig(BaseModel, frozen=True):
     preset_slots: dict[int, PtzPresetSlot] = Field(default_factory=dict)
     # Center Stage: emit the auto-framed crop as a virtual camera (Zoom/Teams/OBS,
     # this computer) and/or an NDI network source (any computer on the LAN).
+    native_camera_out: bool = False
+    # Exact name of a pre-installed Windows Unity Capture filter.
+    unity_device: str = Field(default="", max_length=128)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _migrate_webcam_slots(cls, value: object) -> object:
+        if isinstance(value, dict) and "native_camera_slot" in value:
+            value = dict(value)
+            old = value.pop("native_camera_slot")
+            value.setdefault("native_camera_out", old in (1, 2, 3, 4))
+        return value
+
     vcam_out: bool = False
+    browser_out: bool = False
+    browser_key: str = Field(default="", pattern=r"^(?:[0-9a-f]{32})?$", repr=False)
     ndi_out: bool = False
     ndi_output_name: str = ""  # "" → default "AutoPTZ <camera name>"
+    digital_max_zoom: float = Field(default=0, ge=0, le=6)  # 0 uses framing preset
     digital_output_w: int = Field(default=1280, ge=320, le=3840)
     digital_output_h: int = Field(default=720, ge=240, le=2160)
 
@@ -394,7 +435,7 @@ class CameraConfig(BaseModel, frozen=True):
     def _name_nonempty(cls, v: str) -> str:
         if not v.strip():
             raise ValueError("CameraConfig.name must not be blank")
-        return v
+        return display_address(v)
 
 
 # ── Layout ────────────────────────────────────────────────────────────────────

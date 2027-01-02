@@ -22,7 +22,7 @@ Defaults are the validated, broadcast-sane starting point; one concept = one con
 | `tracker` | `botsort` | `botsort`, `deepocsort`, or `bytetrack` (falls back to a built-in IoU tracker if boxmot is absent). |
 | `tracking_mode` | `stable` | `stable` holds the target through occlusions via appearance ReID; `responsive` follows the freshest track with less delay. |
 | `detect_interval` | `1` | Run detection every N frames; the tracker interpolates in between. Higher = cheaper. |
-| `quality_floor` | `auto` | `auto` adapts the detect interval to the frame budget; `high`/`balanced`/`low` pin it. |
+| `quality_floor` | `auto` | **Scan rate**. Auto adapts to load, High follows the configured interval, Balanced scans at most every second frame and Low every third. See [Camera Info](live-cameras.md). |
 | `reid_threshold_hi` / `lo` | `0.60` / `0.35` | Hysteresis for appearance re-acquisition (enter / maintain lock). |
 | `coast_window_ms` | `300` | How long a lost track is coasted before it's dropped. |
 | `framing` | `upper_body` | The single "shot composition" control. Sets the vertical aim point and (mirrored into `zoom_framing`) the auto-zoom tightness: `face`, `head_shoulders`, `upper_body`, `full_body`. |
@@ -38,18 +38,30 @@ Defaults are the validated, broadcast-sane starting point; one concept = one con
 | `kp` / `kd` / `kv` | `0.6` / `0.05` / `0.1` | Proportional, derivative, and velocity feed-forward gains. |
 | `lead_time_s` | `0.15` | Motion prediction: project the aim point forward by this much using measured velocity. |
 | `aim_smoothing` | `0.5` | 0 = snappiest, 1 = smoothest (maps to the one-euro filter cutoff). |
-| `safe_zone_enabled` | `true` | Internal quiet-zone/deadband gate. While the target stays inside it, PTZ holds still to avoid jitter-driven bobbing. |
-| `safe_zone_x/y/w/h` | centred, `0.15`×`0.22` | Persisted internal centre offset + half-extents (fraction of half-frame). Normal UI does not expose these as tuning knobs. |
-| `safe_zone_roundness` | `1.0` | Internal quiet-zone shape. Normal UI does not draw it; removing the deadband requires replacement hysteresis tests. |
+| `safe_zone_enabled` | `true` | Hold inside zone. While the target stays inside it, PTZ holds still to avoid jitter-driven bobbing. |
+| `safe_zone_x/y/w/h` | centred, `0.15`×`0.22` | Motor zone centre and half-extents relative to the half-frame. The inspector displays total width and height as percentages. |
+| `safe_zone_roundness` | `1.0` | Motor zone shape. The optional guide shows an oval at the default setting. |
 | `deadzone_x` / `deadzone_y` | `0.05` | Per-axis circular deadzone (used when the safe zone is off). |
-| `auto_zoom` | `false` | Labs-only during 2.2 stabilization. Fixed zoom is the release default because pan/tilt is easier to stabilize when zoom is not changing the image scale. |
+| `auto_zoom` | `false` | Optional motorized zoom in Properties → Framing + PTZ. Keep it off for fixed optical zoom. |
+| `visca_transport` | `tcp` | Set `udp` for a camera that expects raw VISCA datagrams. Applies to explicit `visca_ip` only. Direct VISCA uses TCP. |
+| `hybrid_framing` | `false` | Combine a moving digital crop with a motor. The source stays full size for detection. |
+| `motor_backend` | `auto` | Motor choice remembered while Auto Crop alone is active. |
+| `framing_guide` | `false` | Draw the composition marker and active zone on the tile only. |
+| `head_framing` / `headroom` | `false` / `0.11` | Place the top of the subject box at the selected margin. |
+| `shot_height` | `0` | Vertical placement of the tracked point in the crop. Zero follows the framing preset. |
+| `crop_zone_w/h` | `0.08` × `0.08` | Digital quiet area, relative to the crop size. |
+| `digital_auto_zoom` | `true` | Switch between adaptive crop size and a fixed scale. |
+| `digital_max_zoom` | `0` | Auto Crop digital zoom ceiling. Zero follows the framing preset, one keeps full view at matching aspect ratios. |
 | `zoom_framing` | `upper_body` | Auto-zoom target height: `face`, `head_shoulders`, `upper_body`, `full_body`, or `wide`. Mirrors `framing`; `wide` is the one extra (looser) option. |
-| `group_framing` | `false` | Per-camera checkbox in **Properties → PTZ** (next to Center Stage): with several people in view and no locked target, frame the whole group instead of one subject. Applies to BOTH Center Stage and physical PTZ (they share one framing-target selector). Locking a person always overrides it. |
-| `ndi_out` | `false` | Publish the framed feed as an **NDI network source** (Properties → PTZ) so any computer on the LAN can receive it with a free NDI receiver (OBS, vMix, NDI Tools). Advertised as `<host> (AutoPTZ <camera name>)`; override the name with `ndi_output_name`. Reuses the NDI SDK already shipped for input — no extra dependency. Recommended for using the feed on OTHER computers. |
+| `group_framing` | `false` | Per-camera checkbox in **Properties → Framing + PTZ** (next to Auto Crop): with several people in view and no locked target, frame the whole group instead of one subject. Applies to BOTH Auto Crop and physical PTZ (they share one framing-target selector). Locking a person always overrides it. |
+| `ndi_out` | `false` | Publish the framed feed as an **NDI network source** (Properties → Outputs) so any computer on the LAN can receive it with a free NDI receiver (OBS, vMix, NDI Tools). Advertised as `<host> (AutoPTZ <camera name>)`; override the name with `ndi_output_name`. Reuses the NDI SDK already shipped for input — no extra dependency. Recommended for using the feed on OTHER computers. |
 | `ndi_output_name` | `""` | Optional override for the NDI source name (empty → `AutoPTZ <camera name>`). |
-| `vcam_out` | `false` | Publish the framed feed as a **virtual camera on this computer** (Zoom/Teams/OBS), Properties → PTZ. Needs a system virtual-camera driver installed; only visible on this machine. |
+| `native_camera_out` | `false` | Create one [local webcam](mac-webcams.md) for this source or use its assigned Unity Capture filter on Windows. |
+| `unity_device` | `""` | Exact installed Windows Unity Capture device name. Use a different device for each source. |
+| `browser_out` | `false` | Share a local browser link. Properties generates a private `browser_key` on first enable. Keep it out of logs. |
+| `vcam_out` | `false` | Use one shared OBS virtual camera on Mac or Windows, or an existing Linux loopback. Switching sources transfers this output. |
 | `loss_zoom_out` / `reacquire_window_s` | `0.0` / `4.0` | Loss defaults to hold/stop. Zoom-out search is Labs-only until tracking is stable. |
-| `soft_limits` | none | Optional pan/tilt/zoom travel clamps. |
+| `soft_limits` | none | Optional tracking limits applied after inversion. Tracking holds movement when required position feedback is unavailable. These limits do not cover manual control or presets. |
 
 ## Hardware
 

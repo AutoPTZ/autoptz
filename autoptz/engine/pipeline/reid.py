@@ -23,6 +23,7 @@ This module is appearance-only; track lifecycle stays in
 from __future__ import annotations
 
 import logging
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -124,16 +125,19 @@ def _pick_device(*, has_mps: bool, has_cuda: bool) -> str:
 def _best_reid_device() -> str:
     """Best available torch device for ReID, or "cpu" if torch is unavailable.
 
-    Keeps the appearance pass off the CPU on Macs (Apple ``mps``) and CUDA boxes —
-    it is otherwise a major per-frame cost that also stalls the inference thread
-    through the GIL. Set ``AUTOPTZ_REID_DEVICE=cpu`` to force it back (e.g. if an
-    OSNet op misbehaves on mps).
+    On Apple silicon the small OSNet crops were faster on CPU in the live
+    wall tests, with bounded native allocations. The detector still uses
+    Core ML. AUTOPTZ_REID_DEVICE=mps opts into the Torch Metal path.
     """
     import os  # noqa: PLC0415
+    import platform
+    import sys
 
     forced = os.environ.get("AUTOPTZ_REID_DEVICE", "").strip().lower()
     if forced in ("cpu", "mps", "cuda"):
         return forced
+    if sys.platform == "darwin" and platform.machine() == "arm64":
+        return "cpu"
     try:
         import torch  # noqa: PLC0415
 
@@ -169,6 +173,7 @@ class BodyReID:
     ) -> None:
         self._threshold_hi = threshold_hi
         self._threshold_lo = threshold_lo
+        self._embed_lock = threading.Lock()
         self._backend = _backend
         self._available = _backend is not None
         # Injected test backends expose the legacy ``get_features`` contract.
@@ -241,6 +246,16 @@ class BodyReID:
 
     # ── embedding ────────────────────────────────────────────────────────────────
 
+    def new_matcher(self, threshold_hi: float, threshold_lo: float) -> BodyReID:
+        """A fresh template with the same serialized inference backend."""
+        import copy
+
+        matcher = copy.copy(self)
+        matcher._threshold_hi = threshold_hi
+        matcher._threshold_lo = threshold_lo
+        matcher.reset()
+        return matcher
+
     def embed(
         self,
         boxes_xyxy: list[tuple[float, float, float, float]],
@@ -254,13 +269,14 @@ class BodyReID:
             return np.empty((0, 0), dtype=np.float32)
         try:
             xyxys = np.asarray(boxes_xyxy, dtype=np.float32)
-            if self._new_api:
-                # boxmot.reid.ReID.__call__(frame, boxes=xyxys) -> [N, D]
-                feats = self._backend(frame, boxes=xyxys)
-            else:
-                feats = self._backend.get_features(xyxys, frame)
-            feats = np.atleast_2d(np.asarray(feats, dtype=np.float32))
-            return np.stack([_normalize(row) for row in feats])
+            with self._embed_lock:
+                if self._new_api:
+                    # boxmot.reid.ReID.__call__(frame, boxes=xyxys) -> [N, D]
+                    feats = self._backend(frame, boxes=xyxys)
+                else:
+                    feats = self._backend.get_features(xyxys, frame)
+                feats = np.atleast_2d(np.asarray(feats, dtype=np.float32))
+                return np.stack([_normalize(row) for row in feats])
         except Exception:  # noqa: BLE001
             log.debug("BodyReID.embed failed", exc_info=True)
             return np.empty((0, 0), dtype=np.float32)

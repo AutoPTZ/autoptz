@@ -92,6 +92,9 @@ uninstall all `onnxruntime*` packages, then install exactly one of
 - **Linux** — install Qt's system libs: `libegl1 libgl1 libxkbcommon0
   libdbus-1-3` and the `libxcb-*` set (see `docs/building.md`).
 
+On Apple Silicon, use macOS 14 or newer for the pinned ONNX Runtime 1.32.0 wheel.
+Update existing source environments with the same install command and options used originally. Restart AutoPTZ after updating. Compiled Core ML models are cached separately for this runtime.
+
 ### Model setup
 
 Release builds may start without bundled model weights. Use **Engine →
@@ -106,10 +109,10 @@ unless **Automatically download a missing detector tier when I select it** is
 enabled in that window.
 
 The Services panel labels why each model is needed and disables feature controls
-whose required model/dependency is missing. The face pack is downloadable/removable
-in Model Manager when it lives in the AutoPTZ app-data cache; a pack bundled inside
-the app, set via `INSIGHTFACE_HOME`, or in `~/.insightface` is loaded but never
-deleted. Review upstream model licenses before redistributing them. See
+whose required model or dependency is missing. Model Manager can remove the
+resolved face pack from app data or `~/.insightface` after confirmation. Other
+apps may share that home folder. Bundled packs and `INSIGHTFACE_HOME` overrides
+are read-only. Review upstream model licenses before redistributing them. See
 [`NOTICE.md`](../NOTICE.md).
 
 ## Verify

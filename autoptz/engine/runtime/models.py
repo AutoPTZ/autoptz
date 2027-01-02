@@ -753,8 +753,8 @@ class ModelManager:
         **terminal** (the engine returns it unconditionally): when it is set we
         report its state directly and never fall through to a lower-priority pack,
         so an empty override is honestly reported as not-present rather than masked
-        by a shadowed pack.  ``removable`` is True only for the app-data cache (the
-        copy this manager owns); a bundled, custom, or home pack is never deleted.
+        by a shadowed pack. App-data and home packs allow explicit removal.
+        Bundled and custom packs are read-only.
         """
         model = self._face_model_name()
         env = os.environ.get("INSIGHTFACE_HOME")
@@ -803,7 +803,24 @@ class ModelManager:
         model = self._face_model_name()
         root = str(self._cache_dir / "insightface")
         with self._lock:
+            # InsightFace leaves the zip beside the extracted graphs. Only discard
+            # a newly created download in our own cache after validating the pack.
+            archive = Path(root) / "models" / f"{model}.zip"
+            existed = archive.exists()
             err = ensure_face_model(root=root, model_name=model)
+            if not err and not self._face_pack_onnx(archive.with_suffix(""), model):
+                err = "Incomplete face pack. Both detection and recognition models are required."
+            if (
+                not err
+                and model in _KNOWN_FACE_PACKS
+                and not existed
+                and archive.is_file()
+                and not archive.is_symlink()
+            ):
+                try:
+                    archive.unlink()
+                except OSError:
+                    log.warning("Could not clear extracted model archive %s", archive)
         if err:
             return [
                 {

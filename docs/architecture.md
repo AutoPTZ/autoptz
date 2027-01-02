@@ -2,8 +2,7 @@
 
 AutoPTZ 2.2 targets one production runtime: the Qt Widgets UI plus supervised
 camera workers using shared model ownership, source-agnostic latest-wins frames,
-and fixed-zoom tracking by default. The UI never blocks on capture, inference, or
-PTZ I/O, and workers never touch Qt.
+and fixed-zoom tracking by default. Workers publish telemetry and the latest preview separately. UI calls can still wait during shutdown. See the [operating guide](live-cameras.md).
 
 The standalone process-per-camera/model-per-child experiment is retired: the
 `AUTOPTZ_PROCESS_PER_CAMERA` env var is ignored and the supervisor will not spawn
@@ -26,10 +25,13 @@ mode. See `docs/engineering/retired-experiments.md` and
 └────────┬───────────────────────────────────────────────────────────────────────────────┘
          ▼  (capture + inference/control threads per camera; shared model ownership)
 ┌────────────────────────────── CameraWorker ─────────────────────────────────────────────┐
-│  capture thread:  FrameSource.read() → SHM preview → hand newest frame to inference       │
-│  inference thread: detect → track → reID recover → pose → aim → PTZ controller → backend  │
+│  capture → latest frame for inference + preview + independent virtual camera / NDI       │
+│  inference → detect → track → pose → aim → PTZ controller → backend                       │
+│  background appearance → ReID and face recognition → guarded camera-local updates        │
 └──────────────────────────────────────────────────────────────────────────────────────────┘
 ```
+
+The in-process pool shares detector sessions, serializes each face and pose model independently and shares the ReID network behind camera-local matchers. One camera never waits for another to supply a frame. Native calls still contend for the same compute hardware. The normal UI keeps one queued telemetry update per camera. Mark and explicit recording observers receive every sample. The experimental scheduler needs a timestamp-aware tracker and is inactive in normal BoxMOT operation.
 
 ## Per-frame data flow
 

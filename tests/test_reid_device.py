@@ -36,3 +36,15 @@ class TestBestReidDevice:
     def test_env_override_ignores_garbage(self, monkeypatch):
         monkeypatch.setenv("AUTOPTZ_REID_DEVICE", "banana")
         assert _best_reid_device() in {"mps", "cuda", "cpu"}
+
+
+def test_apple_auto_uses_cpu_without_overriding_manual_mps(monkeypatch):
+    import platform
+    import sys
+
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(platform, "machine", lambda: "arm64")
+    monkeypatch.delenv("AUTOPTZ_REID_DEVICE", raising=False)
+    assert _best_reid_device() == "cpu"
+    monkeypatch.setenv("AUTOPTZ_REID_DEVICE", "mps")
+    assert _best_reid_device() == "mps"

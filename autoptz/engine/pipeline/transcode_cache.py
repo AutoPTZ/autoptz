@@ -183,6 +183,7 @@ class TranscodeCache:
             cap = None
 
             os.replace(tmp, final)
+            self.cleanup(protect=final)
             return final
         except Exception:
             if writer is not None:
@@ -196,11 +197,11 @@ class TranscodeCache:
             raise
 
     # ── Eviction ───────────────────────────────────────────────────────────
-    def cleanup(self, max_total_bytes: int = 1_000_000_000) -> None:
+    def cleanup(self, max_total_bytes: int = 1_000_000_000, *, protect: Path | None = None) -> None:
         """LRU-by-mtime eviction of cached variants over ``max_total_bytes``."""
         files: list[tuple[float, int, Path]] = []
         for path in self.cache_dir.rglob("*.mp4"):
-            if not path.is_file():
+            if path.name.endswith(".tmp.mp4") or not path.is_file():
                 continue
             try:
                 st = path.stat()
@@ -217,6 +218,8 @@ class TranscodeCache:
         for _, size, path in files:
             if total <= max_total_bytes:
                 break
+            if path == protect:
+                continue
             try:
                 path.unlink()
                 total -= size

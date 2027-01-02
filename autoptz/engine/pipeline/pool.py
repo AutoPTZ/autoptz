@@ -39,6 +39,8 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -82,6 +84,12 @@ class _LockedFace:
     @property
     def last_error(self) -> str | None:
         return getattr(self._recognizer, "last_error", None)
+
+    @contextmanager
+    def inference_turn(self) -> Iterator[Any]:
+        """Let a camera take its input snapshot after waiting for the shared model."""
+        with self._lock:
+            yield self._recognizer
 
     def detect(self, frame: NDArray[np.uint8]) -> list[Any]:
         with self._lock:
@@ -127,6 +135,17 @@ class _LockedPose:
         with self._lock:
             return self._estimator.estimate(frame, bbox)
 
+    def try_estimate(
+        self, frame: NDArray[np.uint8], bbox: tuple[float, float, float, float]
+    ) -> tuple[bool, Any]:
+        """A busy network is distinct from a completed pose with no keypoints."""
+        if not self._lock.acquire(blocking=False):
+            return False, None
+        try:
+            return True, self._estimator.estimate(frame, bbox)
+        finally:
+            self._lock.release()
+
 
 # ── the pool ─────────────────────────────────────────────────────────────────────
 
@@ -150,9 +169,17 @@ class InferencePool:
         detector_tier: str = "auto",
         unified_pose: bool = False,
         allow_model_download: bool = True,
+        face_threads: int | None = None,
     ) -> None:
         # Guards the lazy *build* of each model (not their per-call use).
         self._build_lock = threading.Lock()
+        self._face_build_lock = threading.Lock()
+        self._face_threads = face_threads
+        self.face_error = ""
+        self._pose_build_lock = threading.Lock()
+        self._reid_build_lock = threading.Lock()
+        self._reid_model: Any | None = None
+        self._tier_change_lock = threading.Lock()
         self._detector_tier = str(detector_tier or "auto")
         self._allow_model_download = bool(allow_model_download)
         # When set, the detector slot is a unified YOLO11-pose model that emits
@@ -257,6 +284,10 @@ class InferencePool:
         them to refresh after this returns True. On failure the old detector and
         its metadata are restored.
         """
+        with self._tier_change_lock:
+            return self._switch_detector(tier, reason)
+
+    def _switch_detector(self, tier: str, reason: str) -> bool:
         to_tier = str(tier or "auto").strip().lower() or "auto"
         old = (
             self._detector_tier,
@@ -305,8 +336,12 @@ class InferencePool:
                     "state": "active",
                     "from_value": old[0],
                     "to_value": to_tier,
-                    "active_value": to_tier,
-                    "reason": reason or f"Switched detector to {to_tier}.",
+                    "active_value": self._detector_tier,
+                    "reason": (
+                        f"{to_tier} unavailable. Using {self.detector_model_name}."
+                        if self._detector_tier != to_tier
+                        else reason or f"Switched detector to {to_tier}."
+                    ),
                     "ts": time.time(),
                     "error": "",
                 }
@@ -399,6 +434,7 @@ class InferencePool:
                 self._detector_tier,
             )
             model_path = fallback
+            self._detector_tier = "auto"
 
         # Unified path: one YOLO11-pose backbone emitting boxes + keypoints.  If
         # its model can't be resolved/built we fall through to the plain detector
@@ -451,9 +487,10 @@ class InferencePool:
         """
         if self._face_built:
             return self._face
-        with self._build_lock:
+        with self._face_build_lock:
             if self._face_built:
                 return self._face
+            self.face_error = ""
             self._face = self._build_face()
             self._face_built = True
         return self._face
@@ -463,9 +500,21 @@ class InferencePool:
         try:
             from autoptz.engine.pipeline.identify import FaceRecognizer
 
-            recognizer = FaceRecognizer()
+            if not self._allow_model_download:
+                from autoptz.engine.pipeline.identify import insightface_root
+                from autoptz.engine.runtime.models import ModelManager
+
+                pack = Path(insightface_root()).expanduser() / "models" / "buffalo_l"
+                if not ModelManager._face_pack_onnx(pack, "buffalo_l"):
+                    self.face_error = (
+                        "Face pack missing or incomplete. Install Buffalo L in Models."
+                    )
+                    log.warning(self.face_error)
+                    return None
+            recognizer = FaceRecognizer(intra_threads=self._face_threads)
             return _LockedFace(recognizer, self._face_call_lock)
         except Exception:  # noqa: BLE001 — face stack must never break startup
+            self.face_error = "Could not load face recognition. Check the log for details."
             log.warning(
                 "inference pool: face recogniser init failed; identity features off.", exc_info=True
             )
@@ -483,7 +532,7 @@ class InferencePool:
         """
         if self._pose_built:
             return self._pose
-        with self._build_lock:
+        with self._pose_build_lock:
             if self._pose_built:
                 return self._pose
             self._pose = self._build_pose()
@@ -529,15 +578,29 @@ class InferencePool:
             self._detector_model_path = ""
             self._detector_error = ""
 
+    def reid(self, *, threshold_hi: float, threshold_lo: float) -> Any:
+        """Share only OSNet weights and inference. Each camera owns its template."""
+        from autoptz.engine.pipeline.reid import BodyReID
+
+        with self._reid_build_lock:
+            if self._reid_model is None:
+                self._reid_model = BodyReID()
+            return self._reid_model.new_matcher(threshold_hi, threshold_lo)
+
+    def release_reid(self) -> None:
+        with self._reid_build_lock:
+            self._reid_model = None
+
     def release_face(self) -> None:
         """Drop the shared face recogniser so it is rebuilt on next use."""
-        with self._build_lock:
+        with self._face_build_lock:
             self._face = None
             self._face_built = False
+            self.face_error = ""
 
     def release_pose(self) -> None:
         """Drop the shared pose estimator so it is rebuilt on next use."""
-        with self._build_lock:
+        with self._pose_build_lock:
             self._pose = None
             self._pose_built = False
             self._pose_error = ""
@@ -655,6 +718,7 @@ def build_inference_pool(
     detector_tier: str = "auto",
     unified_pose: bool = False,
     allow_model_download: bool = True,
+    face_threads: int | None = None,
 ) -> InferencePool:
     """Return a fresh :class:`InferencePool` (models built lazily on first use).
 
@@ -668,4 +732,5 @@ def build_inference_pool(
         detector_tier=detector_tier,
         unified_pose=unified_pose,
         allow_model_download=allow_model_download,
+        face_threads=face_threads,
     )

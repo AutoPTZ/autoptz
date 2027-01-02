@@ -60,6 +60,9 @@ class ONVIFPTZBackend(PTZBackend):
         wsdl_dir: Path to WSDL files shipped with onvif-zeep (optional).
     """
 
+    transport = "onvif"
+    position_requires_io = True
+
     def __init__(
         self,
         host: str,

@@ -177,14 +177,15 @@ def test_center_stage_composes_the_tracking_dot() -> None:
     t.is_target = True
     t.aim_x, t.aim_y = 960.0, 600.0
     frame = np.zeros((1080, 1920, 3), dtype=np.uint8)
-    for _ in range(120):
-        w._framed_output(frame)
+    # Replay at camera cadence independent of the machine’s resize speed.
+    for tick in range(120):
+        w._framed_output(frame, now=tick / 30)
     x_before, y_before = w._last_digital_crop_rect[:2]
 
     # Dot moves up 150 px and right 150 px; box and pose keypoints unchanged.
     t.aim_x, t.aim_y = 1110.0, 450.0
-    for _ in range(120):
-        w._framed_output(frame)
+    for tick in range(120, 240):
+        w._framed_output(frame, now=tick / 30)
     x_after, y_after = w._last_digital_crop_rect[:2]
     assert 110 < (y_before - y_after) < 190  # crop re-composed up with the dot
     assert 110 < (x_after - x_before) < 190  # ... and right

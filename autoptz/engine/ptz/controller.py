@@ -352,6 +352,7 @@ class PTZController:
 
         # Slew-rate limiter state: the last emitted pan/tilt command, so the next
         # one can only move toward its target by ``max_accel * dt`` (smooth ramp).
+        self.limits_waiting = False
         self._slew_pan: float = 0.0
         self._slew_tilt: float = 0.0
 
@@ -720,7 +721,8 @@ class PTZController:
                     # slew limiter and release the hold so motion ramps from rest.
                     self._slew_pan = 0.0
                     self._slew_tilt = 0.0
-                    self._holding = False
+                    self._holding = bool(cfg.hybrid_framing and cfg.safe_zone_enabled)
+                    self._exit_since = None
                 self._state = ControllerState.TRACKING
         else:
             if self._state == ControllerState.TRACKING:
@@ -745,6 +747,11 @@ class PTZController:
         if self._state == ControllerState.TRACKING:
             pan_cmd, tilt_cmd = self._pd_step(p, t)
             zoom_cmd = self._zoom_step(p.subject_height) if cfg.auto_zoom else 0.0
+            if cfg.hybrid_framing and (
+                p.subject_height <= 0 or (zoom_cmd > 0 and not self._holding)
+            ):
+                # Keep room to follow lateral motion. Never zoom into a prediction.
+                zoom_cmd = self._zoom_cmd = 0.0
         elif self._state == ControllerState.COASTING:
             # Lost/untrusted target evidence must never keep moving the head.  The
             # previous command is retained only in the slew state so a brief
@@ -765,7 +772,40 @@ class PTZController:
         else:  # IDLE
             pan_cmd = tilt_cmd = zoom_cmd = 0.0
 
+        if cfg.soft_limits is not None and (pan_cmd or tilt_cmd or zoom_cmd):
+            allowed = self._limit_velocity(pan_cmd, tilt_cmd, zoom_cmd)
+            # A blocked axis must ramp up from rest when it becomes free.
+            if not allowed[0]:
+                self._slew_pan = 0.0
+            if not allowed[1]:
+                self._slew_tilt = 0.0
+            if not allowed[2]:
+                self._zoom_cmd = 0.0
+            return allowed
+        self.limits_waiting = False
         return pan_cmd, tilt_cmd, zoom_cmd
+
+    def _limit_velocity(self, pan: float, tilt: float, zoom: float) -> tuple[float, float, float]:
+        lim = self._cfg.soft_limits
+        if lim is None:
+            return pan, tilt, zoom
+        try:
+            pos = self._backend.position_for_limits(bool(pan or tilt), bool(zoom))
+        except Exception:
+            log.debug("Position unavailable for travel limits", exc_info=True)
+            pos = None
+        self.limits_waiting = pos is None
+        if pos is None:
+            return 0.0, 0.0, 0.0
+
+        def allowed(speed: float, here: float, low: float, high: float) -> float:
+            return speed if (speed > 0 and here < high) or (speed < 0 and here > low) else 0.0
+
+        return (
+            allowed(pan, pos.pan, lim.pan_min, lim.pan_max),
+            allowed(tilt, pos.tilt, lim.tilt_min, lim.tilt_max),
+            allowed(zoom, pos.zoom, lim.zoom_min, lim.zoom_max),
+        )
 
     def _pd_step(self, p: _TrackPayload, t: float) -> tuple[float, float]:
         cfg = self._cfg
@@ -900,19 +940,7 @@ class PTZController:
         self._slew_pan = pan_cmd
         self._slew_tilt = tilt_cmd
 
-        # 6. soft limits (velocity: clamp to zero if at boundary)
-        lim = cfg.soft_limits
-        if lim is not None:
-            if pan_cmd > 0 and self._backend.get_position() is not None:
-                pos = self._backend.get_position()
-                if pos is not None and pos.pan >= lim.pan_max:
-                    pan_cmd = 0.0
-            if pan_cmd < 0 and self._backend.get_position() is not None:
-                pos = self._backend.get_position()
-                if pos is not None and pos.pan <= lim.pan_min:
-                    pan_cmd = 0.0
-
-        # 7. invert
+        # Apply inversion before checking physical travel direction.
         if cfg.invert_pan:
             pan_cmd = -pan_cmd
         if cfg.invert_tilt:
@@ -1129,6 +1157,9 @@ class PTZController:
         # Zoom OUT past a WIDE band above the framing target (keeps a tighter crop
         # than the target before pulling back), but never past the absolute
         # too-close safety floor (catches very tight framings about to overflow).
+        if cfg.hybrid_framing:
+            # Keep a wider optical shot to give the crop room to move.
+            target *= max(0.8, 1 / cfg.digital_max_zoom) if cfg.digital_max_zoom >= 1 else 0.8
         out_threshold = min(target + _ZOOM_OUT_MARGIN, _ZOOM_TOO_CLOSE)
         in_threshold = target - _ZOOM_IN_BAND
 

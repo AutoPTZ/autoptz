@@ -68,6 +68,14 @@ def build_backend(
             return _probe_auto(ptz, ndi_source=ndi_source, ndi_name=ndi_name, is_usb=is_usb)
         if backend == "visca_usb":
             return _build_visca_usb(ptz)
+        if backend == "visca_direct":
+            from autoptz.engine.ptz.visca_ip import DirectViscaBackend
+
+            host, port = _split_host_port(ptz.address, 5678)
+            if not host or ptz.soft_limits is not None:
+                log.warning("Direct VISCA needs a host and cannot enforce position limits")
+                return None
+            return DirectViscaBackend(host, port)
         if backend == "visca_ip":
             return _build_visca_ip(ptz)
         if backend == "ndi":
@@ -165,12 +173,20 @@ def _build_visca_ip(ptz: PTZConfig) -> PTZBackend | None:
     if not host:
         log.warning("visca_ip requested but no host in address; PTZ disabled.")
         return None
+    # A UDP socket can open against an absent device. Only use it by explicit choice.
+    transport = ptz.visca_transport if ptz.backend == "visca_ip" else "tcp"
     try:
-        backend = ViscaIPBackend(host, port)
+        backend = ViscaIPBackend(host, port, transport=transport)
     except Exception:  # noqa: BLE001 - unreachable device / connection refused
-        log.warning("ViscaIP %s:%d unreachable; PTZ disabled.", host, port, exc_info=True)
+        log.warning(
+            "ViscaIP %s://%s:%d unavailable; PTZ disabled.",
+            transport,
+            host,
+            port,
+            exc_info=True,
+        )
         return None
-    log.info("PTZ backend: VISCA-IP on %s:%d", host, port)
+    log.info("PTZ backend: VISCA-IP on %s://%s:%d", transport, host, port)
     return backend
 
 
@@ -216,7 +232,7 @@ def _build_onvif(ptz: PTZConfig) -> PTZBackend | None:
 def _build_digital(ptz: PTZConfig) -> PTZBackend | None:
     from autoptz.engine.ptz.digital import DigitalPTZBackend
 
-    log.info("PTZ backend: digital (Center Stage)")
+    log.info("PTZ backend: digital (Auto Crop)")
     return DigitalPTZBackend()
 
 

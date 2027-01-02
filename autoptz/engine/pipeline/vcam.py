@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import logging
+import sys
+import threading
+import time
 
 import numpy as np
 from numpy.typing import NDArray
@@ -10,6 +13,9 @@ from numpy.typing import NDArray
 log = logging.getLogger(__name__)
 
 _PVC_AVAILABLE: bool | None = None
+# Camera workers process configuration changes independently. During a handoff
+# the previous worker may still be sending a frame when its successor starts.
+_DEVICE = threading.Lock()
 
 
 def pick_interpolation(src_size: tuple[int, int], dst_size: tuple[int, int]) -> int:
@@ -53,7 +59,11 @@ class VirtualCamSink:
         self.height = int(height)
         self._cam = None
         self.available = False
-        if not _probe_pyvirtualcam():
+        self._last_sent = self._start = time.monotonic()
+        self._frames = 0
+        self._fps = 0.0
+        self._owns_device = False
+        if not _probe_pyvirtualcam() or not _DEVICE.acquire(blocking=False):
             return
         try:
             import pyvirtualcam
@@ -63,10 +73,15 @@ class VirtualCamSink:
                 height=self.height,
                 fps=max(1.0, fps),
                 fmt=pyvirtualcam.PixelFormat.BGR,
+                backend="v4l2loopback" if sys.platform.startswith("linux") else "obs",
             )
+            self._owns_device = True
             self.available = True
         except Exception:  # noqa: BLE001 — no virtual-cam driver installed, etc.
-            log.info("virtual camera unavailable; Center Stage output disabled", exc_info=True)
+            _DEVICE.release()
+            log.info(
+                "Shared webcam driver unavailable. Local preview remains available.", exc_info=True
+            )
             self._cam = None
             self.available = False
 
@@ -82,8 +97,20 @@ class VirtualCamSink:
                 )
                 frame = cv2.resize(frame, (self.width, self.height), interpolation=interp)
             self._cam.send(frame)
+            self._frames += 1
+            self._last_sent = time.monotonic()
+            elapsed = self._last_sent - self._start
+            if elapsed >= 1.0:
+                self._fps = self._frames / elapsed
+                self._frames = 0
+                self._start = self._last_sent
         except Exception:  # noqa: BLE001 — never let output break the pipeline
             log.debug("virtual camera send failed", exc_info=True)
+
+    @property
+    def sent_fps(self) -> float:
+        """Successful API writes, independent of the receiving app's frame rate."""
+        return self._fps if time.monotonic() - self._last_sent < 1.5 else 0.0
 
     def close(self) -> None:
         if self._cam is not None:
@@ -92,3 +119,6 @@ class VirtualCamSink:
             finally:
                 self._cam = None
                 self.available = False
+                if self._owns_device:
+                    self._owns_device = False
+                    _DEVICE.release()

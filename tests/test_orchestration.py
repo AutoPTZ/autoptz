@@ -1744,11 +1744,11 @@ class TestTelemetryThreadSafety:
         cid = c.addCamera("usb://0", "X")
         c.drain_commands()
 
-        queued: list[TelemetryMsg] = []
+        queued: list[str] = []
 
         class _QueuedSignal:
-            def emit(self, msg: TelemetryMsg) -> None:
-                queued.append(msg)
+            def emit(self, key: str) -> None:
+                queued.append(key)
 
         # Avoid spinning Qt's native dispatcher in the mixed suite. The production
         # signal is already connected as QueuedConnection; this test pins the
@@ -1756,7 +1756,8 @@ class TestTelemetryThreadSafety:
         c._telemetryArrived = _QueuedSignal()
 
         def worker_push():
-            c.push_telemetry(TelemetryMsg(camera_id=cid, seq=1, fps=42.0))
+            for seq in range(1, 43):
+                c.push_telemetry(TelemetryMsg(camera_id=cid, seq=seq, fps=float(seq)))
 
         t = threading.Thread(target=worker_push)
         t.start()
@@ -1764,10 +1765,11 @@ class TestTelemetryThreadSafety:
 
         # Off-thread push is queued: model not updated inline.
         assert c.get_camera(cid).fps == pytest.approx(0.0)
-        assert [msg.camera_id for msg in queued] == [cid]
+        assert queued == [cid]
 
         # The queued signal targets this slot on the owning Qt thread in production.
-        c._on_telemetry_main(queued[0])
+        c._deliver_telemetry(queued[0])
+        assert not c._pending_telemetry
         assert c.get_camera(cid).fps == pytest.approx(42.0)
 
     def test_push_from_owning_thread_applies_synchronously(self, qapp) -> None:

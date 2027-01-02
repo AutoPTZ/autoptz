@@ -6,6 +6,28 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Hybrid framing combines motor movement and a digital crop. Auto Crop is the new name for Center Stage. Both use one preview per camera.
+- Local browser links per camera and a side-by-side framing replay. OBS is optional. See the [live camera guide](docs/live-cameras.md).
+- [Per-source webcams](docs/mac-webcams.md) in preview. macOS uses a signed companion, Linux uses v4l2loopback and Windows can select installed Unity Capture devices.
+- VISCA over UDP from [#156](https://github.com/AutoPTZ/autoptz/pull/156). Existing VISCA over IP connections keep TCP by default.
+- People can pause new face suggestions without disabling recognition of saved people.
+
+### Changed
+
+- Tracking, overlays and output monitoring come first. Sliders show the framing guide during adjustment. Manual PTZ is conditional on the motor backend.
+- New fixed Mac camera profiles start in Auto Crop. Existing profiles keep their settings.
+
+### Fixed
+
+- Raw VISCA now separates motion acknowledgments from position replies. Missing feedback no longer disconnects the raw socket on timeout. Automated movement with configured travel limits pauses when feedback is missing and checks physical directions after inversion.
+
+- Camera URL credentials in generated camera names, displayed addresses and in-app logs.
+- Removed identities lingering on live tracks and late identity callbacks restoring deleted rows.
+- Face preview selection during a moving crop and scrolling jumps when expanding Properties.
+
+
 ## [2.2.0] — 2026-07-03
 
 > Stable release. Headline: **predictive tracking through occlusion** (the camera

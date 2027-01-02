@@ -179,13 +179,17 @@ class StatusBar(QWidget):
     def _refresh_metrics(self) -> None:
         m = _safe(lambda: self._client.systemMetrics(), {}) or {}
         if not bool(m.get("available", False)):
-            self._metrics.setText("CPU -- · System Mem -- · App -- · App Mem --")
+            self._metrics.setText("Waiting for system metrics")
             return
+        memory = float(m.get("app_rss_mb", 0.0))
+        size = f"{memory / 1024:.2f} GiB" if memory >= 1024 else f"{memory:.0f} MiB"
         self._metrics.setText(
-            f"CPU {float(m.get('cpu_percent', 0.0)):.0f}% · "
-            f"System Mem {float(m.get('mem_percent', 0.0)):.0f}% · "
-            f"App {float(m.get('app_cpu_percent', 0.0)):.1f}% · "
-            f"App Mem {float(m.get('app_mem_percent', 0.0)):.1f}%"
+            f"System  {float(m.get('cpu_percent', 0.0)):.0f}% CPU · "
+            f"{float(m.get('mem_percent', 0.0)):.0f}% RAM     "
+            f"AutoPTZ  {float(m.get('app_cpu_percent', 0.0)):.1f}% CPU · {size}"
+        )
+        self._metrics.setToolTip(
+            "CPU is a share of all cores. App memory includes camera and engine processes."
         )
 
     def _aggregate(self) -> tuple[int, float, str]:
@@ -212,7 +216,12 @@ class StatusBar(QWidget):
             any_streaming = any_streaming or streaming
             if health == "error":
                 worst = "error"
-            elif health in ("reconnecting", "stalled") and worst != "error":
+            elif (
+                health in ("reconnecting", "stalled")
+                or getattr(
+                    getattr(getattr(rec, "telemetry", None), "health", None), "last_error", None
+                )
+            ) and worst != "error":
                 worst = "degraded"
         state = worst if any_streaming or worst != "healthy" else "idle"
         return n, total / n, state

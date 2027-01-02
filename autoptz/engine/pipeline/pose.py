@@ -327,19 +327,10 @@ class PoseEstimator:
         cv2: Any,
     ) -> tuple[NDArray[np.float32], float, tuple[int, int]]:
         """Letterbox *crop* to a square ``input_size``; return (chw_batch, ratio, pad)."""
-        size = self._input_size
-        h, w = crop.shape[:2]
-        ratio = min(size / h, size / w)
-        new_h = max(1, int(round(h * ratio)))
-        new_w = max(1, int(round(w * ratio)))
-        resized = cv2.resize(crop, (new_w, new_h), interpolation=cv2.INTER_LINEAR)
-        canvas = np.full((size, size, 3), 114, dtype=np.uint8)
-        pad_y = (size - new_h) // 2
-        pad_x = (size - new_w) // 2
-        canvas[pad_y : pad_y + new_h, pad_x : pad_x + new_w] = resized
-        img = canvas[:, :, ::-1].astype(np.float32) / 255.0
-        img = img.transpose(2, 0, 1)[np.newaxis]  # [1, 3, H, W]
-        return img, ratio, (pad_x, pad_y)
+        from .detect import _letterbox
+
+        img, scale = _letterbox(crop, self._input_size)
+        return img, scale.ratio, (scale.pad_x, scale.pad_y)
 
     def _parse_pose(
         self,

@@ -11,6 +11,8 @@ The app icon is generated from `autoptz/assets/AutoPTZLogo.png` into
 
 ## macOS → `.app` + `.dmg`
 
+The macOS build compiles the local webcam sender with Xcode command line tools. The optional [AutoPTZ Cameras companion](mac-webcams.md) is a separate Xcode project with a separate provisioning requirement. The normal DMG does not install a system extension.
+
 ```bash
 bash packaging/build_macos.sh                 # dist/AutoPTZ.app
 MAKE_DMG=1 bash packaging/build_macos.sh      # + dist/AutoPTZ-<ver>-macos-<arch>.dmg

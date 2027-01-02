@@ -2,10 +2,10 @@
 
 Design
 ------
-- Wraps ``insightface.app.FaceAnalysis("buffalo_l")`` — an SCRFD face detector
-  plus a 512-d ArcFace recogniser.  Models **auto-download** to
-  ``~/.insightface/models`` on first ``prepare()``; we force the CPU provider so
-  there is no GPU dependency (the EP override is best-effort).
+- The shared CPU session loads the SCRFD and ArcFace graphs from a local
+  Buffalo L pack. Use Manage Models to install it. Other packs and older
+  InsightFace APIs use the FaceAnalysis loader, which can download missing
+  weights when invoked directly.
 
 - **Graceful degradation.** If ``insightface`` is not importable, the model
   cannot be downloaded (no network), or ``prepare()`` fails, the recogniser logs
@@ -304,11 +304,13 @@ class FaceRecognizer:
         *,
         match_threshold: float = DEFAULT_MATCH_THRESHOLD,
         det_size: int = 640,
+        intra_threads: int | None = None,
         _app: Any | None = None,
     ) -> None:
         self._model_name = model_name
         self._match_threshold = match_threshold
         self._det_size = det_size
+        self._intra_threads = intra_threads
         self._app: Any | None = _app
         self._available = _app is not None
         # Human-readable reason the model failed to load (``None`` when healthy).
@@ -320,41 +322,31 @@ class FaceRecognizer:
             self._try_init()
 
     def _try_init(self) -> None:
-        """Build + prepare the FaceAnalysis app; disable on any failure.
-
-        The SCRFD detector + ArcFace embedder are ONNX models, so we run them on
-        the same hardware EP the detector uses (CoreML on macOS / CUDA·DML
-        elsewhere) instead of the historic CPU-only path — face recognition was
-        the dominant per-frame cost (insightface on CPU is ~12-15 ms/run).  CPU
-        is always appended as a fallback, and ``ctx_id`` follows the EP (>=0 for
-        an accelerator, -1 only when CPU is the best we have).
-        """
+        """Use explicit sessions for the standard pack, keep custom packs compatible."""
         global _WARNED_UNAVAILABLE
         try:
-            from insightface.app import FaceAnalysis  # noqa: PLC0415
+            from insightface.app import FaceAnalysis
 
-            from autoptz.engine.runtime.inference import EP  # noqa: PLC0415
+            from autoptz.engine.pipeline.face_session import load_buffalo
 
-            # Force CPU for face on purpose.  insightface/CoreML balloons the
-            # buffalo pack to ~1.9 GB (CoreML compiles every sub-model + ANE/GPU
-            # buffers); CPU keeps the same models at ~1.3 GB.  Face runs only a few
-            # Hz on a single target (~12-15 ms/run on CPU), so the GPU buys nothing
-            # here and the memory saving is large — the dominant cost in the app.
-            providers = [EP.CPU.value]
-            ctx_id = -1
-
-            # Load ONLY the modules AutoPTZ uses — SCRFD detection (with its 5
-            # keypoints) + the ArcFace embedding.  The default pack also loads 2D/3D
-            # landmark + gender/age models we never use; skipping them trims memory
-            # and load time.
-            with _capped_insightface_sessions(_face_intra_threads()):
-                app = FaceAnalysis(
-                    name=self._model_name,
-                    root=insightface_root(),
-                    providers=providers,
-                    allowed_modules=["detection", "recognition"],
-                )
-                app.prepare(ctx_id=ctx_id, det_size=(self._det_size, self._det_size))
+            root = insightface_root()
+            threads = self._intra_threads or _face_intra_threads()
+            log.info("Face inference on CPU with %d threads", threads)
+            app = None
+            if self._model_name == "buffalo_l":
+                try:
+                    app = load_buffalo(root, threads, self._det_size)
+                except (ImportError, AttributeError, TypeError):
+                    log.info("Using compatibility face loader", exc_info=True)
+            if app is None:
+                with _capped_insightface_sessions(threads):
+                    app = FaceAnalysis(
+                        name=self._model_name,
+                        root=root,
+                        providers=["CPUExecutionProvider"],
+                        allowed_modules=["detection", "recognition"],
+                    )
+                    app.prepare(ctx_id=-1, det_size=(self._det_size, self._det_size))
             self._app = app
             self._available = True
             self.last_error = None

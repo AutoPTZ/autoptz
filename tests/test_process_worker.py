@@ -1016,3 +1016,32 @@ def test_camera_worker_delete_identity_removes_from_gallery() -> None:
     # A worker with no injected service must not raise (identity features off).
     bare = CameraWorker("cw-del2", _config("cw-del2"), lambda _m: None)
     bare.delete_identity("whatever")
+
+
+def test_webcam_child_dispatches_main_loop_while_waiting_for_commands():
+    """Core Media IO publishes newly created devices on the main run loop."""
+    import queue
+    import threading
+    from types import SimpleNamespace
+
+    import pytest
+
+    from autoptz.engine.process_worker import _STOP, _drain_commands
+
+    cf = pytest.importorskip("CoreFoundation")
+    commands = queue.Queue()
+    delivered = threading.Event()
+    worker = SimpleNamespace(config=SimpleNamespace(ptz=SimpleNamespace(native_camera_out=True)))
+
+    def on_device():
+        delivered.set()
+        commands.put((_STOP, (), {}))
+
+    cf.CFRunLoopPerformBlock(cf.CFRunLoopGetMain(), cf.kCFRunLoopDefaultMode, on_device)
+    watchdog = threading.Timer(0.6, commands.put, args=((_STOP, (), {}),))
+    watchdog.start()
+    try:
+        _drain_commands(worker, commands)
+        assert delivered.is_set()
+    finally:
+        watchdog.cancel()

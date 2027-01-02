@@ -166,6 +166,7 @@ class Supervisor:
         # per-camera.  Each worker keeps its own (stateful) tracker.  Built lazily
         # and gracefully; workers fall back to per-worker models if it's None.
         self._inference_pool: Any | None = None
+        self._shared_face_threads: int | None = None
         # Model-server mode (AUTOPTZ_MODEL_SERVER): ONE shared model-server process
         # serves detection to N camera processes (one model set → no per-process RAM
         # cliff). The shared request queue, per-camera response queues, the server
@@ -316,10 +317,23 @@ class Supervisor:
 
             workers = list(self._workers.items())
             self._workers.clear()
+            # A stopped supervisor must not pin a second set of model sessions
+            # while Mark runs, or reuse obsolete settings on the next start.
+            self._inference_pool = None
             self._restart_state.clear()
             self._last_telemetry_t.clear()
             self._spawn_t.clear()
             self._started_ids.clear()
+
+        # Wake all camera loops before joining any one of them. Waiting for a
+        # shared face session or a backed-off source must not serialize teardown.
+        for cid, worker in workers:
+            request_stop = getattr(worker, "request_stop", None)
+            if callable(request_stop):
+                try:
+                    request_stop()
+                except Exception:
+                    log.warning("error signalling worker %s", cid, exc_info=True)
 
         # Join the pump outside the lock (it may call tick→lock).
         if pump is not None and pump is not threading.current_thread():
@@ -703,6 +717,12 @@ class Supervisor:
                 worker.stop()
             except Exception:  # noqa: BLE001
                 log.debug("camera_id=%s stop() before restart failed", cid, exc_info=True)
+
+            if getattr(worker, "state", None) == "failed":
+                log.error("camera_id=%s restart deferred until shutdown completes", cid)
+                with self._lock:
+                    self._restart_state[cid] = (attempts + 1, now + 5.0, False)
+                continue
 
             with self._lock:
                 # Guard: camera may have been explicitly removed since the snapshot.
@@ -1221,9 +1241,15 @@ class Supervisor:
             except Exception:  # noqa: BLE001
                 log.debug("identity delete in shared gallery failed", exc_info=True)
         with self._lock:
-            workers = [w for w in self._workers.values() if getattr(w, "_is_process_worker", False)]
+            workers = list(self._workers.values())
         for worker in workers:
-            drop = getattr(worker, "delete_identity", None)
+            # Threads share the gallery but have independent track caches.
+            method = (
+                "delete_identity"
+                if getattr(worker, "_is_process_worker", False)
+                else "forget_identity_tracks"
+            )
+            drop = getattr(worker, method, None)
             if callable(drop):
                 try:
                     drop(cmd.identity_id)
@@ -1294,6 +1320,7 @@ class Supervisor:
             ("detection", "release_detector"),
             ("face_recognition", "release_face"),
             ("pose", "release_pose"),
+            ("reid", "release_reid"),
         )
         for feature, method in releases:
             if not turned_off(feature):
@@ -1420,27 +1447,29 @@ class Supervisor:
         so workers fall back to building their own per-worker models (preserving
         the previous behaviour and the test fakes).
         """
-        if self._inference_pool is not None:
-            return self._inference_pool
-        try:
-            from autoptz.engine.pipeline.pool import build_inference_pool
-
-            tier = "auto"
+        with self._lock:
+            if self._inference_pool is not None:
+                return self._inference_pool
             try:
-                getter = getattr(self._client, "getDetectorModelTier", None)
-                if callable(getter):
-                    tier = str(getter() or "auto")
-            except Exception:  # noqa: BLE001
+                from autoptz.engine.pipeline.pool import build_inference_pool
+
                 tier = "auto"
-            self._inference_pool = build_inference_pool(
-                detector_tier=tier,
-                unified_pose=self._any_unified_pose(),
-                allow_model_download=False,
-            )
-        except Exception:  # noqa: BLE001 — pool is an optimisation, never load-bearing
-            log.warning("inference pool init failed; using per-worker models.", exc_info=True)
-            self._inference_pool = None
-        return self._inference_pool
+                try:
+                    getter = getattr(self._client, "getDetectorModelTier", None)
+                    if callable(getter):
+                        tier = str(getter() or "auto")
+                except Exception:  # noqa: BLE001
+                    tier = "auto"
+                self._inference_pool = build_inference_pool(
+                    detector_tier=tier,
+                    unified_pose=self._any_unified_pose(),
+                    allow_model_download=False,
+                    face_threads=self._shared_face_threads,
+                )
+            except Exception:  # noqa: BLE001 — pool is an optimisation, never load-bearing
+                log.warning("inference pool init failed; using per-worker models.", exc_info=True)
+                self._inference_pool = None
+            return self._inference_pool
 
     def _resolve_detector_tier(self) -> str:
         tier = "auto"
@@ -1551,6 +1580,11 @@ class Supervisor:
             cores = os.cpu_count() or 4
             usable = max(1, cores - 1)
             threads = max(1, usable // max(1, camera_count))
+        # Only ONE face call runs at a time across this supervisor's cameras.
+        # Dividing its threads by camera count compounds the queue delay.
+        self._shared_face_threads = int(
+            hw.intra_op_threads or min(4, max(1, (os.cpu_count() or 4) // 3))
+        )
         os.environ["AUTOPTZ_ORT_INTRA_THREADS"] = str(threads)
 
         # OpenCV keeps its OWN thread pool for resize/letterbox and the per-frame

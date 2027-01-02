@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import os
-
 import numpy as np
 import pytest
 
@@ -93,28 +91,14 @@ def test_motion_is_lively_not_constant_velocity() -> None:
     assert max_right >= w - 4, "a person should glide off the right edge (lively walk-off)"
 
 
-def _real_detector():
-    """Return a PersonDetector backed by a cached real model, or None."""
-    from autoptz.engine.pipeline.detect import PersonDetector
-
-    env = os.environ.get("AUTOPTZ_MODEL_PATH")
-    if env and os.path.isfile(env):
-        return PersonDetector(model_path=env, conf_threshold=0.25)
-    try:
-        from autoptz.engine.runtime.models import default_manager
-
-        p = default_manager().ensure_detector(tier="auto", download=False)  # cached only
-    except Exception:
-        return None
-    if not p or not os.path.isfile(str(p)):
-        return None
-    return PersonDetector(model_path=str(p), conf_threshold=0.25)
-
-
-@pytest.mark.skipif(_real_detector() is None, reason="no cached real detector model")
 def test_real_detector_finds_a_silhouette() -> None:
-    det = _real_detector()
-    assert det is not None
+    from autoptz.engine.pipeline.detect import PersonDetector
+    from autoptz.engine.runtime.models import default_manager
+
+    model = default_manager().ensure_detector(tier="auto", allow_download=False)
+    if not model:
+        pytest.skip("no cached real detector model")
+    det = PersonDetector(model_path=model, conf_threshold=0.25)
     a = SyntheticAdapter("cam-det", address="anim", width=1280, height=720, target_fps=30.0)
     a._open()
     got = 0

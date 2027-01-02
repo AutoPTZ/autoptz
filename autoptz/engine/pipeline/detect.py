@@ -113,8 +113,8 @@ def _letterbox(frame: NDArray[np.uint8], size: int) -> tuple[NDArray[np.float32]
     """Letterbox *frame* into a *size×size* square, return (chw_batch, ScaleInfo)."""
     h, w = frame.shape[:2]
     ratio = min(size / h, size / w)
-    new_h = int(round(h * ratio))
-    new_w = int(round(w * ratio))
+    new_h = max(1, int(round(h * ratio)))
+    new_w = max(1, int(round(w * ratio)))
 
     resized = cv2.resize(frame, (new_w, new_h), interpolation=cv2.INTER_LINEAR)
 
@@ -123,9 +123,11 @@ def _letterbox(frame: NDArray[np.uint8], size: int) -> tuple[NDArray[np.float32]
     pad_x = (size - new_w) // 2
     canvas[pad_y : pad_y + new_h, pad_x : pad_x + new_w] = resized
 
-    # BGR → RGB, HWC → CHW, normalise, add batch
-    img = canvas[:, :, ::-1].astype(np.float32) / 255.0
-    img = img.transpose(2, 0, 1)[np.newaxis]  # [1, 3, H, W]
+    # Write directly into the contiguous tensor ORT requires. Avoid a
+    # second float conversion buffer and a hidden copy at session.run().
+    img = np.empty((1, 3, size, size), dtype=np.float32)
+    img[0] = canvas[:, :, ::-1].transpose(2, 0, 1)
+    img /= 255.0
 
     return img, _ScaleInfo(ratio=ratio, pad_x=pad_x, pad_y=pad_y, orig_h=h, orig_w=w)
 
@@ -342,7 +344,7 @@ class PersonDetector:
         inp_tensor, scale_info = _letterbox(frame, self._input_size)
 
         raw_outputs = self._session.run([self._output_name], {self._input_name: inp_tensor})
-        raw: NDArray[np.float32] = raw_outputs[0].astype(np.float32)
+        raw: NDArray[np.float32] = raw_outputs[0].astype(np.float32, copy=False)
 
         dets_np = _parse_raw_output(raw, self._input_size, self._conf_floor)
 
@@ -420,7 +422,7 @@ class PersonDetector:
         # True batched path: concatenate → [N, 3, S, S], one session.run.
         batched = np.concatenate(tensors, axis=0)
         raw_outputs = self._session.run([self._output_name], {self._input_name: batched})
-        raw_batch: NDArray[np.float32] = raw_outputs[0].astype(np.float32)
+        raw_batch: NDArray[np.float32] = raw_outputs[0].astype(np.float32, copy=False)
 
         # raw_batch shape is [N, ...] — one slice per frame.
         results_batch: list[list[Detection]] = []

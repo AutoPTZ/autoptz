@@ -11,7 +11,15 @@ from autoptz.ui.mark_session import MarkSession
 
 
 @pytest.fixture(autouse=True)
-def _no_autostart(monkeypatch):
+def _no_autostart(monkeypatch, tmp_path):
+    # Finished fake runs must never write reports into the user's benchmarks.
+    from functools import partial
+
+    from autoptz.benchmark import results
+
+    monkeypatch.setattr(
+        results, "save_mark_result", partial(results.save_mark_result, config_dir=tmp_path)
+    )
     # Construct the window offscreen WITHOUT spinning up the real Supervisor
     # (model loading + staged camera open); these tests poke state / drive fakes.
     monkeypatch.setenv("AUTOPTZ_MARK_NO_AUTOSTART", "1")

@@ -6,7 +6,7 @@
 
 **AI-driven PTZ camera tracking — detect people, lock onto a target, and move the camera to follow them automatically.**
 
-[Installation](docs/installation.md) · [Configuration](docs/configuration.md) · [Performance](docs/performance.md) · [Building](docs/building.md) · [Architecture](docs/architecture.md) · [Troubleshooting](docs/troubleshooting.md)
+[Live camera guide](docs/live-cameras.md) · [Installation](docs/installation.md) · [Configuration](docs/configuration.md) · [Performance](docs/performance.md) · [Building](docs/building.md) · [Architecture](docs/architecture.md) · [Troubleshooting](docs/troubleshooting.md)
 
 </div>
 
@@ -32,7 +32,7 @@ device is missing (it always keeps live preview).
   (Apple CoreML, NVIDIA TensorRT/CUDA, Windows DirectML, Intel OpenVINO, CPU)
   with per-EP tuning (FP16, persistent TensorRT engine cache, full graph
   optimization). See [Performance](docs/performance.md).
-- **PTZ backends** — VISCA over USB, VISCA over IP, ONVIF, and NDI.
+- **PTZ backends** — VISCA over USB, VISCA over IP (TCP or UDP), ONVIF, and NDI.
 - **In-app updates** — checks GitHub Releases and downloads the matching asset for
   your OS to launch the installer/new AppImage. Stable builds by default; opt into
   pre-releases under **Help → Updates**.
@@ -49,14 +49,25 @@ cd autoptz
 python3.12 -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 
-# Full stack (detection + tracking + UI), editable source checkout:
-python tools/install.py --editable
+# Desktop app with BoT-SORT and body ReID. Omit --with-tracking for the lighter IoU tracker.
+python tools/install.py --with-tracking --editable
 
 python -m autoptz                # launch the app
 python -m autoptz --selftest     # verify the foundations and exit
 ```
 
-Use **Engine → Models...** to cache the detector tiers and pose model in
+Try the wall with local clips and temporary settings. No camera or motor is required.
+
+```bash
+python -m tools.bench.live_wall --cameras 4 --preview
+```
+
+Use **General → Clean preview** to check the shot. **Outputs** routes it to other apps. OBS is optional. [Share a local link or set up a webcam on Mac, Windows or Linux](docs/mac-webcams.md).
+
+[Choose services, tune camera count and send video to OBS](docs/live-cameras.md). [Live camera and hybrid framing tests](docs/research/live-hardware.md).
+See the [measured latency and memory results](docs/research/live-capacity.md).
+
+Use **Engine → Models...** to cache the detector, optional pose and face models in
 the platform app-data dir. Without required models, AutoPTZ disables the affected
 feature controls and still keeps live preview available where possible. Missing
 detector tiers are not fetched on switch unless automatic model downloads are
@@ -93,6 +104,7 @@ your OS asset, AutoPTZ opens the release page instead.
 
 | Doc | What's in it |
 | --- | --- |
+| [Live camera guide](docs/live-cameras.md) | Camera setup, framing, motor control, services and OBS. |
 | [Installation](docs/installation.md)   | From source + pre-built installers, per platform. |
 | [Configuration](docs/configuration.md) | Every tuning knob: detector tier, detect interval, framing, smoothing, PTZ gains. |
 | [Performance](docs/performance.md)     | Cross-platform device/precision matrix + the `ep_compare` benchmark. |

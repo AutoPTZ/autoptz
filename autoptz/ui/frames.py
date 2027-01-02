@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 
 import numpy as np
 from PySide6.QtGui import QImage
@@ -51,6 +52,8 @@ class ShmFrameSource:
         # camera_id → (shm_name, height, width) intents awaiting a lazy open.
         self._intents: dict[str, tuple[str, int, int]] = {}
         self._last: dict[str, QImage] = {}
+        self._times: dict[str, int] = {}
+        self._wall_pending: set[str] = set()
 
     # ── registration ───────────────────────────────────────────────────────────
 
@@ -66,6 +69,8 @@ class ShmFrameSource:
             self._intents.pop(camera_id, None)
             reader = self._readers.pop(camera_id, None)
             self._last.pop(camera_id, None)
+            self._times.pop(camera_id, None)
+            self._wall_pending.discard(camera_id)
         if reader is not None:
             try:
                 reader.close()
@@ -94,6 +99,8 @@ class ShmFrameSource:
         never missed; returns ``False`` only when no writer exists yet.
         """
         with self._lock:
+            if camera_id in self._wall_pending:
+                return True
             reader = self._readers.get(camera_id)
             if reader is None:
                 reader = self._try_open_reader_locked(camera_id)
@@ -104,7 +111,14 @@ class ShmFrameSource:
         except Exception:  # noqa: BLE001 — fail safe: repaint rather than freeze
             return True
 
-    def latest_qimage(self, camera_id: str) -> QImage | None:
+    def monitor_qimage(self, camera_id: str) -> QImage | None:
+        """Read once for both windows. A hidden wall must not block the monitor."""
+        image = self.latest_qimage(camera_id, monitor=True)
+        with self._lock:
+            stamp = self._times.get(camera_id, 0)
+        return image if time.monotonic_ns() - stamp < 1_000_000_000 else None
+
+    def latest_qimage(self, camera_id: str, *, monitor: bool = False) -> QImage | None:
         """Return the freshest frame for *camera_id*, or the last-good, or None.
 
         Lazily opens the reader from the recorded intent; returns ``None`` while
@@ -116,6 +130,8 @@ class ShmFrameSource:
             if reader is None:
                 reader = self._try_open_reader_locked(camera_id)
             last = self._last.get(camera_id)
+            if not monitor:
+                self._wall_pending.discard(camera_id)
 
         if reader is None:
             return last
@@ -130,7 +146,12 @@ class ShmFrameSource:
         _header, frame = result  # frame: (H, W, 3) uint8 BGR
         img = bgr_to_qimage(frame)
         with self._lock:
+            if self._readers.get(camera_id) is not reader:
+                return None
             self._last[camera_id] = img
+            self._times[camera_id] = _header.ts_ns
+            if monitor:
+                self._wall_pending.add(camera_id)
         return img
 
     def _try_open_reader_locked(self, camera_id: str) -> ShmReader | None:

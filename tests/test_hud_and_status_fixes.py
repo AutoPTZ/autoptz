@@ -351,12 +351,33 @@ def test_properties_address_elides_after_layout_settles(qtapp, tmp_path) -> None
         panel.show()
         qtapp.processEvents()
         panel.set_camera(cid)
+        from autoptz.ui.widgets.common import CollapsibleGroup
+
+        group = next(
+            g for g in panel.findChildren(CollapsibleGroup) if g._toggle.text() == "VIDEO INPUT"
+        )
+        group._toggle.click()
         qtapp.processEvents()  # deferred re-elide fires here
         qtapp.processEvents()
         label = panel._address
+        assert label.isVisible()
         assert long_addr.startswith(label.toolTip()[:20])  # full value on tooltip
         shown = label.text()
         assert "…" in shown  # elided, not hard-clipped
         assert label.fontMetrics().horizontalAdvance(shown) <= label.width() + 2
     finally:
         panel.deleteLater()
+
+
+def test_target_label_and_click_follow_reacquired_id(qtapp, monkeypatch) -> None:
+    tile = _tile(qtapp)
+    tracks = [{"track_id": 8, "is_target": False}, {"track_id": 23, "is_target": True}]
+    rec = SimpleNamespace(target_track_id=8, tracks_as_list=lambda: tracks)
+    monkeypatch.setattr(tile, "_record", lambda: rec)
+    tile._update_target_button()
+    assert tile._target_btn.text() == "Track: ID 23 ▾"
+    assert tile._is_current_track_target(23)
+    assert not tile._is_current_track_target(8)
+    tracks.clear()
+    assert tile._is_current_track_target(8)
+    tile.deleteLater()

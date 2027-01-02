@@ -110,6 +110,10 @@ datas += collect_data_files("PySide6", includes=[
 # onnxruntime / cv2 ship data + native libs that the contrib hooks normally
 # handle; collect defensively so EP providers and codecs are present.
 binaries: list[tuple[str, str]] = []
+if IS_MACOS:
+    producer = PROJECT_ROOT / "build/native-camera/libAutoPTZCamera.dylib"
+    if producer.exists():
+        binaries.append((str(producer), "."))
 for mod in ("onnxruntime", "cv2"):
     try:
         binaries += collect_dynamic_libs(mod)

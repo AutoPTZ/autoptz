@@ -37,7 +37,8 @@ log = logging.getLogger(__name__)
 _STATE_LABEL = {
     "ok": "OK",
     "running": "RUNNING",
-    "warn": "FALLBACK",
+    "warn": "CHECK",
+    "fallback": "FALLBACK",
     "stopped": "STOPPED",
     "off": "OFF",
 }
@@ -47,31 +48,28 @@ _STATE_LABEL = {
 _FEATURE_TOGGLES = (
     (
         "detection",
-        "Person detection",
-        "Disable person detection. Your choice persists and the detector model is "
-        "skipped at startup (no CPU/RAM) until you re-enable it.",
+        "Find people",
+        "Draw person boxes and locate people for tracking. Choose a detector in Manage Models.",
     ),
     (
         "tracking",
-        "Tracking",
-        "Disable track association / PTZ follow. Persists across launches.",
-    ),
-    (
-        "face_recognition",
-        "Face recognition",
-        "Disable face matching. Persists; the face model is skipped at startup while off.",
+        "Follow a person",
+        "Keep a local ID between scans. Click a person on the video and start tracking to follow them.",
     ),
     (
         "pose",
-        "Pose",
-        "Disable pose keypoints. Persists; the pose model is skipped at startup while off.",
+        "Body framing",
+        "Estimate shoulders and joints for steadier shots. Requires the pose model.",
+    ),
+    (
+        "face_recognition",
+        "Recognize faces",
+        "Match visible faces to saved names. Double-click a person to add a name. Needs the face pack and extra processing.",
     ),
     (
         "reid",
-        "ReID (stable tracking)",
-        "Master switch for appearance ReID. A camera only uses it when this is on "
-        "AND its tracking Mode is “Stable”. Turn it off to disable Stable mode "
-        "everywhere. Persists across launches.",
+        "Recover after crossings",
+        "Compare body appearance after someone disappears. Requires Stable target mode and BoxMOT body matching (ReID).",
     ),
 )
 
@@ -98,7 +96,7 @@ def _state_color(state: str) -> str:
     """Resolve a service state to a color at call time (theme-aware)."""
     if state in ("ok", "running"):
         return T.TRACKING
-    if state == "warn":
+    if state in ("warn", "fallback"):
         return T.WARNING
     if state == "stopped":
         return T.CURRENT.subtext
@@ -147,12 +145,12 @@ class ServicesPanel(QWidget):
         # width small enough that a narrow dock never clips/h-scrolls content)
         head = QHBoxLayout()
         head.setSpacing(6)
-        title = QLabel("Services and Status")
+        title = QLabel("Engine · all cameras")
         title.setStyleSheet("font-weight: 700;")
         head.addWidget(title)
         head.addWidget(
             HelpBadge(
-                "Live state of each engine service. Use Start / Stop / Restart to "
+                "All processing runs in the desktop app. Use Start, Stop or Restart to "
                 "control the tracking engine."
             )
         )
@@ -173,12 +171,15 @@ class ServicesPanel(QWidget):
             controls.addWidget(b)
         controls.addStretch(1)
         root.addLayout(controls)
+        guide = QLabel("Start once for all cameras. Each camera keeps its own target.")
+        guide.setWordWrap(True)
+        root.addWidget(guide)
 
         # ── module switches ─────────────────────────────────────────────────────
         root.addWidget(hline())
         mod_head = QHBoxLayout()
         mod_head.setSpacing(6)
-        mod_head.addWidget(section_label("Modules"))
+        mod_head.addWidget(section_label("Tracking essentials"))
         mod_head.addStretch(1)
         self._enable_all = QPushButton("Enable all")
         self._enable_all.setToolTip("Re-enable every module (clears your disabled choices).")
@@ -186,10 +187,7 @@ class ServicesPanel(QWidget):
         self._enable_all.clicked.connect(lambda: _safe(self._client.resetFeatureOverrides, None))
         mod_head.addWidget(self._enable_all)
         root.addLayout(mod_head)
-        self._hint = QLabel(
-            "Your choices persist across launches. A disabled module is skipped at "
-            "startup, so it uses no CPU or memory until you turn it back on."
-        )
+        self._hint = QLabel("Both switches are needed to follow a person.")
         self._hint.setWordWrap(True)
         root.addWidget(self._hint)
 
@@ -197,6 +195,12 @@ class ServicesPanel(QWidget):
         for key, label, tip in _FEATURE_TOGGLES:
             row = QHBoxLayout()
             row.setSpacing(6)
+            if key == "pose":
+                root.addWidget(hline())
+                root.addWidget(section_label("Optional features"))
+                note = QLabel("Enable only what you use. Each extra model takes memory.")
+                note.setWordWrap(True)
+                root.addWidget(note)
             box = QCheckBox(label)
             box.setToolTip(tip)
             box.toggled.connect(lambda checked, k=key: self._on_feature_toggled(k, checked))
@@ -227,7 +231,7 @@ class ServicesPanel(QWidget):
         self._manage_models = QPushButton("Manage Models...")
         self._manage_models.setToolTip(
             "Open the model setup window: pick the detector tier, see cache status, "
-            "and download or remove the detector/pose models AutoPTZ manages."
+            "and download or remove detector, pose and face models."
         )
         self._manage_models.clicked.connect(self._open_model_manager)
         model_row.addWidget(self._manage_models)
@@ -238,6 +242,7 @@ class ServicesPanel(QWidget):
         _connect(client, "detectorModelTierChanged", self._refresh_detector_tier)
 
         root.addWidget(hline())
+        root.addWidget(section_label("Live status"))
         self._list = QVBoxLayout()
         self._list.setSpacing(0)
         root.addLayout(self._list)
@@ -358,8 +363,7 @@ class ServicesPanel(QWidget):
             return
         tier = str(_safe(lambda: self._client.getDetectorModelTier(), "auto") or "auto")
         name = _DETECTOR_TIER_LABELS.get(tier, tier.title())
-        suffix = " — always available, no download needed" if tier == "auto" else ""
-        label.setText(f"Active detector model: {name}{suffix}")
+        label.setText(f"Requested detector · {name}")
 
     def _refresh_optional_components(self) -> None:
         summary = getattr(self, "_model_summary", None)
@@ -374,7 +378,7 @@ class ServicesPanel(QWidget):
         missing = [
             row.get("name", row.get("key", ""))
             for row in rows
-            if row.get("key") in {"detector", "pose"} and row.get("state") != "ok"
+            if row.get("key") in {"detector", "pose", "face"} and row.get("state") != "ok"
         ]
         ok_color = T.TRACKING
         warn_color = T.WARNING
@@ -385,14 +389,14 @@ class ServicesPanel(QWidget):
             return f"<span style='color:{color}'>{mark} {text}</span>"
 
         line = (
-            f"AutoPTZ-managed: {chip('detector', 'Detector')} · {chip('pose', 'Pose')}"
+            f"{chip('detector', 'Detector')} · {chip('pose', 'Pose')} · {chip('face', 'Face')}"
             f"<br><span style='color:{T.CURRENT.subtext}'>"
-            "Face &amp; ReID weights are managed by their upstream packages.</span>"
+            "Manage these packs below. BoxMOT manages ReID weights separately.</span>"
         )
         if missing:
             line += (
                 f"<br><span style='color:{warn_color}'>"
-                f"{', '.join(str(m) for m in missing)} not downloaded — open Manage Models."
+                f"{', '.join(str(m) for m in missing)} needs setup. Open Manage Models."
                 "</span>"
             )
         summary.setText(line)
@@ -418,6 +422,12 @@ class ServicesPanel(QWidget):
         states = self._component_states
         detector_ok = states.get("detector", "ok") == "ok"
         pills = getattr(self, "_feature_pills", {})
+        detector_on = self._feature_boxes["detection"].isChecked()
+        self._hint.setText(
+            "Both switches are needed to follow a person."
+            if detector_on
+            else "Turn on Find people to resume tracking."
+        )
         # Everything visible flows from the body detector: face/pose/ReID only
         # label or stabilise *already-detected* bodies, and tracking follows them —
         # so without the detector model nothing is drawn no matter the individual
@@ -444,6 +454,11 @@ class ServicesPanel(QWidget):
                 box.setToolTip(f"{self._feature_tips.get(feature, '')}\n\n{reason}")
                 if pill is not None:
                     self._set_feature_pill(pill, "UNAVAILABLE", T.WARNING)
+                continue
+            if feature == "tracking" and not detector_on and box.isChecked():
+                box.setToolTip("Turn on Find people to follow a person.")
+                if pill is not None:
+                    self._set_feature_pill(pill, "WAITING", T.WARNING)
                 continue
             box.setToolTip(self._feature_tips.get(feature, ""))
             if pill is not None:

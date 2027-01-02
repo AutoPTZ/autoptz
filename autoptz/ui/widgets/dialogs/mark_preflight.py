@@ -87,7 +87,7 @@ _RES_ORDER: list[str] = ["720p", "1080p", "4k"]
 _CAPABILITY_WORD: dict[str, str] = {
     "tracking": "tracking",
     "reid": "re-ID",
-    "center-stage": "Center Stage",
+    "center-stage": "Auto Crop",
     "face": "face recognition",
 }
 _MODEL_OPTS: list[tuple[str, str]] = [

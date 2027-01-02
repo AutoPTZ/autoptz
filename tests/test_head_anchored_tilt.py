@@ -112,3 +112,19 @@ def test_new_target_track_starts_from_its_own_raw_error() -> None:
 def test_can_be_disabled() -> None:
     w = _worker(tilt_head_anchor=False)
     assert w._head_anchored_tilt(_track(300.0, 700.0), (0.1, 0.35), FRAME, 100.0) == (0.1, 0.35)
+
+
+def test_hybrid_headroom_preserves_clipped_head_guard() -> None:
+    w = _worker(backend="ndi", hybrid_framing=True, head_framing=True, headroom=0.12)
+    w._last_digital_crop_rect = (320, 180, 1280, 720)
+    # A 720 px crop with a centred sensor window starts at y=180.
+    # Its desired crown is 12% of 720 below that.
+    err = (0.1, -0.7)
+    composed = w._head_anchored_tilt(_track(266.4, 870), err, FRAME, 100.0)
+    assert abs(composed[1]) < 1e-6
+    assert w._head_anchored_tilt(_track(0, 1075), err, FRAME, 100.1) == (0.1, 0.0)
+    plain = _worker()
+    clipped = _track(0, 630)
+    assert w._head_anchored_tilt(clipped, err, FRAME, 100.2) == plain._head_anchored_tilt(
+        clipped, err, FRAME, 100.2
+    )

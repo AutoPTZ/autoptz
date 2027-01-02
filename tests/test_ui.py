@@ -1860,8 +1860,10 @@ from autoptz.ui.frames import ShmFrameSource
 from autoptz.ui.log_bridge import LogListModel
 from autoptz.ui.widgets import MainWindow
 app = QApplication(sys.argv[:1])
-client = EngineClient(store=ConfigStore(db_path=Path({str(tmp_path / "cfg.db")!r}), debounce_s=0))
-win = MainWindow(client, log_model=LogListModel(), frame_source=ShmFrameSource())
+# A retry after a Qt teardown crash must not restore the dock hidden by the prior run.
+db = Path({str(tmp_path)!r}) / ("cfg-" + str(os.getpid()) + ".db")
+client = EngineClient(store=ConfigStore(db_path=db, debounce_s=0))
+win = MainWindow(client, log_model=LogListModel(), frame_source=ShmFrameSource(), source_discovery_enabled=False)
 try:
     win.show()
     app.processEvents()
@@ -2078,7 +2080,7 @@ class TestPropertiesPanelStateChips:
         finally:
             panel.deleteLater()
 
-    def test_tracking_state_row_hidden_when_idle(self, qapp, tmp_path) -> None:
+    def test_tracking_state_has_one_actionable_line_when_idle(self, qapp, tmp_path) -> None:
         from autoptz.config.store import ConfigStore
         from autoptz.engine.runtime.messages import TelemetryMsg, TrackingStatusInfo
         from autoptz.ui.engine_client import EngineClient
@@ -2095,11 +2097,9 @@ class TestPropertiesPanelStateChips:
                 camera_id=cid, seq=1, tracking_status=TrackingStatusInfo(state="idle")
             )
             panel._on_telemetry()
-            # The caption stays visible with a blank placeholder — reserving its
-            # line so the panel below never jumps when the state flips (the old
-            # show/hide made the whole Tracking section move under load).
             assert not panel._track_state.isHidden()
-            assert panel._track_state.text() == " "
+            assert "Click a person" in panel._track_state.text()
+            assert panel._track_reason.isHidden()
         finally:
             panel.deleteLater()
 

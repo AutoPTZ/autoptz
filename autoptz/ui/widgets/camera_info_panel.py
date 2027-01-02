@@ -9,7 +9,8 @@ on ``configChanged``/``engineStateChanged``), so it actually shows live data.
 from __future__ import annotations
 
 import logging
-import re
+import sys
+import time
 from typing import Any
 
 from PySide6.QtCore import QSize, Qt, QTimer
@@ -24,12 +25,13 @@ from PySide6.QtWidgets import (
 
 from autoptz.ui import theme as T
 from autoptz.ui.widgets.common import (
+    CollapsibleGroup,
     HelpBadge,
     on_theme_changed,
     scroll_chrome_width,
-    section_label,
     visible_min_width,
 )
+from autoptz.ui.widgets.live_status import cadence, native_status, transport_label
 
 log = logging.getLogger(__name__)
 
@@ -86,7 +88,7 @@ class CameraInfoPanel(QWidget):
         _connect(client, "engineStateChanged", self.refresh)
 
         self._timer = QTimer(self)
-        self._timer.timeout.connect(self.refresh)
+        self._timer.timeout.connect(lambda: self.refresh() if self.isVisible() else None)
         self._timer.start(1000)
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802
@@ -137,19 +139,39 @@ class CameraInfoPanel(QWidget):
 
     # ── construction ─────────────────────────────────────────────────────────────
 
-    _GROUPS: list[tuple[str, list[str]]] = [
-        ("Tracking", ["Following", "Match", "Lock", "People in view"]),
-        ("Identity", ["Display name", "Source", "Address"]),
+    # Live decisions first. Lower sections explain problems without competing
+    # with the readings an operator needs while switching shots.
+    _GROUPS = [
+        ("Live picture", ["Health", "Display name", "Resolution", "Live fps", "Setting cost"]),
         (
-            "Stream",
+            "Tracking",
             [
-                "Resolution",
-                "Live fps",
-                "Health",
+                "Following",
+                "Lock",
+                "People in view",
+                "Framing mode",
+                "Backend",
+                "Tracking fps",
+                "Detection rate",
+            ],
+        ),
+        ("Outputs", ["Local webcam", "OBS link", "NDI output", "Virtual camera"]),
+        ("Services", ["Detector service", "Tracker service", "ReID", "Face", "Pose", "Framing"]),
+        (
+            "Video input",
+            [
+                "Source",
+                "Address",
+                "Target fps",
                 "Dropped frames",
                 "Est. source drops",
                 "Delivered / source",
                 "Duplicate / stale",
+            ],
+        ),
+        (
+            "NDI input",
+            [
                 "NDI recv drops",
                 "NDI connections",
                 "NDI queue depth",
@@ -160,15 +182,28 @@ class CameraInfoPanel(QWidget):
             ],
         ),
         (
-            "Runtime",
+            "Detection details",
             [
-                "Target fps",
+                "Match",
+                "Face scans",
+                "Quality active",
+                "Quality floor",
+                "Quality reason",
                 "Frame budget",
                 "Runtime load",
-                "Setting cost",
-                "Quality floor",
-                "Quality active",
-                "Quality reason",
+            ],
+        ),
+        (
+            "Processing times",
+            [
+                "Ingest",
+                "Detector stage",
+                "Tracker stage",
+                "Face stage",
+                "Face queue",
+                "Pose stage",
+                "Latency",
+                "End-to-end latency",
             ],
         ),
         (
@@ -179,83 +214,69 @@ class CameraInfoPanel(QWidget):
                 "Model switch",
                 "Tracker backend",
                 "Tracker switch",
+                "Inference EP",
             ],
         ),
-        (
-            "Services",
-            [
-                "Detector service",
-                "Tracker service",
-                "ReID",
-                "Face",
-                "Pose",
-                "Framing",
-            ],
-        ),
-        (
-            "Performance",
-            [
-                "Ingest",
-                "Detector stage",
-                "Tracker stage",
-                "Face stage",
-                "Pose stage",
-                "Latency",
-                "End-to-end latency",
-            ],
-        ),
-        ("PTZ", ["Backend"]),
-        ("Engine", ["Inference EP"]),
     ]
 
-    # Plain-English help for each group, shown via a "?" badge on its header so
-    # the live numbers are self-explanatory.
-    _GROUP_HELP: dict[str, str] = {
-        "Tracking": "Who the camera is following right now: the locked person (or "
-        "“no target”), the match confidence, lock state, and how many "
-        "people are currently in view.",
-        "Identity": "The camera's display name and where its video comes from "
-        "(source type and address; credentials are hidden).",
-        "Stream": "Live video health: current resolution, measured frames per "
-        "second, an overall health flag, and how many frames have been "
-        "dropped.",
-        "Runtime": "Effective runtime choices: FPS budget, load against that "
-        "budget, active quality level, and the reason for the current "
-        "auto/manual setting.",
-        "Models": "The shared detector model and per-camera tracker backend in "
-        "effect, including any current or recent switch.",
-        "Services": "Enabled/active service state for this selected camera. "
-        "Disabled or stale services keep their last-known timing "
-        "ghosted instead of pretending they are 0 ms.",
-        "Performance": "Per-stage processing time. Rows show last + rolling "
-        "average by default, with Disabled/Stale labels when a "
-        "service is off or no longer fresh.",
-        "PTZ": "The pan/tilt/zoom backend in use for this camera (NDI, ONVIF, "
-        "VISCA-IP/USB, or auto).",
-        "Detection": "The detection settings in effect: quality floor, the "
-        "tracking algorithm, and how often the detector runs (every "
-        "N frames).",
-        "Engine": "The ONNX Runtime execution provider doing inference (e.g. CoreML / CUDA / CPU).",
+    _GROUP_HELP = {
+        "Live picture": "Capture counts incoming pictures. Frame age measures local time through tracking, excluding display and motor delay.",
+        "Tracking": "Click a person to follow them. The tracker can predict movement between fresh scans. Control shows the active connection.",
+        "Outputs": "Auto Crop and Hybrid each make one clean shot. Share it as a local webcam, a browser link or a named NDI feed. OBS is optional.",
+        "Video input": "Video source, rate and delivery problems. Duplicate frames do not provide new tracking information.",
+        "NDI input": "Receive queue and video conversion details for this network camera.",
+        "Detection details": "Confidence describes the person box. At 30 fps a frame arrives every 33 ms. Auto spaces out detections when busy. Face matching runs separately.",
+        "Models": "Check the actual detector file here if a model is missing. The accelerator runs the detector.",
+        "Services": "Live activity on this camera. Change switches for all cameras in Services.",
+        "Processing times": "Stage costs in milliseconds. Face wait measures time waiting for the shared model. Control delay includes estimated motor response.",
     }
 
     def _build_groups(self, col: QVBoxLayout) -> None:
+        self._sections = {}
         for title, keys in self._GROUPS:
-            head = QHBoxLayout()
-            head.setContentsMargins(0, 0, 0, 0)
-            head.setSpacing(6)
-            head.addWidget(section_label(title))
-            tip = self._GROUP_HELP.get(title)
-            if tip:
-                head.addWidget(HelpBadge(tip))
-            head.addStretch(1)
-            col.addLayout(head)
+            section = CollapsibleGroup(
+                title, expanded=title in {"Live picture", "Tracking", "Outputs"}
+            )
+            section.instant = True
+            self._sections[title] = section
+            section.layout().replaceWidget(section._toggle, header := QWidget())
+            header.setObjectName("infoHeader")
+            header.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+            head = QHBoxLayout(header)
+            head.setContentsMargins(0, 0, 8, 0)
+            head.addWidget(section._toggle, 1)
+            head.addWidget(HelpBadge(self._GROUP_HELP[title]))
+            col.addWidget(section)
             form = QFormLayout()
             form.setContentsMargins(6, 0, 6, 0)
             form.setHorizontalSpacing(16)
             form.setVerticalSpacing(4)
             form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)
             for key in keys:
-                k = QLabel(key)
+                labels = {
+                    "Display name": "Camera",
+                    "Lock": "Status",
+                    "Framing mode": "Framing",
+                    "Match": "Box confidence",
+                    "Inference EP": "Accelerator",
+                    "OBS link": "Local link",
+                    "Virtual camera": "Loopback"
+                    if sys.platform.startswith("linux")
+                    else "OBS webcam",
+                    "ReID": "Body matching",
+                    "Face queue": "Face wait",
+                    "Quality reason": "Rate change",
+                    "Frame budget": "Time per frame",
+                    "Runtime load": "Tracking work",
+                    "Quality floor": "Rate setting",
+                    "Quality active": "Detect people",
+                    "Live fps": "Capture fps",
+                    "Backend": "Control",
+                    "Setting cost": "Frame age",
+                    "Latency": "Read + tracking",
+                    "End-to-end latency": "Control estimate",
+                }
+                k = QLabel(labels.get(key, key))
                 self._keys.append(k)
                 self._key_labels[key] = k
                 v = QLabel("—")
@@ -266,7 +287,7 @@ class CameraInfoPanel(QWidget):
                 form.addRow(k, v)
             holder = QWidget()
             holder.setLayout(form)
-            col.addWidget(holder)
+            section.add_widget(holder)
 
     # ── public ─────────────────────────────────────────────────────────────────
 
@@ -279,8 +300,11 @@ class CameraInfoPanel(QWidget):
     # ── reactive hooks ───────────────────────────────────────────────────────────
 
     def _on_telemetry(self, camera_id: str) -> None:
-        if camera_id == self._camera_id:
-            self.refresh()
+        if camera_id == self._camera_id and self.isVisible():
+            now = time.monotonic()
+            if now - getattr(self, "_last_update", 0.0) >= 0.25:
+                self._last_update = now
+                self.refresh()
 
     def _on_config_changed(self, camera_id: str) -> None:
         if camera_id == self._camera_id:
@@ -299,6 +323,7 @@ class CameraInfoPanel(QWidget):
         track_cfg = cfg.get("tracking", {}) or {}
         ptz_cfg = cfg.get("ptz", {}) or {}
 
+        self._sections["NDI input"].setVisible(src.get("type") == "ndi")
         # Identity / config
         self._set("Display name", cfg.get("name", "—"))
         # Prefer the friendly source kind ("Built-in"/"Continuity Camera"/…) over
@@ -311,14 +336,38 @@ class CameraInfoPanel(QWidget):
             "Address",
             str(src.get("unique_id")) if usb_with_uid else _sanitize(src.get("address", "")),
         )
-        self._set("Backend", ptz_cfg.get("backend", "auto"))
+        digital = ptz_cfg.get("backend") == "digital"
+        self._set(
+            "Framing mode",
+            "Auto Crop" if digital else "Hybrid" if ptz_cfg.get("hybrid_framing") else "PTZ",
+        )
+        self._set_row_visible("Backend", not digital)
+        self._set(
+            "Backend",
+            transport_label(
+                ptz_cfg.get("backend", "auto"),
+                getattr(rec, "telemetry", None) if running else None,
+                ptz_cfg.get("visca_transport", "tcp"),
+            ),
+        )
         self._set("Tracker backend", track_cfg.get("tracker", "—"))
 
         if not running or rec is None:
             for k in self._vals:
-                if k in {"Display name", "Source", "Address", "Backend", "Tracker backend"}:
+                if k in {
+                    "Display name",
+                    "Source",
+                    "Address",
+                    "Backend",
+                    "Tracker backend",
+                    "Framing mode",
+                }:
                     continue
-                self._set(k, "engine stopped" if not running else "—", color=T.CURRENT.muted)
+                self._set(
+                    k,
+                    "Engine stopped" if not running and k == "Health" else "—",
+                    color=T.CURRENT.muted,
+                )
             return
 
         tel = getattr(rec, "telemetry", None)
@@ -328,7 +377,9 @@ class CameraInfoPanel(QWidget):
 
         self._set(
             "Following",
-            (target.get("identity") or f"ID {target.get('track_id')}") if target else "no target",
+            (target.get("identity") or f"ID {target.get('track_id')}")
+            if target
+            else "No selection",
             color=T.TRACKING if target else T.CURRENT.subtext,
         )
         conf = target.get("confidence") if target else None
@@ -338,7 +389,14 @@ class CameraInfoPanel(QWidget):
         status_headline = str(getattr(getattr(tel, "tracking_status", None), "headline", "") or "")
         self._set(
             "Lock",
-            status_headline or ("Locked" if target else "Searching"),
+            status_headline
+            or (
+                "Locked"
+                if target
+                else "Searching"
+                if getattr(rec, "tracking_enabled", False)
+                else "Paused"
+            ),
             color=T.TRACKING if target else T.WARNING if status_headline else T.CURRENT.subtext,
         )
         self._set("People in view", str(len(tracks)))
@@ -354,7 +412,11 @@ class CameraInfoPanel(QWidget):
         health = str(getattr(rec, "health", "ok"))
         self._set(
             "Health",
-            health,
+            "Live"
+            if health == "ok" and streaming
+            else "Connecting"
+            if health == "ok"
+            else health.capitalize(),
             color=T.TRACKING if health == "ok" else T.ERROR if health == "error" else T.WARNING,
         )
         self._set("Dropped frames", str(getattr(rec, "dropped_frames", 0)))
@@ -424,12 +486,38 @@ class CameraInfoPanel(QWidget):
         if show_copy:
             self._set("NDI copy", f"{copy_ms:.2f} ms")
 
+        self._set("Tracking fps", f"{getattr(tel, 'tracking_fps', 0):.1f} fps")
+        self._set("Detection rate", f"{getattr(tel, 'detector_fps', 0):.1f} scans/s")
+        self._set("Face scans", f"{getattr(tel, 'face_fps', 0):.1f} scans/s")
+
+        webcam = bool(ptz_cfg.get("native_camera_out"))
+        self._set("Local webcam", native_status(tel) if webcam else "Off")
+        viewers = getattr(tel, "browser_viewers", 0)
+        self._set(
+            "OBS link",
+            (f"{viewers} watching" if viewers else "Ready")
+            if getattr(tel, "browser_port", 0)
+            else ("Waiting" if ptz_cfg.get("browser_out") else "Off"),
+        )
+        self._set(
+            "NDI output",
+            (ptz_cfg.get("ndi_output_name") or "AutoPTZ " + cfg.get("name", ""))
+            if ptz_cfg.get("ndi_out")
+            else "Off",
+        )
+        state = getattr(tel, "virtual_camera_state", "off")
+        self._set(
+            "Virtual camera",
+            f"{getattr(tel, 'virtual_camera_fps', 0):.1f} fps sent"
+            if state == "active"
+            else state.capitalize(),
+        )
         target_fps = float(getattr(tel, "target_fps", 0.0) or src.get("fps", 30.0) or 30.0)
         budget_ms = float(getattr(tel, "frame_budget_ms", 0.0) or (1000.0 / max(1.0, target_fps)))
         self._set("Target fps", f"{target_fps:.0f} fps")
         self._set("Frame budget", f"{budget_ms:.1f} ms/frame")
         self._set("Runtime load", *_runtime_load(tel, budget_ms))
-        self._set("Setting cost", _setting_cost(tel), color=T.CURRENT.subtext)
+        self._set("Setting cost", _ms(tel, "tracking_age_ms"), color=T.CURRENT.subtext)
 
         qs = getattr(tel, "quality_state", None)
         floor = _field(qs, "floor", track_cfg.get("quality_floor", "—"))
@@ -442,10 +530,10 @@ class CameraInfoPanel(QWidget):
         interval = _field(qs, "detect_interval", None)
         try:
             n = int(interval)
-            active_txt += f" · detect every {n} frame{'s' if n != 1 else ''}"
+            active_txt = cadence(n)
         except (TypeError, ValueError):
             pass
-        diverged = str(floor) == "auto" and str(active) not in ("auto", "—", "")
+        diverged = str(floor) == "auto" and str(active) in ("balanced", "low")
         self._set("Quality active", active_txt, color=T.WARNING if diverged else None)
         self._set("Quality reason", _field(qs, "reason", "—"), color=T.CURRENT.subtext)
         self._set("Detector model", _field(qs, "detector_model", "—") or "—")
@@ -470,11 +558,15 @@ class CameraInfoPanel(QWidget):
             ("framing", "Framing"),
         ):
             text, color = _service_text(tel, key)
-            self._set(label, text, color=color)
+            self._vals[label].setToolTip(text)
+            self._set(
+                label, text.split(" · ", 1)[0] if text.startswith("Active") else text, color=color
+            )
 
         self._set("Ingest", *_stage_text(tel, "ingest", "ingest_ms"))
         self._set("Detector stage", *_stage_text(tel, "detect", "detect_ms"))
         self._set("Tracker stage", *_stage_text(tel, "track", "track_ms"))
+        self._set("Face queue", _ms(tel, "face_wait_ms"), color=T.CURRENT.subtext)
         self._set("Face stage", *_stage_text(tel, "face", "face_ms"))
         self._set("Pose stage", *_stage_text(tel, "pose", "pose_ms"))
         lat = int(getattr(rec, "latency_ms", 0) or 0)
@@ -494,7 +586,10 @@ class CameraInfoPanel(QWidget):
         lab = self._vals.get(key)
         if lab is None:
             return
-        lab.setText(str(value))
+        if lab.text() != str(value):
+            lab.setText(str(value))
+        if self._val_colors[key] == color:
+            return
         self._val_colors[key] = color
         self._paint(lab, color)
 
@@ -528,25 +623,16 @@ def _ms(tel: Any, attr: str) -> str:
 
 
 def _runtime_load(tel: Any, budget_ms: float) -> tuple[str, str]:
-    latency_ms = float(getattr(tel, "latency_ms", 0.0) or 0.0)
+    latency_ms = float(getattr(tel, "work_ms", 0.0) or 0.0)
     if latency_ms <= 0 or budget_ms <= 0:
         return "—", T.CURRENT.muted
     ratio = latency_ms / budget_ms
-    text = f"{ratio * 100:.0f}% of frame budget"
+    text = f"{latency_ms:.1f} of {budget_ms:.1f} ms"
     if ratio < 0.65:
         return text, T.TRACKING
     if ratio < 0.95:
         return text, T.WARNING
     return text, T.ERROR
-
-
-def _setting_cost(tel: Any) -> str:
-    rows = list(getattr(tel, "stage_timings", []) or [])
-    total = 0.0
-    for row in rows:
-        if _field(row, "key", "") in {"detect", "track", "face", "pose"}:
-            total += float(_field(row, "avg_ms", 0.0) or 0.0)
-    return f"{total:.1f} ms avg ML/tracking" if total > 0 else "—"
 
 
 def _stage_text(tel: Any, key: str, fallback_attr: str) -> tuple[str, str | None]:
@@ -578,7 +664,7 @@ def _service_text(tel: Any, key: str) -> tuple[str, str | None]:
     text = state.title()
     if model:
         text += f" · {model}"
-    if detail:
+    if detail and detail != model:
         text += f" · {detail}"
     color = (
         T.ERROR
@@ -633,9 +719,9 @@ def _find_by_key(rows: list[Any], key: str) -> Any | None:
 
 
 def _sanitize(addr: str) -> str:
-    if not addr:
-        return "—"
-    return re.sub(r"(\w+://)[^@/]*@", r"\1", str(addr))
+    from autoptz.config.display import display_address
+
+    return display_address(str(addr or "—"))
 
 
 def _tracks(rec: Any) -> list[dict[str, Any]]:

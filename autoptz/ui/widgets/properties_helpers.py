@@ -89,9 +89,9 @@ def _set_combo_data(combo: QComboBox, value: str) -> None:
 
 
 def _short(addr: str) -> str:
-    import re
+    from autoptz.config.display import display_address
 
-    return re.sub(r"(\w+://)[^@/]*@", r"\1", str(addr or "—")) or "—"
+    return display_address(str(addr or "—"))
 
 
 def _signed_pct(value: int) -> str:

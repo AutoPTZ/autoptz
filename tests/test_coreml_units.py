@@ -10,10 +10,7 @@ from autoptz.engine.runtime.inference import EP, _coreml_compute_units, _provide
 
 
 class TestCoreMLCacheUnderModelServerProcess:
-    """The CoreML on-disk MLProgram cache (ModelCacheDirectory) makes the CoreML EP
-    fail in a SPAWNED child ("Failed to create model URL from path"), which forced a
-    fallback/recompile. It must be omitted in model-server camera child processes
-    (the ANE/GPU path is kept) and present otherwise."""
+    """Keep older spawned runtimes isolated from the compiled model cache."""
 
     def test_cache_dir_present_for_shared_in_process(self, monkeypatch):
         monkeypatch.delenv("AUTOPTZ_PROCESS_PER_CAMERA", raising=False)
@@ -22,7 +19,18 @@ class TestCoreMLCacheUnderModelServerProcess:
         assert "ModelCacheDirectory" in opts
         assert opts["ModelFormat"] == "MLProgram"
 
+    def test_versioned_cache_reused_for_supported_server(self, monkeypatch, tmp_path):
+        from autoptz.engine.runtime import inference
+
+        monkeypatch.setenv("AUTOPTZ_MODEL_SERVER", "1")
+        monkeypatch.setattr(inference.platform, "machine", lambda: "arm64")
+        monkeypatch.setattr(inference.ort, "__version__", "1.32.0")
+        monkeypatch.setattr(inference, "_cache_dir", lambda key: str(tmp_path / key))
+        opts = _provider_options(EP.COREML, None)
+        assert opts["ModelCacheDirectory"] == str(tmp_path / "coreml_cache" / "ort-1.32.0")
+
     def test_cache_dir_omitted_under_model_server_process(self, monkeypatch):
+        monkeypatch.setattr("autoptz.engine.runtime.inference.ort.__version__", "1.24.1")
         monkeypatch.setenv("AUTOPTZ_MODEL_SERVER", "1")
         opts = _provider_options(EP.COREML, None)
         assert "ModelCacheDirectory" not in opts
