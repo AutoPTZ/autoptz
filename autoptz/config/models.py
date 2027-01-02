@@ -194,6 +194,8 @@ class PTZConfig(BaseModel, frozen=True):
     )
     # Preserve the last motor choice across a digital-only session.
     motor_backend: Literal["auto", "ndi", "visca_ip", "visca_direct", "visca_usb", "onvif"] = "auto"
+    # One discovery pass on new profiles only. Saved motor choices always win.
+    discover_framing: bool = False
     hybrid_framing: bool = False
     head_framing: bool = False
     headroom: float = Field(default=0.11, ge=0.04, le=0.35)

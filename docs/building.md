@@ -11,7 +11,7 @@ The app icon is generated from `autoptz/assets/AutoPTZLogo.png` into
 
 ## macOS → `.app` + `.dmg`
 
-The macOS build compiles the local webcam sender with Xcode command line tools. The optional [AutoPTZ Cameras companion](mac-webcams.md) is a separate Xcode project with a separate provisioning requirement. The normal DMG does not install a system extension.
+Use Xcode on Mac. A signed build places the [webcam extension](mac-webcams.md) inside AutoPTZ.app. The user approves it once. Unsigned builds include the sender only.
 
 ```bash
 bash packaging/build_macos.sh                 # dist/AutoPTZ.app
@@ -29,7 +29,9 @@ with `MAKE_DMG=1`, the `.dmg`). Add notary credentials and it also notarizes +
 staples:
 
 ```bash
-export MACOS_SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)"
+export MACOS_SIGN_IDENTITY="Developer ID Application: PRINCE LABS LLC (TEAMID)"
+export MACOS_NOTARY_TEAM_ID="TEAMID"
+export MACOS_CAMERA_PROFILE_BASE64="$(base64 -i /path/to/AutoPTZ.provisionprofile)"
 # notarize too (either a stored profile, or Apple-ID creds):
 export MACOS_NOTARY_KEYCHAIN_PROFILE="AUTOPTZ_NOTARY"     # from `notarytool store-credentials`
 #   …or…
@@ -64,6 +66,7 @@ variables → Actions). Release CI requires all of them:
 | Secret | What it is |
 | --- | --- |
 | `MACOS_CERTIFICATE_P12_BASE64` | Your "Developer ID Application" cert exported as `.p12`, base64-encoded (`base64 -i cert.p12 \| pbcopy`). |
+| `MACOS_CAMERA_PROFILE_BASE64` | Developer ID profile for `com.autoptz.app` with System Extension installation enabled. |
 | `MACOS_CERTIFICATE_PASSWORD` | The password you set when exporting the `.p12`. |
 | `MACOS_SIGN_IDENTITY` | Prefer the SHA-1 hash from `security find-identity -v -p codesigning`; the full `Developer ID Application: Your Name (TEAMID)` string also works. |
 | `MACOS_NOTARY_APPLE_ID` | Apple ID email for notarization. |
@@ -72,48 +75,17 @@ variables → Actions). Release CI requires all of them:
 
 #### Exact macOS signing setup
 
-1. Join the paid Apple Developer Program for the Team ID you will ship under.
-2. Create a **Developer ID Application** certificate. Do not use **Apple
-   Development**; it can sign locally but Apple notarization rejects it.
-3. In Keychain Access, find the `Developer ID Application: ... (TEAMID)`
-   certificate, expand it, confirm it has a private key, then export the
-   certificate **and private key** as `cert.p12`. Set a strong export password.
-4. Verify the exported certificate locally:
+1. The **Account Holder** creates a Developer ID Application certificate for Prince Labs LLC. Export it with its private key as an encrypted P12 file. Keep it outside the repository.
+2. Create a Developer ID profile for `com.autoptz.app` with System Extension installation enabled. Include the new certificate. Renew the profile when signing certificates change.
+3. Set the secrets above in GitHub Actions. Use a secure prompt for passwords. For binary files, pipe the encoded data into GitHub CLI.
 
    ```bash
-   security import cert.p12 -k ~/Library/Keychains/login.keychain-db -P '<p12 export password>' -T /usr/bin/codesign
-   security find-identity -v -p codesigning | grep "Developer ID Application"
+   base64 -i /path/to/signing.p12 | gh secret set MACOS_CERTIFICATE_P12_BASE64
+   base64 -i /path/to/app.provisionprofile | gh secret set MACOS_CAMERA_PROFILE_BASE64
+   gh secret set MACOS_CERTIFICATE_PASSWORD
    ```
 
-   Copy the SHA-1 hash at the start of the matching line; that is the safest value
-   for `MACOS_SIGN_IDENTITY`.
-
-5. Create an Apple app-specific password for notarization, then set repository
-   secrets:
-
-   ```bash
-   gh secret set MACOS_CERTIFICATE_P12_BASE64 --body "$(base64 -i cert.p12)"
-   gh secret set MACOS_CERTIFICATE_PASSWORD --body '<p12 export password>'
-   gh secret set MACOS_SIGN_IDENTITY --body '<SHA-1 from security find-identity>'
-   gh secret set MACOS_NOTARY_APPLE_ID --body 'you@example.com'
-   gh secret set MACOS_NOTARY_TEAM_ID --body '<TEAMID>'
-   gh secret set MACOS_NOTARY_PASSWORD --body '<app-specific password>'
-   ```
-
-6. Test before tagging:
-
-   ```bash
-   export MACOS_SIGN_IDENTITY='<SHA-1 from security find-identity>'
-   export MACOS_NOTARY_APPLE_ID='you@example.com'
-   export MACOS_NOTARY_TEAM_ID='<TEAMID>'
-   export MACOS_NOTARY_PASSWORD='<app-specific password>'
-   MACOS_SIGN_REQUIRED=1 MAKE_DMG=1 bash packaging/build_macos.sh
-   spctl -a -vvv -t open --context context:primary-signature dist/AutoPTZ-*-macos-*.dmg
-   ```
-
-   A valid release build prints `status: Accepted`, staples the `.dmg`, and exits
-   successfully. If Apple reports `not signed with a valid Developer ID
-   certificate`, the `.p12` or `MACOS_SIGN_IDENTITY` is wrong.
+4. Run the release workflow manually. Check both DMGs with `codesign -dvv` and `xcrun stapler validate`. Install on a clean Mac and test webcam approval before tagging.
 
 #### macOS architectures in CI
 
@@ -160,7 +132,7 @@ build; the default release build stays CPU for portability.
 
 ## CI release
 
-Run **Actions → Release → Run workflow** on the intended branch to build four installer artifacts without publishing. Both Mac architectures require signing and notarization credentials. Check the commit on the run before testing the artifacts. The macOS desktop bundle includes the producer library. The [webcam companion](mac-webcams.md) requires separate signing and installation.
+Run **Actions → Release → Run workflow** on the intended branch to build four installer artifacts without publishing. Both Mac architectures require signing and notarization credentials. Check the commit on the run before testing the artifacts. For both Mac jobs, store the base64 Developer ID profile for `com.autoptz.app` in `MACOS_CAMERA_PROFILE_BASE64`. It must allow system extension installation and include the signing certificate. The workflow checks the Prince Labs LLC signature before publishing.
 
 For publication, review the [release checklist](review/next-release.md). Set `autoptz.__version__` before building. After merge, tag the tested commit with exactly that version prefixed by `v`. A tag such as `v2.3.0-rc1` publishes a prerelease. The tagged workflow rebuilds the installers, requires all four and generates SHA256SUMS. A manual run never publishes.
 

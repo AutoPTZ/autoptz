@@ -6,7 +6,7 @@
 2. In **Services → Manage Models**, start with **Fast**. One detector is enough. **Auto** starts with YOLO11n. Larger downloads are optional. Use **Balanced** or **Accurate** when distant subjects are missed, then recheck frame age. Enabling automatic downloads permits downloading a missing tier you select.
 3. Add the camera and confirm **Camera Info → Capture fps**, then **Detection rate**. Moving video alone only proves that capture works. If the selected detector was missing at startup, the engine tries Fast. Check **Services** and the active filename in **Camera Info**. If neither model is available, install Fast to restore person detection.
 4. Click a person to select them. Clicking the same target again keeps the lock. Use **Stop** to pause following or **Clear** to release the target. Verify the target and control backend before enabling physical motion.
-5. In **Properties → Framing + PTZ**, choose **PTZ** for a motor or **Auto Crop** for a fixed camera. Choose **Frame on** and, for a digital crop, set **Zoom limit**. Full view keeps the entire frame at matching aspect ratios. A 1.5× ceiling leaves more room around the subject. Physical auto-zoom is optional and defaults off.
+5. In **Properties → Framing + PTZ**, check the mode. New cameras try motor control first and switch to **Auto Crop** if none is found. Pick a shot under **Frame on**. Leave **Adjust zoom as people move** on. A **Maximum zoom** of 4× allows up to 4× at a distance and widens as you approach. **Fixed zoom** stays close even when you move forward. Physical auto-zoom is optional and defaults off.
 6. Add one camera at a time. Test a crossing, an occlusion, a fast turn and a disconnected source before adding another. Watch for identity swaps, delayed reacquisition and rising frame age. **Detection settings → Auto-set tracking rate** restores adaptive scanning with an interval of one. It keeps the chosen model, source and outputs. Existing camera settings are retained on restart.
 
 ## Finding a setting
@@ -26,6 +26,12 @@ Auto Crop is the new name for Center Stage in AutoPTZ. New cameras start in PTZ 
 - **Hybrid** makes small adjustments digitally and moves the camera for larger ones. Without a motor connection it can only crop. Check **General → Control**. To see the combined shot elsewhere, use **Outputs** and pick one destination. You do not need two devices.
 
 To check the new controls with temporary settings, run `python -m tools.bench.live_wall --cameras 3 --preview --distant --seconds 120`. The second clip uses **Detection settings → Find distant people**. This option is for BoT-SORT on wide shots. It lets weaker candidates start after three matching scans. Leave it off for close shots or if false matches increase. It does not switch the detector or loosen face matching.
+
+Double-click a slider to restore its default. In Hybrid, Width and Height reset only the selected motor or crop zone. Frame rate resets to 30 fps or the camera limit, whichever is lower.
+
+**Current zoom** shows the actual crop. If it reads 1.2× with a 2× limit, raising the limit will do nothing. Choose **Head & Shoulders** or **Face** for a closer shot. With body pose and Ignore raised arms on, Auto Crop uses the distance from the top of your head to your shoulders. If those landmarks disappear it falls back to the person box. **Full body** fits the entire visible person, leaving space above and below when possible. If your legs are outside the picture, Auto Crop cannot bring them back.
+
+**When someone leaves the shot**, Auto Crop and the digital part of Hybrid hold the last view for about a second. Then they slowly widen around that spot. When the person returns, the crop waits about 0.16 seconds for a steady detection before moving. A person who returns on the opposite side may be briefly outside the crop. Stop tracking to go back to the wide view without waiting.
 
 **Start with Upper body, Ignore raised arms, Show shot guide, and a 1.5× zoom limit.** The guides appear only on your monitor. Video sent to OBS stays clean. Check the shot with a full turn and a walk to each edge.
 
@@ -54,9 +60,9 @@ Run `python -m tools.bench.live_wall --guides` to compare three modes on the sam
 
 Both holds use the same shape. The default oval catches diagonal drift earlier than a rectangle. Older rectangular and blended shapes apply to both. The person box remains rectangular because it shows what the detector found.
 
-**Framing adjustments → Subject position** places a single subject horizontally. For an interview, put a presenter facing right at 33% to leave room for their gaze. Try 67% for the reverse angle or 50% for a centered shot. A group stays centered. Full view with a fixed camera leaves no travel.
+**Framing adjustments → Subject position** places a single subject horizontally. For an interview, put a presenter facing right at 33% to leave room for their gaze. Try 67% for the reverse angle or 50% for a centered shot. A group stays centered. A saved 1× setting leaves no room to pan. Choose 1.5× to start.
 
-In **Hybrid**, choose **Adjust → Camera motor** or **Digital crop**. Each has its own switch and size. Full view leaves no digital zoom travel at matching aspect ratios.
+In **Hybrid**, choose **Adjust → Camera motor** or **Digital crop**. Each has its own switch and size. The motor and crop can have different thresholds.
 
 These outlines are movement guides. The crop compares desired and current crop centers. Head protection, subject size, smoothing and picture edges can keep the dot away from the cross. The motor's outer line includes the extra 25% travel required to leave a settled hold. A brief crossing can be ignored. The motor may continue until it settles near center, and edge protection can override a hold. Disabling the custom motor zone leaves a small central tolerance.
 
@@ -66,7 +72,7 @@ These outlines are movement guides. The crop compares desired and current crop c
 - **Ignore raised arms** uses reliable torso landmarks for a single subject. If Body framing is off or landmarks are unreliable, the person box is the fallback. Raised hands can still affect the top of that box.
 - **Fit group** applies while nobody is locked. Multiple people use a combined box. A selected person takes priority. Selecting a shot size cannot guarantee a full body if the input already cuts off the legs.
 - **Set space above the head** switches to a margin above the top of the person box. Try 12% headroom. A raised hand, a clipped head or the sensor edge can limit this estimate.
-- **Resize crop as people move** changes the digital shot size within the limit. Turn it off to choose a fixed digital magnification. **Zoom the lens automatically** moves the physical lens and defaults off. In hybrid mode it aims wider and only tightens when the motor controller is holding. Leave it off when the subject frequently crosses other people.
+- **Adjust zoom as people move** changes the digital shot size within the limit. Turn it off to choose a fixed digital magnification. **Zoom the lens automatically** moves the physical lens and defaults off. In hybrid mode it aims wider and only tightens when the motor controller is holding. Leave it off when the subject frequently crosses other people.
 - **PTZ connection → Control** is independent of the video cable. Select **USB · VISCA serial** and enter the serial device and baud rate, even with NDI video. A USB video device alone does not imply serial control. Both [VISCA IP profiles](#choosing-motor-control) use a network connection. Use the correct port for the camera. Pause tracking before switching hardware.
 
 Drag a percentage slider, click the track or type the exact value beside it. With the slider focused, use the arrow keys for one-point changes. Dragging previews the guide on your monitor. Releasing applies the change. The two movement sizes are saved separately for crop and camera movement. Disable the movement checkbox to hide the size controls. Manual PTZ and presets appear when the running engine reports an active physical control connection. The serial dropdown lists likely USB adapters without sending commands. Network control offers the video host when the address contains one. Confirm the correct device before moving the camera.

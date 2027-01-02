@@ -102,28 +102,9 @@ def _advance_gate(now: float, last: float, period: float) -> float:
     return now if last <= 0 or now - last >= 2 * period else last + period
 
 
-# Center Stage crop tightness per "Framing" preset → (subject fill of crop,
-# max crop as a fraction of the frame, headroom). A smaller ``max_frac`` forces a
-# tighter zoom even on a close subject that already fills the sensor; the live
-# "Framing" dropdown (tracking.framing) picks the preset, so the user dials the
-# shot without a restart. ``upper_body`` is the default head-and-shoulders look.
-#
-# ``headroom`` is shot-size-aware: a tight face/closeup wants only a sliver of
-# space above the head, while a full-body shot wants more margin so the subject
-# isn't jammed against the top. Closer shots → less headroom, wider shots → more.
-# The old fixed 0.10 is kept for ``upper_body`` as the midpoint.
-# (subject fill of crop, MIN crop frac, MAX crop frac, headroom). ``min_frac`` is
-# the tight-zoom floor: it must be small for closer framings or a FAR subject can
-# never be zoomed in (the crop floors out and the subject stays a speck). Tighter
-# framings allow a tighter crop; full_body stays conservative so a whole-person
-# shot doesn't over-zoom. True specks are already dropped upstream by
-# ``tracking.min_detection_size_frac``, so a low floor here is safe.
-# ``fill`` comes from the SHARED composition table (framing_target.
-# SUBJECT_HEIGHT_TARGETS) so the Center Stage crop and the physical auto-zoom
-# compose the SAME shot per preset — the crop is sized so the subject occupies
-# exactly the fraction of it that physical PTZ zooms the subject to occupy of
-# the frame.  (The old per-actuator fills 0.86/0.80/… framed noticeably tighter
-# than physical and were user-reported as "intense".)
+# Auto Crop fallback per shot: subject fill, minimum and maximum crop
+# height fractions, headroom. Portraits with usable pose landmarks use
+# crown-to-shoulder distance instead of estimating standing height.
 _CENTERSTAGE_FRAMING: dict[str, tuple[float, float, float, float]] = {
     "face": (SUBJECT_HEIGHT_TARGETS["face"], 0.18, 0.50, MIN_HEADROOM["face"]),
     "head_shoulders": (
@@ -575,6 +556,7 @@ class CameraWorker:
         # Back-compat: a caller/test may inject either a PTZController (has step())
         # or a bare backend (has move_velocity()) as `ptz_controller`.
         self._ptz: Any | None = None
+        self._discovery_failed = False
         self._ptz_backend: Any | None = ptz_backend
         self._ptz_owned = False  # True when we built the controller ourselves
         # Fixed-rate off-thread command pump (flag-gated, default OFF). When ON the
@@ -634,6 +616,7 @@ class CameraWorker:
         # the subject gestures), these survive momentary dropouts so framing
         # holds the torso box instead of snapping to the arms-inflated bbox.
         # Written only on successful estimates; cleared on target change/loss.
+        self._crop_pose: tuple[int, float, list[Any], tuple[float, float, float]] | None = None
         self._last_good_kps: list[Any] | None = None
         self._last_good_kps_track_id: int | None = None
         self._last_pose_good_t = 0.0
@@ -3403,6 +3386,14 @@ class CameraWorker:
                 self._recovery_detections = (
                     self._last_detections if self._unified_pose_active else None
                 )
+            # Full body motor aiming requires hips. A desk hides them, but
+            # owned head and shoulders still provide a reliable digital crop.
+            if kps and self.config.tracking.aim_body_mode == "torso":
+                from autoptz.engine.pipeline.framing import crop_landmarks
+
+                landmarks = crop_landmarks(kps)
+                if landmarks and self._pose_owned_by_track(kps, track, tracks):
+                    self._crop_pose = (track.track_id, now, kps, landmarks)
             if kps is not None and self._pose_keypoints_consistent(
                 kps,
                 track,
@@ -3544,6 +3535,7 @@ class CameraWorker:
         self._pose_attempt_id = None
         self._pose_keypoints = None
         self._pose_kp_track_id = None
+        self._crop_pose = None
         self._last_good_kps = None
         self._last_good_kps_track_id = None
         self._last_pose_good_t = 0.0
@@ -4377,7 +4369,9 @@ class CameraWorker:
             # Only USB/UVC sources auto-probe serial ports for a VISCA control
             # port — so a network camera's "auto" never grabs an unrelated
             # USB-serial device.
+            self._discovery_failed = False
             backend = build_backend(self.config.ptz, ndi_name=ndi_name, is_usb=(src_type == "usb"))
+            self._discovery_failed = backend is None and self.config.ptz.discover_framing
             if backend is None:
                 return
             self._ptz_backend = backend
@@ -4615,8 +4609,9 @@ class CameraWorker:
         if framer is None or abs(framer.out_aspect - aspect) > 1e-3:
             from autoptz.engine.pipeline.digital_framer import DigitalFramer
 
-            framer = self._digital_framer = DigitalFramer(out_aspect=aspect)
+            framer = self._digital_framer = DigitalFramer(out_aspect=aspect, glide=True)
         framer.begin_frame(time.monotonic() if now is None else now)
+        framer.set_sensor_size(w, h)
         # Crop tightness AND shot-size-aware headroom follow the live "Framing"
         # dropdown (set live so a preset change re-composes without a restart).
         framing = getattr(self.config.tracking, "framing", "upper_body")
@@ -4626,12 +4621,15 @@ class CameraWorker:
         # Subtle digital lead-room ("nose room"): bias the crop toward the
         # subject's motion. Conservative default; 0 reproduces centred framing.
         zoom_limit = float(getattr(self.config.ptz, "digital_max_zoom", 0.0))
+        # Measure magnification against the widest in-bounds output shot.
+        # On a 4:3 input the widest 16:9 shot already trims top and bottom.
+        framer.zoom_floor = min(h, w / aspect) / zoom_limit if zoom_limit >= 1 else 0.0
         if zoom_limit >= 1:
-            framer.min_frac = max(framer.min_frac, 1.0 / zoom_limit)
+            framer.min_frac = framer.zoom_floor / h
             framer.max_frac = max(framer.min_frac, framer.max_frac)
         if not self.config.ptz.digital_auto_zoom:
             # With no user cap use the wide end of the selected preset.
-            fixed = 1 / zoom_limit if zoom_limit >= 1 else framer.max_frac
+            fixed = framer.zoom_floor / h if zoom_limit >= 1 else framer.max_frac
             framer.min_frac = framer.max_frac = fixed
         from autoptz.engine.composition import placement
 
@@ -4642,45 +4640,83 @@ class CameraWorker:
         framer.hold_xy = (pz.crop_zone_w / 2, pz.crop_zone_h / 2) if pz.hold_crop else (0.0, 0.0)
         framer.lead = float(getattr(self.config.tracking, "lead_room", 0.0))
         target = self._current_digital_target()
-        if not self._digital_target_is_group and self._recovery_action(
-            self._digital_primary_track_id, time.monotonic()
-        ):
-            target = None
-        if target is not None:
-            # fit_width only for a multi-person group UNION (so it auto-widens to
-            # keep everyone in shot); a single locked/standalone person stays on
-            # the prior height-only sizing.  A single person is DOT-ANCHORED:
-            # the box only sizes the crop, and the crop is placed so the
-            # tracking dot (the aim point the operator sees) rides at the
-            # preset's composition point — move, and the crop glides to
-            # re-compose you.  Group unions keep the classic box-centred crop.
+        visible = None
+        coast = False
+        if target is not None and not self._digital_target_is_group:
+            tid = self._digital_primary_track_id
+            # A filtered aim point can lag outside its own detection during
+            # motion. Match by track ID so sizing never flips to projected legs.
+            visible = next(
+                (t.bbox for t in self._last_tracks if t.track_id == tid and not t.lost), None
+            )
+            coast = visible is None or (
+                framing == "full_body"
+                and pz.digital_auto_zoom
+                and visible.y1 > 0.75 * h
+                and visible.y2 >= 0.98 * h
+            )
+            if self._recovery_action(tid, time.monotonic()):
+                target = None
+        following = self._tracking_enabled and self._feature("tracking")
+        if following and framer.awaiting_return(coast or target is None):
+            x, y, cw, ch = framer.coast(w, h)
+        elif target is not None:
             anchor = None
-            if not self._digital_target_is_group:
+            pose = None
+            framer.subject_top = None
+            if visible is not None:
                 anchor = self._digital_aim_anchor(target, framing)
-                # A torso anchor can place the top of the crop below the hairline.
-                # Keep the original person's head in view even when the torso
-                # supplies the stable crop height.
-                head_top = next(
-                    (
-                        t.bbox.y1
-                        for t in self._last_tracks
-                        if t.track_id == self._digital_primary_track_id
-                        and not t.lost
-                        and anchor
-                        and t.bbox.x1 <= anchor[0] <= t.bbox.x2
-                        and t.bbox.y1 <= anchor[1] <= t.bbox.y2
-                    ),
-                    None,
+                # A detached aim point may intentionally compose elsewhere.
+                # Full body always sizes from the matched visible person.
+                if framing == "full_body" or visible.x1 <= anchor[0] <= visible.x2:
+                    framer.subject_top = float(visible.y1)
+                if self.config.tracking.aim_body_mode == "torso" and self._feature("pose"):
+                    sample = self._crop_pose
+                    if (
+                        sample
+                        and sample[0] == self._digital_primary_track_id
+                        and time.monotonic() - sample[1] < 0.6
+                    ):
+                        centre, crown, shoulder = sample[3]
+                        if (
+                            visible.x1 <= centre <= visible.x2
+                            and visible.y1 < shoulder < visible.y2
+                        ):
+                            pose = sample[2]
+                            # Snap neither to the wrist nor to a moving box
+                            # centre. Headroom already adds the hair margin.
+                            framer.subject_top = max(float(visible.y1), crown)
+                            ay = anchor[1]
+                            if framing == "full_body":
+                                ay = (framer.subject_top + visible.y2) / 2
+                            anchor = (centre, ay)
+                if pz.head_framing and framer.subject_top is not None:
+                    anchor = (anchor[0], framer.subject_top)
+                    framer.headroom = pz.headroom
+            framer.protected_height = 0.0
+            framer.subject_bottom = None
+            if pz.digital_auto_zoom and framing == "full_body" and visible is not None:
+                framer.fit_visible_body(
+                    h,
+                    framer.subject_top if framer.subject_top is not None else float(visible.y1),
+                    float(visible.y2),
                 )
-                if head_top is not None:
-                    framer.subject_top = float(head_top)
-                    if pz.head_framing and anchor is not None:
-                        anchor = (anchor[0], float(head_top))
-                        framer.headroom = pz.headroom
-                else:
-                    framer.subject_top = None
-            else:
-                framer.subject_top = None
+            elif pz.digital_auto_zoom:
+                portrait = None
+                key = None
+                tid = self._digital_primary_track_id
+                if (
+                    tid is not None
+                    and framer.subject_top is not None
+                    and self.config.tracking.aim_body_mode == "torso"
+                ):
+                    from autoptz.engine.pipeline.framing import portrait_span
+
+                    key = (tid, framing, h)
+                    pose = pose or self._fresh_target_kps(tid)
+                    if pose:
+                        portrait = portrait_span(pose, framer.subject_top, framing, h)
+                framer.auto_size(h, target[1], target[3], key, portrait)
             x, y, cw, ch = framer.frame_for(
                 target,
                 w,
@@ -4690,6 +4726,7 @@ class CameraWorker:
                 anchor_place=placement(pz, framing),
             )
         else:
+            framer.protected_height = 0.0
             x, y, cw, ch = framer.full_frame(w, h)
         # Log ONLY on a state change (target appears/vanishes or the tid flips):
         # the previous 2-second repeat of an unchanged state spammed the console
@@ -4965,7 +5002,10 @@ class CameraWorker:
         """This tick's shared framing target (used by Center Stage AND physical PTZ)."""
         from autoptz.engine.framing_target import select_framing_target
 
-        tb = getattr(self._target_lock, "trusted_bbox", None)
+        # The lock keeps its last box for re-identification. Stop composing
+        # that old location when the same one-second tracking hold expires.
+        lock = self._target_lock
+        tb = lock.trusted_bbox if time.monotonic() - lock.trusted_t <= _TARGET_HOLD_S else None
         trusted = (tb.x1, tb.y1, tb.x2, tb.y2) if tb is not None else None
         return select_framing_target(
             self._last_tracks,
@@ -5064,13 +5104,14 @@ class CameraWorker:
         now = time.monotonic()
         vcam_on = bool(getattr(self.config.ptz, "vcam_out", False))
         ndi_on = bool(getattr(self.config.ptz, "ndi_out", False))
-        # Independent rate gates:
-        #  • preview (~20 fps) — the SHM monitoring tile only; capping it skips the
-        #    per-frame resize/copy on faster sources (overlays come from telemetry).
-        #  • vcam / ndi (~30 fps) — real product feeds, so NOT throttled to the
-        #    preview rate; each sends up to 30 fps when its toggle is on.
+        # A 20 Hz preview samples alternating one- and two-frame steps on
+        # 30 Hz input. Keep a moving crop in cadence with the output.
+        moving_crop = self._tracking_enabled and (
+            self.config.ptz.backend == "digital" or self.config.ptz.hybrid_framing
+        )
+        preview_period = _VCAM_PUSH_MIN_PERIOD_S if moving_crop else _PREVIEW_PUSH_MIN_PERIOD_S
         preview_due = self._shm is not None and _push_due(
-            now, self._last_preview_push_t, _PREVIEW_PUSH_MIN_PERIOD_S
+            now, self._last_preview_push_t, preview_period
         )
         vcam_due = vcam_on and _push_due(now, self._last_vcam_push_t, _VCAM_PUSH_MIN_PERIOD_S)
         ndi_due = ndi_on and _push_due(now, self._last_ndi_push_t, _VCAM_PUSH_MIN_PERIOD_S)
@@ -5111,7 +5152,7 @@ class CameraWorker:
             framed = self._framed_output(frame, now=now, monitor_only=monitor_only)
             if preview_due and self._shm is not None:
                 self._last_preview_push_t = _advance_gate(
-                    now, self._last_preview_push_t, _PREVIEW_PUSH_MIN_PERIOD_S
+                    now, self._last_preview_push_t, preview_period
                 )
                 self._shm.push(self._fit_frame(framed))
             # Output sinks (vcam / NDI) send on their own pump thread: the
@@ -6603,7 +6644,7 @@ class CameraWorker:
         elif not self._tracking_enabled:
             state, reason = "disabled", "Press Track for this camera"
         elif not crop and not motor:
-            reason = "Full view · increase digital zoom" if digital else motor_reason
+            reason = "1× · raise maximum zoom to follow" if digital else motor_reason
         elif (
             self._target_track_id is None
             and self._target_identity_id is None
@@ -6988,7 +7029,7 @@ class CameraWorker:
         """
         backend = self._ptz_backend
         if backend is None or getattr(backend, "connected", True) is False:
-            return PTZState()
+            return PTZState(discovery_failed=self._discovery_failed)
 
         pan, tilt, zoom = self._ptz_last_cmd
 

@@ -435,3 +435,163 @@ def test_direct_is_a_raw_tcp_preset_even_after_using_udp(monkeypatch):
     assert "IP" in transport_label("visca_direct", None)
     regular = factory.build_backend(cfg.ptz.model_copy(update={"backend": "visca_ip"}))
     assert regular.network_transport == "udp" and regular.caps.query_position
+
+
+def test_four_times_is_a_ceiling_when_subject_approaches():
+    from autoptz.engine.ptz.digital import DigitalPTZBackend
+
+    cam = worker()
+    cam.config = CameraConfig(name="A", ptz={"backend": "digital", "digital_max_zoom": 4})
+    cam._ptz_backend = DigitalPTZBackend()
+    cam._tracking_enabled = True
+    cam._target_track_id = 1
+    frame = np.zeros((720, 1280, 3), np.uint8)
+    for tick in range(120):
+        top, bottom = (300, 360) if tick < 20 else (8, 718)
+        cam._last_tracks = [
+            TrackInfo(
+                track_id=1,
+                bbox=BBox(x1=470, y1=top, x2=810, y2=bottom),
+                aim_x=640,
+                aim_y=top + 25,
+                is_target=True,
+            )
+        ]
+        cam._framed_output(frame, now=tick / 30)
+        _, y, _, h = cam._last_digital_crop_rect
+        assert y <= top and h >= 180
+        if tick == 19:
+            assert h < 300
+        if tick >= 20:
+            assert y + h >= 363
+    assert h >= 690
+
+
+def test_desk_shots_size_from_visible_landmarks_not_estimated_legs():
+    from autoptz.engine.pipeline.framing import Keypoint
+    from autoptz.engine.ptz.digital import DigitalPTZBackend
+
+    frame = np.zeros((1080, 1920, 3), np.uint8)
+    heights = []
+    for shot in ("face", "head_shoulders", "upper_body", "full_body"):
+        cam = worker()
+        cam.config = CameraConfig(
+            name="Desk",
+            tracking={"framing": shot},
+            ptz={
+                "backend": "digital",
+                "digital_max_zoom": 6,
+                "head_framing": True,
+                "headroom": 0.11,
+            },
+        )
+        cam._ptz_backend = DigitalPTZBackend()
+        cam._tracking_enabled = True
+        cam._target_track_id = 1
+        cam._last_tracks = [
+            TrackInfo(
+                track_id=1,
+                bbox=BBox(x1=420, y1=110, x2=1500, y2=1080),
+                aim_x=960,
+                aim_y=550,
+                is_target=True,
+            )
+        ]
+        pose = [Keypoint(0, 0, 0)] * 17
+        pose[0] = Keypoint(960, 340, 0.9)
+        pose[5:7] = [Keypoint(610, 540, 0.9), Keypoint(1310, 540, 0.9)]
+        cam._note_good_kps(pose, 1, time.monotonic())
+        cam._framed_output(frame)
+        _, y, _, h = cam._last_digital_crop_rect
+        assert y <= 110 and y + h >= 540
+        heights.append(h)
+    assert heights[0] < heights[1] < heights[2] < heights[3] == 1080
+
+
+def test_full_body_uses_visible_extent_even_when_legs_are_off_camera():
+    from autoptz.engine.ptz.digital import DigitalPTZBackend
+
+    cam = worker()
+    cam.config = CameraConfig(
+        name="USB",
+        tracking={"framing": "full_body"},
+        ptz={"backend": "digital", "head_framing": True, "headroom": 0.11, "digital_max_zoom": 6},
+    )
+    cam._ptz_backend = DigitalPTZBackend()
+    cam._tracking_enabled = True
+    cam._target_track_id = 1
+    frame = np.zeros((1080, 1920, 3), np.uint8)
+    cam._torso_stable_box = lambda tid: (600, 580, 1100, 1800)
+    for top, bottom in [(598, 1075), (150, 1070), (10, 1078)]:
+        cam._last_tracks = [
+            TrackInfo(
+                track_id=1,
+                bbox=BBox(x1=600, y1=top, x2=1100, y2=bottom),
+                aim_x=850,
+                aim_y=800,
+                is_target=True,
+            )
+        ]
+        cam._framed_output(frame)
+        _, y, _, height = cam._last_digital_crop_rect
+        assert y <= top and y + height >= bottom
+        if top == 598:
+            assert 1.7 < 1080 / height < 2.1
+
+
+def test_full_body_does_not_punch_in_on_bottom_edge_fragment():
+    from autoptz.engine.ptz.digital import DigitalPTZBackend
+
+    cam = worker()
+    cam.config = CameraConfig(
+        name="USB",
+        tracking={"framing": "full_body"},
+        ptz={"backend": "digital", "digital_max_zoom": 4},
+    )
+    cam._ptz_backend = DigitalPTZBackend()
+    cam._tracking_enabled = True
+    cam._target_track_id = 1
+    cam._last_tracks = [
+        TrackInfo(track_id=1, bbox=BBox(x1=600, y1=858, x2=1100, y2=1079), is_target=True)
+    ]
+    cam._framed_output(np.zeros((1080, 1920, 3), np.uint8))
+    assert cam._last_digital_crop_rect == (0, 0, 1920, 1080)
+
+
+def test_seated_full_body_ignores_raised_hands_without_visible_hips():
+    from autoptz.engine.pipeline.framing import Keypoint
+    from autoptz.engine.ptz.digital import DigitalPTZBackend
+
+    cam = worker()
+    cam.config = CameraConfig(
+        name="USB",
+        tracking={"framing": "full_body"},
+        ptz={"backend": "digital", "head_framing": True, "headroom": 0.11, "digital_max_zoom": 4},
+    )
+    cam._ptz_backend = DigitalPTZBackend()
+    cam._tracking_enabled = True
+    cam._target_track_id = 1
+    frame = np.zeros((1080, 1920, 3), np.uint8)
+    pose = [Keypoint(0, 0, 0)] * 17
+    pose[0] = Keypoint(960, 745, 0.95)
+    pose[5:7] = [Keypoint(866, 820, 0.95), Keypoint(1054, 820, 0.95)]
+    cam._ensure_pose = lambda: SimpleNamespace(available=True, estimate=lambda *_: pose)
+    crops = []
+    for tick in range(90):
+        raised = 20 <= tick < 60
+        top = 400 if raised else 674
+        left = 210 if raised else 800
+        pose[9] = Keypoint(left, top if raised else 960, 0.9)
+        track = TrackInfo(
+            track_id=1,
+            bbox=BBox(x1=left, y1=top, x2=1120, y2=1074),
+            aim_x=(left + 1120) / 2,
+            aim_y=(top + 1074) / 2,
+            is_target=True,
+        )
+        cam._last_tracks = [track]
+        cam._pose_aim(track, frame, time.monotonic(), tracks=[track])
+        cam._framed_output(frame, now=tick / 30)
+        crops.append(cam._last_digital_crop_rect)
+    assert crops[0][3] < 600
+    assert np.ptp(crops, axis=0).max() <= 3

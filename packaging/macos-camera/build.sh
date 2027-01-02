@@ -8,7 +8,7 @@ mkdir -p "$out"
 compile() {
     xcrun clang -Wall -Werror -O2 -fobjc-arc -mmacosx-version-min=13.0 \
         -framework CoreMediaIO -framework CoreMedia -framework CoreVideo \
-        -framework Accelerate -framework Foundation "$src/Producer.m" "$@"
+        -framework SystemExtensions -framework Accelerate -framework Foundation "$src/Activation.m" "$src/Producer.m" "$@"
 }
 compile -arch arm64 -arch x86_64 -dynamiclib -install_name @rpath/libAutoPTZCamera.dylib -o "$out/libAutoPTZCamera.dylib"
 [[ "${1:-}" == --producer ]] && exit 0

@@ -50,6 +50,7 @@ jobs:
       - uses: ./.github/actions/macos-signed-build
         with:
           arch: arm64
+          camera-profile: ${{ secrets.MACOS_CAMERA_PROFILE_BASE64 }}
           cert-b64: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
           cert-password: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
           sign-identity: ${{ secrets.MACOS_SIGN_IDENTITY }}
@@ -72,6 +73,7 @@ jobs:
       - uses: ./.github/actions/macos-signed-build
         with:
           arch: x86_64
+          camera-profile: ${{ secrets.MACOS_CAMERA_PROFILE_BASE64 }}
           cert-b64: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
           cert-password: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
           sign-identity: ${{ secrets.MACOS_SIGN_IDENTITY }}

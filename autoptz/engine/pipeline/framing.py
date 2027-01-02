@@ -209,6 +209,52 @@ def head_point(
     return None
 
 
+def crop_landmarks(kps: Keypoints) -> tuple[float, float, float] | None:
+    """Body centre, estimated crown and shoulder line, independent of wrists."""
+    head = head_point(kps)
+    shoulders = shoulder_midpoint(kps)
+    if head is None or shoulders is None or shoulders[1] <= head[1]:
+        return None
+    both = _confident(kps, (KP_LEFT_SHOULDER, KP_RIGHT_SHOULDER), DEFAULT_KP_CONF)
+    span = shoulders[1] - head[1]
+    # Shoulder width is steadier during a nod. Keep the vertical estimate
+    # when the subject turns sideways or only one shoulder is visible.
+    centre = head[0]
+    if len(both) == 2:
+        width = abs(both[0].x - both[1].x)
+        span = max(span * 0.85, min(span * 1.35, 0.40 * width))
+        centre = shoulders[0]
+    eyes = _confident(kps, (KP_LEFT_EYE, KP_RIGHT_EYE), DEFAULT_KP_CONF)
+    if len(eyes) == 2:
+        # When looking down, the nose can be almost level with the shoulders.
+        # Eye spacing provides an independent lower bound for face height.
+        span = max(span, abs(eyes[0].x - eyes[1].x) * 1.8)
+    return centre, max(0.0, head[1] - span), shoulders[1]
+
+
+# How far below the crown to frame, in crown-to-shoulder spans.
+# A full-body shot still uses the original stature estimate.
+_SHOT_SPANS = {"face": 1.08, "head_shoulders": 1.42, "upper_body": 1.92}
+
+
+def portrait_span(
+    kps: Keypoints, crown: float, framing: str, height: int
+) -> tuple[float, float] | None:
+    """Return desired and minimum visible spans from crown down, in pixels."""
+    factor = _SHOT_SPANS.get(framing)
+    head = head_point(kps)
+    shoulders = shoulder_midpoint(kps)
+    if not factor or not head or not shoulders:
+        return None
+    if not 0 <= crown < head[1] < shoulders[1] <= height:
+        return None
+    span = shoulders[1] - crown
+    # A raised hand or a very low chin makes the crown unreliable. Stay wide.
+    if head[1] - crown > 0.8 * span:
+        return None
+    return span * factor, span
+
+
 _HEAD_INDICES = (KP_NOSE, KP_LEFT_EYE, KP_RIGHT_EYE, KP_LEFT_EAR, KP_RIGHT_EAR)
 _SHOULDER_INDICES = (KP_LEFT_SHOULDER, KP_RIGHT_SHOULDER)
 _HIP_INDICES = (KP_LEFT_HIP, KP_RIGHT_HIP)

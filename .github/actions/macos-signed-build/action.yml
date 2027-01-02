@@ -8,6 +8,9 @@ inputs:
   arch:
     description: Host arch label for the artifact name (arm64 / x86_64).
     required: true
+  camera-profile:
+    description: Base64 Developer ID provisioning profile for com.autoptz.app
+    required: true
   cert-b64:
     description: Developer ID Application cert as a base64-encoded .p12.
     required: false
@@ -124,6 +127,7 @@ runs:
       shell: bash
       env:
         MAKE_DMG: "1"
+        MACOS_CAMERA_PROFILE_BASE64: ${{ inputs.camera-profile }}
         MACOS_SIGN_IDENTITY: ${{ inputs.sign-identity }}
         MACOS_NOTARY_APPLE_ID: ${{ inputs.notary-apple-id }}
         MACOS_NOTARY_TEAM_ID: ${{ inputs.notary-team-id }}

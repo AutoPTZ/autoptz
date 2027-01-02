@@ -1464,6 +1464,14 @@ O AutoPTZ {app_version} está atualizado.</translation>
         <source>{label} ({value}/{total})</source>
         <translation>{label} ({value}/{total})</translation>
     </message>
+    <message>
+        <source>Setup guide…</source>
+        <translation>Guia de configuração…</translation>
+    </message>
+    <message>
+        <source>Mac webcams…</source>
+        <translation>Webcams do Mac…</translation>
+    </message>
 </context>
 <context>
     <name>MarkCompletionDialog</name>
@@ -2581,10 +2589,6 @@ O AutoPTZ {app_version} está atualizado.</translation>
         <translation>Limpar a predefinição {number}?</translation>
     </message>
     <message>
-        <source>Frames per second to request from the camera. Higher is smoother for tracking but uses more CPU/GPU; the cap reflects the source&apos;s detected hardware maximum. Changes apply live.</source>
-        <translation>Quadros por segundo solicitados à câmera. Valores maiores deixam o rastreamento mais suave, mas usam mais CPU/GPU; o limite reflete o máximo de hardware detectado na fonte. As mudanças valem na hora.</translation>
-    </message>
-    <message>
         <source>30 fps</source>
         <translation>30 fps</translation>
     </message>
@@ -2769,26 +2773,6 @@ O AutoPTZ {app_version} está atualizado.</translation>
         <translation>Zoom digital</translation>
     </message>
     <message>
-        <source>Resize crop as people move</source>
-        <translation>Ajustar recorte ao movimento</translation>
-    </message>
-    <message>
-        <source>Framing preset</source>
-        <translation>Enquadramento predefinido</translation>
-    </message>
-    <message>
-        <source>Full view</source>
-        <translation>Visão completa</translation>
-    </message>
-    <message>
-        <source>Full view leaves no room for a moving crop. Try 1.5× for gentle reframing. A fixed preset uses its widest shot.</source>
-        <translation>A visão completa não deixa espaço para deslocar o recorte. Experimente 1,5× para um ajuste suave. Uma predefinição fixa usa o plano mais aberto.</translation>
-    </message>
-    <message>
-        <source>Full view keeps the whole picture. Choose a higher zoom to follow by cropping.</source>
-        <translation>A visão completa mantém toda a imagem. Aumente o zoom para seguir a pessoa com o recorte.</translation>
-    </message>
-    <message>
         <source>Camera lens</source>
         <translation>Lente da câmera</translation>
     </message>
@@ -2861,10 +2845,6 @@ O AutoPTZ {app_version} está atualizado.</translation>
         <translation>Dispositivo</translation>
     </message>
     <message>
-        <source>Set up Mac webcams…</source>
-        <translation>Configurar webcams no Mac…</translation>
-    </message>
-    <message>
         <source>Local link</source>
         <translation>Link local</translation>
     </message>
@@ -2893,10 +2873,6 @@ O AutoPTZ {app_version} está atualizado.</translation>
         <translation>Driver existente</translation>
     </message>
     <message>
-        <source>One per source. Requires AutoPTZ Cameras on macOS 13 or newer.</source>
-        <translation>Uma por fonte. Requer o AutoPTZ Cameras no macOS 13 ou posterior.</translation>
-    </message>
-    <message>
         <source>Install Unity Capture and use a different device name for each source.</source>
         <translation>Instale o Unity Capture e use um nome de dispositivo diferente para cada fonte.</translation>
     </message>
@@ -2907,10 +2883,6 @@ O AutoPTZ {app_version} está atualizado.</translation>
     <message>
         <source>Using Responsive. Turn on Recover after crossings in Services to use Stable.</source>
         <translation>Modo responsivo em uso. Ative Recuperar após cruzamentos em Serviços para usar o modo estável.</translation>
-    </message>
-    <message>
-        <source>Motor disconnected and Full view selected. Increase digital zoom or connect a motor to follow.</source>
-        <translation>Motor desconectado e visão completa selecionada. Aumente o zoom digital ou conecte um motor para seguir a pessoa.</translation>
     </message>
     <message>
         <source>Motor disconnected. Only the crop can follow.</source>
@@ -2927,6 +2899,26 @@ O AutoPTZ {app_version} está atualizado.</translation>
     <message>
         <source>Link copied</source>
         <translation>Link copiado</translation>
+    </message>
+    <message>
+        <source>Adjust zoom as people move</source>
+        <translation>Ajustar o zoom conforme as pessoas se movem</translation>
+    </message>
+    <message>
+        <source>Motor disconnected and 1× zoom selected. Increase digital zoom or connect a motor to follow.</source>
+        <translation>Motor desconectado e zoom de 1×. Aumente o zoom digital ou conecte um motor para acompanhar.</translation>
+    </message>
+    <message>
+        <source>Frames per second to request from the camera. Higher is smoother for tracking but uses more CPU/GPU; the cap reflects the source&apos;s detected hardware maximum. Double-click to reset to 30 fps or the camera limit.</source>
+        <translation>Quadros por segundo solicitados à câmera. Taxas maiores suavizam o rastreamento e exigem mais da CPU e da GPU. Clique duas vezes para voltar a 30 fps ou ao limite da câmera.</translation>
+    </message>
+    <message>
+        <source>Manage…</source>
+        <translation>Gerenciar…</translation>
+    </message>
+    <message>
+        <source>Stop all webcam feeds or remove the Mac camera extension.</source>
+        <translation>Desative todas as saídas de webcam ou remova a extensão de câmera do Mac.</translation>
     </message>
 </context>
 <context>
@@ -3104,6 +3096,109 @@ O AutoPTZ {app_version} está atualizado.</translation>
     </message>
 </context>
 <context>
+    <name>SetupGuide</name>
+    <message>
+        <source>Reset tracking…</source>
+        <translation>Redefinir rastreamento…</translation>
+    </message>
+    <message>
+        <source>Add camera…</source>
+        <translation>Adicionar câmera…</translation>
+    </message>
+    <message>
+        <source>Finish</source>
+        <translation>Concluir</translation>
+    </message>
+    <message>
+        <source>Reset tracking?</source>
+        <translation>Redefinir o rastreamento?</translation>
+    </message>
+    <message>
+        <source>Stop tracking on every camera and restore tracking, framing and experiment defaults? Restart AutoPTZ afterward.</source>
+        <translation>Parar o rastreamento em todas as câmeras e restaurar os padrões de rastreamento, enquadramento e recursos experimentais? Reinicie o AutoPTZ depois.</translation>
+    </message>
+    <message>
+        <source>Tracking reset. Restart AutoPTZ to apply experimental defaults. Your cameras and outputs are still saved.</source>
+        <translation>Rastreamento redefinido. Reinicie o AutoPTZ para aplicar os padrões experimentais. As câmeras e saídas continuam salvas.</translation>
+    </message>
+    <message>
+        <source>Setup guide</source>
+        <translation>Guia de configuração</translation>
+    </message>
+    <message>
+        <source>Set up tracking</source>
+        <translation>Configurar rastreamento</translation>
+    </message>
+    <message>
+        <source>1   Person detection</source>
+        <translation>1   Detecção de pessoas</translation>
+    </message>
+    <message>
+        <source>Models…</source>
+        <translation>Modelos…</translation>
+    </message>
+    <message>
+        <source>2   Connect a camera</source>
+        <translation>2   Conecte uma câmera</translation>
+    </message>
+    <message>
+        <source>3   Start tracking</source>
+        <translation>3   Inicie o rastreamento</translation>
+    </message>
+    <message>
+        <source>Select a person in the picture and turn on Track. Use Frame on to change the shot.</source>
+        <translation>Selecione uma pessoa na imagem e ative Rastrear. Use Enquadrar para ajustar a imagem.</translation>
+    </message>
+    <message>
+        <source>Framing</source>
+        <translation>Enquadramento</translation>
+    </message>
+    <message>
+        <source>Share the shot  ·  Optional</source>
+        <translation>Compartilhar a imagem  ·  Opcional</translation>
+    </message>
+    <message>
+        <source>Send a webcam or local link to another app. OBS is optional.</source>
+        <translation>Envie a imagem para outro aplicativo via webcam ou link local. O OBS é opcional.</translation>
+    </message>
+    <message>
+        <source>Outputs</source>
+        <translation>Saídas</translation>
+    </message>
+    <message>
+        <source>BoxMOT is optional. It helps keep track of people when they cross.</source>
+        <translation>O BoxMOT é opcional. Ele ajuda a manter o rastreamento quando as pessoas se cruzam.</translation>
+    </message>
+    <message>
+        <source>Reopen anytime from Help → Setup guide.</source>
+        <translation>Reabra em Ajuda → Guia de configuração.</translation>
+    </message>
+    <message>
+        <source>Choose Fast in Models and click Download.</source>
+        <translation>Em Modelos, selecione Rápido e clique em Baixar.</translation>
+    </message>
+    <message>
+        <source>No detector download needed.</source>
+        <translation>Não é necessário baixar um detector.</translation>
+    </message>
+    <message>
+        <source>Get model…</source>
+        <translation>Baixar modelo…</translation>
+    </message>
+    <message>
+        <source>Camera added. Select it on the camera wall.</source>
+        <translation>Câmera adicionada. Selecione-a no painel de câmeras.</translation>
+    </message>
+    <message>
+        <source>Choose a USB camera, NDI source or network camera.</source>
+        <translation>Escolha uma câmera USB, uma fonte NDI ou uma câmera de rede.</translation>
+    </message>
+    <message>
+        <source>Tracking reset</source>
+        <translation>Rastreamento redefinido</translation>
+    </message>
+</context>
+<context>
     <name>StatusBar</name>
     <message>
         <source>Engine stopped</source>
@@ -3257,6 +3352,84 @@ O AutoPTZ {app_version} está atualizado.</translation>
     <message>
         <source>The update check could not be completed.</source>
         <translation>Não foi possível concluir a verificação de atualizações.</translation>
+    </message>
+</context>
+<context>
+    <name>ValueSlider</name>
+    <message>
+        <source>Double-click to reset to the default.</source>
+        <translation>Clique duas vezes para restaurar o valor padrão.</translation>
+    </message>
+</context>
+<context>
+    <name>WebcamManager</name>
+    <message>
+        <source>Mac webcams</source>
+        <translation>Webcams do Mac</translation>
+    </message>
+    <message>
+        <source>For one camera, turn off Create webcam in Outputs. Removing the extension affects all AutoPTZ webcams on this Mac.</source>
+        <translation>Para uma câmera, desative Criar webcam em Saídas. Remover a extensão afeta todas as webcams do AutoPTZ neste Mac.</translation>
+    </message>
+    <message>
+        <source>Turn off all webcam feeds…</source>
+        <translation>Desativar todas as saídas de webcam…</translation>
+    </message>
+    <message>
+        <source>Remove camera extension…</source>
+        <translation>Remover extensão de câmera…</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Fechar</translation>
+    </message>
+    <message>
+        <source>Not installed. Turn on Create webcam in Outputs to set it up.</source>
+        <translation>Extensão não instalada. Ative Criar webcam em Saídas para configurá-la.</translation>
+    </message>
+    <message>
+        <source>The AutoPTZ camera extension is enabled.</source>
+        <translation>A extensão de câmera do AutoPTZ está ativa.</translation>
+    </message>
+    <message>
+        <source>Installed. An update is available in Outputs.</source>
+        <translation>Instalada. Há uma atualização disponível em Saídas.</translation>
+    </message>
+    <message>
+        <source>Approve the request in System Settings.</source>
+        <translation>Aprove a solicitação nos Ajustes do Sistema.</translation>
+    </message>
+    <message>
+        <source>Waiting for macOS…</source>
+        <translation>Aguardando o macOS…</translation>
+    </message>
+    <message>
+        <source>Restart your Mac to finish setup.</source>
+        <translation>Reinicie o Mac para concluir a configuração.</translation>
+    </message>
+    <message>
+        <source>Restart your Mac to finish removal.</source>
+        <translation>Reinicie o Mac para concluir a remoção.</translation>
+    </message>
+    <message>
+        <source>Use the signed app in Applications to manage webcams.</source>
+        <translation>Use o aplicativo assinado na pasta Aplicativos para gerenciar as webcams.</translation>
+    </message>
+    <message>
+        <source>Turn off webcam feeds?</source>
+        <translation>Desativar saídas de webcam?</translation>
+    </message>
+    <message>
+        <source>Stop sending video to all AutoPTZ webcams in this profile? The extension will stay installed.</source>
+        <translation>Parar o envio de vídeo para todas as webcams do AutoPTZ deste perfil? A extensão continuará instalada.</translation>
+    </message>
+    <message>
+        <source>Remove AutoPTZ webcams?</source>
+        <translation>Remover webcams do AutoPTZ?</translation>
+    </message>
+    <message>
+        <source>All AutoPTZ webcam feeds will stop, including feeds in OBS and calls. Camera inputs and other outputs will stay in place.</source>
+        <translation>Todas as webcams do AutoPTZ deixarão de transmitir, inclusive no OBS e em chamadas. As entradas de câmera e as outras saídas serão mantidas.</translation>
     </message>
 </context>
 <context>

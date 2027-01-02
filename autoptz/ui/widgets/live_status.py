@@ -96,3 +96,12 @@ def motor_advice(mode: str, source: str, udp: bool = False) -> str:
 
 def native_status(tel: Any) -> str:
     return getattr(tel, "native_camera_state", "") or "Waiting for video"
+
+
+def crop_zoom(tel: Any) -> str:
+    """Zoom relative to the widest shot at this output aspect ratio."""
+    rect = getattr(tel, "digital_crop_rect", None)
+    if not rect or min(tel.width, tel.height, rect[2], rect[3]) <= 0:
+        return "—"
+    scale = min(tel.width / rect[2], tel.height / rect[3])
+    return f"{max(1.0, scale):.2f}×"

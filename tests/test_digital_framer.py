@@ -466,3 +466,143 @@ class TestLeadRoom:
             offset = abs(crop_cx - bbox_cx)
             bx += 60
         assert offset <= 0.15 * w  # small bias, can't destabilise framing
+
+
+def test_portrait_holds_brief_shoulder_loss_without_leaking_to_another_target():
+    framer = DigitalFramer()
+    framer.set_sensor_size(1920, 1080)
+    framer.subject_top = 120
+
+    def shot(now, tid, span=None):
+        framer.begin_frame(now)
+        framer.min_frac, framer.max_frac = 0.2, 0.74
+        framer.auto_size(1080, 120, 3000, (tid, "face", 1080), span)
+        return framer.max_frac
+
+    first = shot(1, 1, (380, 350))
+    assert first < 0.5
+    assert shot(1.3, 1) == first
+    assert shot(1.4, 2) == 1
+    assert shot(2, 2, (380, 350)) == first
+    assert shot(2.6, 2) == 1
+
+
+def test_stop_returns_to_exact_widest_shot_on_four_three_camera():
+    framer = DigitalFramer()
+    framer.frame_for((140, 100, 210, 160), 640, 480)
+    for _ in range(120):
+        rect = framer.full_frame(640, 480)
+    assert rect == (0, 60, 640, 360)
+
+
+def test_glide_reduces_frame_acceleration_without_extra_pan_delay():
+    import math
+
+    import numpy as np
+
+    def replay(glide):
+        f = DigitalFramer(glide=glide, headroom=0.11)
+        rows = []
+        for i in range(420):
+            t = i / 30
+            noise = (-1) ** i
+            x = 960 + 380 * math.sin(2.7 * t) + noise * 16
+            y = 190 + 85 * math.sin(3.2 * t) + noise * 9
+            height = 330 + 80 * math.cos(3 * t) + noise * 12
+            f.begin_frame(t)
+            f.subject_top = y
+            f.min_frac = 0.20
+            f.fit_visible_body(1080, y, y + height)
+            left, top, w, h = f.frame_for(
+                (x - 150, y, x + 150, y + height),
+                1920,
+                1080,
+                anchor_xy=(x, y),
+                anchor_place=(0.5, 0.11),
+            )
+            assert top <= y + 1 and top + h >= y + height - 1
+            rows.append((left + w / 2, top + h / 2, h, x))
+        data = np.array(rows)
+        lag = np.argmax(np.correlate(data[:, 0] - 960, data[:, 3] - 960, "full")) - len(data) + 1
+        acceleration = np.sqrt(np.mean(np.diff(data[:, :3], n=2, axis=0) ** 2, axis=0))
+        return lag, acceleration
+
+    old_lag, old_accel = replay(False)
+    lag, accel = replay(True)
+    assert 0 <= lag <= old_lag
+    assert np.all(accel < old_accel * 0.65)
+
+
+def test_duck_hold_and_smooth_release():
+    f = DigitalFramer(glide=True, headroom=0.11)
+    f.begin_frame(0)
+    f.subject_top = 750
+    f.fit_visible_body(1080, 750, 1075)
+    rect = f.frame_for((600, 750, 1050, 1075), 1920, 1080)
+    for i in range(1, 19):
+        f.begin_frame(i / 30)
+        assert f.coast(1920, 1080) == rect
+    for i in range(19, 151):
+        f.begin_frame(i / 30)
+        wide = f.coast(1920, 1080)
+        assert rect[3] <= wide[3] <= rect[3] * 1.023 + 1
+        rect = wide
+    assert rect == (0, 0, 1920, 1080)
+
+
+def test_reentry_filters_false_lock_then_eases_even_the_edge_guard():
+    f = DigitalFramer(glide=True, headroom=0.11)
+    f.begin_frame(0)
+    held = f.frame_for((240, 650, 460, 1000), 1920, 1080)
+    assert held[0] < 200
+    for i in range(1, 26):
+        f.begin_frame(i / 30)
+        assert f.awaiting_return(missing=i != 10 and i < 21)
+        assert f.coast(1920, 1080) == held
+    for i in range(26, 146):
+        f.begin_frame(i / 30)
+        assert not f.awaiting_return(False)
+        f.subject_top = 35
+        f.min_frac = 0.2
+        f.fit_visible_body(1080, 35, 835)
+        shot = f.frame_for((1300, 35, 1600, 835), 1920, 1080)
+        for axis in (0, 1):
+            shift = shot[axis] - held[axis] + (shot[axis + 2] - held[axis + 2]) / 2
+            assert abs(shift) <= held[axis + 2] * 0.026 + 2
+        assert shot[3] <= held[3] * 1.028 + 1
+        held = shot
+    assert shot[1] <= 35 and shot[0] + shot[2] >= 1600
+    assert f._return_until is None
+
+
+def test_stop_cancels_reacquisition_and_initial_empty_scene_does_not_delay_lock():
+    f = DigitalFramer(glide=True)
+    f.begin_frame(0)
+    f.coast(1920, 1080)
+    assert not f.awaiting_return(False)
+    for i in range(100):
+        f.begin_frame(i / 30)
+        rect = f.frame_for((350, 200, 600, 450), 1920, 1080)
+    f.coast(1920, 1080)
+    f.begin_frame(3.4)
+    assert f.full_frame(1920, 1080)[3] > rect[3]
+    assert not f.awaiting_return(False)
+
+
+def test_reentry_can_show_a_partial_person_before_the_whole_body():
+    previous = None
+    f = DigitalFramer(glide=True, headroom=0.11)
+    for i in range(100):
+        f.begin_frame(i / 30)
+        if f.awaiting_return(10 <= i < 24):
+            shot = f.coast(1920, 1080)
+        else:
+            y = 650 if i < 31 else 40
+            f.subject_top = y
+            f.min_frac = 0.2
+            f.fit_visible_body(1080, y, 1070)
+            shot = f.frame_for((570, y, 1170, 1070), 1920, 1080)
+        if previous is not None:
+            assert shot[3] <= previous[3] * 1.028 + 1
+        previous = shot
+    assert shot[1] <= 40 and shot[1] + shot[3] >= 1070

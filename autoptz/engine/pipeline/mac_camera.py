@@ -86,7 +86,7 @@ class MacCameraSink:
             error = ct.c_int()
             self._handle = self._lib.aptz_open_source(self._uid, self._name, ct.byref(error))
             if not self._handle:
-                self.state = {-1: "Enable AutoPTZ Cameras", -3: "Waiting for macOS"}.get(
+                self.state = {-1: "Waiting for webcam setup", -3: "Waiting for macOS"}.get(
                     error.value, "Busy or unavailable"
                 )
                 self.retry_at = now + 3

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from urllib.parse import urlsplit
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QCoreApplication, Qt
 from PySide6.QtWidgets import (
     QComboBox,
     QHBoxLayout,
@@ -22,13 +22,22 @@ from autoptz.ui.widgets.common import HelpBadge
 class ValueSlider(QSlider):
     """Click anywhere to set a value. Scrolling the sidebar never changes it."""
 
-    def __init__(self):
+    def __init__(self, default=None):
         super().__init__(Qt.Orientation.Horizontal)
+        self.default = default
         self.setMinimumHeight(T.fs(24))
         self.setMinimumWidth(T.fs(65))
 
     def wheelEvent(self, event):
         event.ignore()
+
+    def mouseDoubleClickEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton and self.default is not None:
+            value = self.default() if callable(self.default) else self.default
+            self.setValue(value)
+            event.accept()
+            return
+        super().mouseDoubleClickEvent(event)
 
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
@@ -55,13 +64,13 @@ class ExactValue(QSpinBox):
         event.ignore()
 
 
-def slider_field(name: str, value: QSpinBox, help_text: str) -> QWidget:
+def slider_field(name: str, value: QSpinBox, help_text: str, default=None) -> QWidget:
     """Bounded horizontal control and precise number, with the same units and range."""
     field = QWidget()
     layout = QHBoxLayout(field)
     layout.setContentsMargins(0, 0, 0, 0)
     layout.setSpacing(T.fs(8))
-    slider = ValueSlider()
+    slider = ValueSlider(default)
     slider.setRange(value.minimum(), value.maximum())
     slider.setValue(value.value())
     slider.setPageStep(5)
@@ -74,7 +83,11 @@ def slider_field(name: str, value: QSpinBox, help_text: str) -> QWidget:
         max(T.fs(61), value.fontMetrics().horizontalAdvance(value.specialValueText()) + T.fs(21))
     )
     value.setToolTip(help_text)
-    slider.setToolTip(help_text)
+    slider.setToolTip(
+        help_text
+        + "\n"
+        + QCoreApplication.translate("ValueSlider", "Double-click to reset to the default.")
+    )
     slider.valueChanged.connect(value.setValue)
     value.valueChanged.connect(slider.setValue)
     layout.addWidget(slider, 1)

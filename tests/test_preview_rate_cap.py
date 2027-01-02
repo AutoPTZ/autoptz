@@ -58,3 +58,15 @@ def test_preview_first_frame_always_pushes(monkeypatch) -> None:
     monkeypatch.setattr(cw.time, "monotonic", lambda: 9_999.0)
     w._push_frame(np.zeros((cw._PREVIEW_H, cw._PREVIEW_W, 3), dtype=np.uint8))
     assert w._shm.pushes == 1
+
+
+def test_active_crop_preview_keeps_even_30fps_cadence(monkeypatch):
+    w = _worker()
+    w.config = CameraConfig(name="Desk", ptz={"backend": "digital"})
+    w._tracking_enabled = True
+    w._shm = _RecordingShm()
+    frame = np.zeros((cw._PREVIEW_H, cw._PREVIEW_W, 3), np.uint8)
+    for tick in range(60):
+        monkeypatch.setattr(cw.time, "monotonic", lambda t=tick: 1000 + t / 30)
+        w._push_frame(frame)
+    assert w._shm.pushes == 60

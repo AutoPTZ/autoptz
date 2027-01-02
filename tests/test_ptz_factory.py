@@ -859,3 +859,13 @@ def test_factory_builds_digital_backend():
 
     backend = build_backend(PTZConfig(backend="digital"))
     assert isinstance(backend, DigitalPTZBackend)
+
+
+def test_auto_releases_video_only_ndi_receiver(monkeypatch):
+    from unittest.mock import Mock
+
+    unsupported = Mock(ptz_supported=False)
+    monkeypatch.setattr("autoptz.engine.ptz.factory._build_ndi", lambda *a, **k: unsupported)
+    assert build_backend(_cfg(backend="auto"), ndi_name="Video") is None
+    unsupported.close.assert_called_once()
+    assert build_backend(_cfg(backend="ndi"), ndi_name="Video") is unsupported

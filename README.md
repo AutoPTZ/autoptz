@@ -8,13 +8,23 @@
 
 **Follow a person with a PTZ camera, a digital crop or both.**
 
+[**Recommended download · latest 2.3 release candidate**](https://github.com/AutoPTZ/autoptz/releases) · [Stable 2.2.0](https://github.com/AutoPTZ/autoptz/releases/tag/v2.2.0)
+
+Published by **Prince Labs LLC**
+
 [Install](docs/installation.md) · [First session](docs/live-cameras.md) · [All guides](docs/README.md) · [Contribute](CONTRIBUTING.md)
 
 </div>
 
 AutoPTZ is a desktop app for macOS, Windows and Linux. Pick a person in the camera wall, choose a shot and watch the clean preview. Send video to a meeting app, a browser, OBS or another computer. OBS is optional.
 
-**2.3.0-rc1** is a prerelease for testing. See the [release checklist](docs/review/next-release.md) for hardware validation and [GitHub Releases](https://github.com/AutoPTZ/autoptz/releases) for published installers.
+Choose the newest **2.3.0-rc** marked *Pre-release* for the new controls. Test it before a live show. [RC1](https://github.com/AutoPTZ/autoptz/releases/tag/v2.3.0-rc1) predates the built-in Mac webcam setup and startup guide.
+
+## First run
+
+1. Open **Help → Setup guide** in RC2 or newer. If you are upgrading, you can reset tracking and experiments while keeping your camera connections.
+2. Add one camera. If you see no people, check **Services → Manage Models** for a person detector. [BoxMOT is optional](docs/installation.md#optional-body-matching).
+3. Select a person, turn on **Track** and check **Clean preview**. Walk closer to check framing. Test **Stop** before going live.
 
 Change the interface language under **View → Language**, then restart. See [translations](docs/translations.md).
 
@@ -30,7 +40,7 @@ Use **Properties → Framing adjustments** to place the speaker and set headroom
 
 - [Choose a motor connection](docs/live-cameras.md#choosing-motor-control). Start with Auto. Keep NDI PTZ if it moves and stops promptly. For raw VISCA, start with Direct TCP or use Traditional TCP for position feedback and travel limits. Choose UDP if the camera requires it or repeated tests show better response and reliable stops.
 - [Choose services](docs/live-cameras.md#what-needs-to-run). Start with person detection, tracking and body framing. Face recognition and appearance recovery are optional.
-- [Share video](docs/mac-webcams.md). Local links need no driver. Per-source webcams need platform support. The Mac camera extension is a separate developer preview.
+- [Share video](docs/mac-webcams.md). Local links need no driver. Per-source webcams need platform support. Signed RC2 builds embed the Mac extension. Windows and Linux use external drivers.
 - [Measure capacity](docs/performance.md). Each camera tracks its own subject. Workers share model sessions. Compare tracking age and detection rate while adding cameras.
 
 ## Quick start (from source)

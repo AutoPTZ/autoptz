@@ -104,10 +104,15 @@ class TestExplicitLockWins:
         w = _make_worker(group_framing=True, identity_id="person-abc")
         w._target_track_id = None
         w._target_lock = _TargetLockState()
+        import time
+
+        w._target_lock.trusted_t = time.monotonic()
         w._target_lock.trusted_bbox = BBox(x1=900, y1=420, x2=1100, y2=720)
         w._last_tracks = [_track(1, 300, 400, 500, 670), _track(2, 1400, 380, 1600, 690)]
         target = w._current_digital_target()
         assert target == (900.0, 420.0, 1100.0, 720.0)  # the locked identity, not the union
+        w._target_lock.trusted_t -= 2.0
+        assert w._current_digital_target() is None  # widen while keeping the identity selected
 
     def test_lock_with_no_live_track_and_no_trusted_does_not_leak_to_group(self):
         # The transient corner case (first frame(s) after selecting a target):

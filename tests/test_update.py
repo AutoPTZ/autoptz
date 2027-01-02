@@ -165,6 +165,8 @@ def test_update_manager_prerelease_opt_in() -> None:
         def setSetting(self, key: str, value: object) -> None:
             store[key] = value
 
+    rc = UpdateManager(_Client(), "2.3.0-rc2")
+    assert rc.include_prereleases
     mgr = UpdateManager(_Client(), "2.0.0")
     assert mgr.include_prereleases is False  # opt-out by default
     mgr.set_include_prereleases(True)
@@ -172,6 +174,7 @@ def test_update_manager_prerelease_opt_in() -> None:
     assert store["update_include_prereleases"] is True
     mgr.set_include_prereleases(False)
     assert mgr.include_prereleases is False
+    assert not rc.include_prereleases
 
 
 def test_download_update_writes_platform_asset(tmp_path, monkeypatch) -> None:

@@ -180,6 +180,8 @@ At 30 fps that is roughly 5–6% of one CPU core per active shot just to encode.
 
 ### Five webcams in OBS
 
+On January 2, 2027, we tested the [signed RC2 build at 1a81a5e](https://github.com/AutoPTZ/autoptz/actions/runs/53338823806) with the embedded camera extension on Apple Silicon. OBS displayed five clip sources together. With AutoPTZ minimized, five additional AVFoundation readers received 8,901–8,951 frames each over 300 seconds (29.67–29.84 fps). Foreground rates over 150 seconds were 29.84–29.99 fps. These numbers measure the readers, not OBS rendering, physical camera capacity or tracking latency. This build predates the latest Auto Crop changes.
+
 On Apple Silicon, OBS 33.1 used five Video Capture Device sources at once. The Qt app ran minimized with four distinct clips and a second Faces instance. No streaming or recording. Each webcam delivered 1280 × 720 video with independent sender threads. The app tracks each accepted write. This measures sender throughput. OBS's canvas fps cannot establish source freshness or end-to-end latency.
 
 In one continuous minimized run, per-camera averages were 29.77–29.86 writes/s over seconds 24–148, then 29.99–30.00 over seconds 158–408 with a latency-sensitive macOS activity. The order was fixed. This small improvement does not explain the separate 19 fps single-thread test. The production sender starts the activity on repeated successful writes and releases it on sustained backpressure or close. The operating system may still sleep.

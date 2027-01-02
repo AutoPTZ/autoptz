@@ -115,7 +115,8 @@ class NDIPTZBackend(PTZBackend):
         self._ptz = receiver.ptz  # cyndilib PTZ controller
         # PTZ-capability metadata isn't available the instant we connect; let the
         # connection settle so the first commands land and the check is accurate.
-        if not self._wait_ptz_ready(timeout=1.5):
+        self.ptz_supported = self._wait_ptz_ready(timeout=1.5)
+        if not self.ptz_supported:
             log.warning(
                 "NDIPTZBackend: source %r reports no PTZ support after settle; "
                 "commands will still be attempted.",

@@ -2,23 +2,28 @@
 
 ## Pre-built installers (recommended)
 
-Download the latest build for your OS from the
-[Releases page](https://github.com/AutoPTZ/autoptz/releases):
+Open [GitHub Releases](https://github.com/AutoPTZ/autoptz/releases). For the newest controls, pick the most recent **2.3 release candidate** marked *Pre-release*. For a live event, test first or keep [2.2.0 stable](https://github.com/AutoPTZ/autoptz/releases/tag/v2.2.0).
 
-- **macOS** — `AutoPTZ-<version>-macos-arm64.dmg` (Apple Silicon) or
-  `…-macos-x86_64.dmg` (Intel). Open it and drag **AutoPTZ** to Applications.
-  Signed + notarized releases open normally. If you build it yourself unsigned,
-  the first launch needs: right-click the app → **Open** → **Open** (or System
-  Settings → Privacy & Security → *Open Anyway*).
-- **Windows** — `AutoPTZ-<version>-windows-x64-setup.exe`. Run it; it installs
-  Start-menu/desktop shortcuts and an uninstaller. SmartScreen may warn on the
-  unsigned installer — **More info → Run anyway**.
-- **Linux** — `AutoPTZ-<version>-linux-x86_64.AppImage`. `chmod +x` it and run.
+| Computer | File | Install |
+| --- | --- | --- |
+| Apple Silicon Mac | `macos-arm64.dmg` | Drag AutoPTZ into Applications and open it there. |
+| Intel Mac | `macos-x86_64.dmg` | Drag AutoPTZ into Applications and open it there. |
+| Windows x64 | `windows-x64-setup.exe` | Run the installer and open AutoPTZ from Start. |
+| Linux x64 | `linux-x86_64.AppImage` | Allow execution in file properties, then open the file. |
 
-The app checks GitHub Releases on startup and from **Help → Updates → Check Now…**.
-When a newer version exists, AutoPTZ downloads the matching asset for your OS,
-starts it, and closes so the installer/new AppImage can finish. If that release
-does not include your OS asset, AutoPTZ opens the release page instead.
+## First session
+
+In RC2, the setup guide opens once. Download the Fast detector if prompted, add a camera, then select a person and turn on **Track**. Sharing is optional. Click **Finish** or close the guide to dismiss it. Use **Help → Setup guide** to reopen it. RC1 users can follow the [camera guide](live-cameras.md).
+
+When upgrading, we recommend **Reset tracking** before the first test. It stops tracking on all cameras and restores tracking, zoom, framing and experiment defaults. Camera addresses, passwords, motor connections, limits, presets, people and output choices stay saved. Restart afterward. Choose **Next** instead to leave everything alone.
+
+Check **Help → Updates** for new builds. New RC installations check for later candidates. Stable installations stay on stable. Your saved preference wins.
+
+## Optional body matching
+
+**Basic tracking works out of the box.** BoxMOT helps the app recognize a person after someone walks in front of them. It adds a large PyTorch dependency, so desktop installers use the lighter built-in tracker.
+
+If you need this feature, follow **From source** below. Replace the install command with `python tools/install.py --with-tracking --editable`. Then run `python -m autoptz` from that same environment and choose **Stable** tracking. Allow internet access for the first OSNet model download. Installing a Python package separately cannot change a packaged desktop app.
 
 ## From source
 
@@ -33,34 +38,7 @@ python tools/install.py --editable
 python -m autoptz
 ```
 
-The default `python tools/install.py` is **torch-free** (~2–3 GB lighter):
-detection runs on ONNX Runtime, multi-object tracking uses the built-in
-lightweight IoU tracker, and detector/pose weights provision via the
-prebuilt-ONNX download. The two PyTorch-heavy fallbacks are opt-in extras:
-
-```bash
-python tools/install.py --editable                 # lean, torch-free default
-python tools/install.py --full --editable          # + tracking + export extras
-python tools/install.py --with-tracking --editable # boxmot only
-python tools/install.py --with-export --editable   # ultralytics only
-```
-
-- **tracking** (`requirements/tracking.txt`, `boxmot`) — occlusion-robust
-  BoT-SORT/DeepOCSORT/ByteTrack trackers and the OSNet ReID backend used for
-  body-appearance recovery after occlusion.
-- **export** (`requirements/export.txt`, `ultralytics`) — the YOLO11 `.pt` →
-  ONNX export fallback, used only when the prebuilt ONNX download is unreachable.
-
-- `requirements/base.txt` — torch-free core: ONNX Runtime, OpenCV, PySide6,
-  PyAV, insightface, PTZ libs, plus OS-specific camera helpers through pip
-  environment markers.
-- `requirements/tracking.txt` / `requirements/export.txt` — optional torch
-  extras (above); `--dev` and CI install both automatically (the test suite
-  needs them).
-- `requirements/ui.txt` — UI-only (no ML stack), for quick UI work.
-- `requirements/dev.txt` — pytest, ruff, mypy (plus the tracking + export extras).
-- `tools/install.py` — one readable install entry point that selects the right
-  profile and prevents multiple `onnxruntime*` wheels from coexisting.
+The default install uses the built-in tracker. Add `--with-tracking` for BoxMOT, `--with-export` for local model conversion or `--dev` to run tests. See [dependency choices](../requirements/README.md).
 
 ### Accelerators
 
@@ -97,22 +75,9 @@ Update existing source environments with the same install command and options us
 
 ### Model setup
 
-Release builds may start without bundled model weights. Use **Services → Manage Models** or run `python -m tools.fetch_models` to cache the detector
-tiers, pose model, and InsightFace face pack before going offline. In that window
-you can download or remove the detector/pose models **and the face recognition
-pack** (the face pack has its own row with Download / Remove); ReID weights stay
-managed by their upstream package. `python -m tools.fetch_models` remains the way
-to provision the same packs headlessly for offline installers.
-AutoPTZ does not silently fetch a missing detector tier when you switch models
-unless **Automatically download a missing detector tier when I select it** is
-enabled in that window.
+In **Services → Manage Models**, check what is already included. One detector is enough. Try Fast first. Add Pose for body framing or the face pack to recognize saved people. Larger detectors can help with distant subjects but use more processing time.
 
-The Services panel labels why each model is needed and disables feature controls
-whose required model or dependency is missing. Model Manager can remove the
-resolved face pack from app data or `~/.insightface` after confirmation. Other
-apps may share that home folder. Bundled packs and `INSIGHTFACE_HOME` overrides
-are read-only. Review upstream model licenses before redistributing them. See
-[`NOTICE.md`](../NOTICE.md).
+Before going offline, check the model list or run `python -m tools.fetch_models` from source. The face pack can be shared with other apps. Check its location before removing it. See [model licenses](../NOTICE.md).
 
 ## Verify
 

@@ -51,3 +51,34 @@ def test_startup_prompt_noop_when_offscreen(qtapp, monkeypatch) -> None:
 
     # Offscreen guard returned early — the modal manager was NOT opened.
     assert opened["n"] == 0
+
+
+def test_guide_is_replayable_and_preserves_profiles(qtapp, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QWidget
+
+    from autoptz.config.store import ConfigStore
+    from autoptz.ui.engine_client import EngineClient
+    from autoptz.ui.widgets.dialogs import setup_guide
+
+    monkeypatch.setattr(setup_guide, "startup_missing_model_keys", lambda: ["detector_fast"])
+    client = EngineClient(store=ConfigStore(db_path=tmp_path / "test.db", debounce_s=0))
+    parent = QWidget()
+    parent._client = client
+    guide = setup_guide.SetupGuide(parent)
+    assert not guide.upgrade
+    assert "Fast" in guide.body.text()
+    guide.show()
+    guide.finish.click()
+    assert not guide.isVisible()
+    reopened = ConfigStore(db_path=tmp_path / "test.db", debounce_s=0)
+    assert reopened.get_setting(setup_guide.GUIDE_KEY)
+    assert reopened.get_setting(setup_guide.MODEL_SETUP_REMINDER_KEY)
+    reopened.close()
+    assert client.getSetting(setup_guide.GUIDE_KEY)
+    cid = client.addCamera("usb://0", "My camera")
+    before = client.getCameraConfig(cid)
+    again = setup_guide.SetupGuide(parent)
+    assert again.upgrade
+    again.reject()
+    assert client.getCameraConfig(cid) == before
+    parent.deleteLater()

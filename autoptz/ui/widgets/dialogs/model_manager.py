@@ -40,7 +40,7 @@ _DETECTOR_TIERS = (
 
 def model_setup_reminder_suppressed(client: Any) -> bool:
     try:
-        return bool(client.getSetting(MODEL_SETUP_REMINDER_KEY, False))
+        return bool(client.getSetting(MODEL_SETUP_REMINDER_KEY, True))
     except Exception:  # noqa: BLE001
         return False
 
@@ -711,6 +711,8 @@ class ModelManagerDialog(QDialog):
             )
         )
         self._add_section_label("Recover after crossings · managed by BoxMOT")
+        from autoptz.engine.runtime.diagnostics import tracking_setup
+
         external = []
         try:
             external = [
@@ -721,6 +723,8 @@ class ModelManagerDialog(QDialog):
         if external:
             for row in external:
                 self._list.addWidget(_ExternalRow(row))
+                if row.get("state") != "ok":
+                    self._add_empty_note(tracking_setup())
         else:
             self._add_empty_note("No body matching model was reported.")
         self._list.addStretch(1)
