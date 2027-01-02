@@ -89,7 +89,7 @@ final class Host: NSObject, NSApplicationDelegate, OSSystemExtensionRequestDeleg
             if live.bundleVersion.compare(version, options: .numeric) == .orderedAscending {
                 show("Update available", "Updating briefly interrupts all webcam feeds. Reopen your video app afterward.", button: .update)
             } else {
-                show("Webcams are ready", "In AutoPTZ, turn on Create webcam under Outputs for each camera you want to share.", button: .done, enabled: true)
+                show("Webcam extension enabled", "In AutoPTZ, choose Outputs → Create webcam. “Sending” means an app is receiving video. After updating, reopen the video app.", button: .done, enabled: true)
             }
         } else if properties.contains(where: { $0.isAwaitingUserApproval }) {
             show("Approval needed", "Allow AutoPTZ Cameras in System Settings under Camera Extensions.", button: .retry)

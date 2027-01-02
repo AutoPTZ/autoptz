@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 
 from autoptz.engine.pipeline.native_camera import _fit, source_uid, webcam_label
+from autoptz.engine.pipeline.output_sender import WriteRate
 
 
 def _bridge():
@@ -31,6 +32,7 @@ def _bridge():
 class MacCameraSink:
     def __init__(self, camera_id: str, name: str, device: str = "") -> None:
         self.settings = (name, device)
+        self.writes = WriteRate()
         self.label = webcam_label(camera_id, name)
         self._uid = source_uid(camera_id).encode()
         self._name = self.label.removeprefix("AutoPTZ ").encode()
@@ -101,7 +103,11 @@ class MacCameraSink:
             # One buffer fits even when no app is consuming the stream.
             if self._last and now - self._last <= 0.4:
                 self._start_activity()
-            self.state = "Sending"
+                self.state = "Sending"
+            else:
+                self._end_activity()
+                self.state = "Waiting for a reader"
+            self.writes.record()
             self._last = now
         elif now - self._last > 0.4:
             self._end_activity()

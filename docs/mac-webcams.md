@@ -27,7 +27,9 @@ Per-source webcams send video only, up to 1280 × 720 at 30 fps. The full shot f
 1. Install the provisioned **AutoPTZ Cameras.app** in Applications. Open it from **Properties → Outputs → Set up Mac webcams**.
 2. Choose **Enable webcams**. Approve the extension when macOS asks. Look under **System Settings → General → Login Items & Extensions → Camera Extensions** or **Privacy & Security**.
 3. Start video. Turn on **Create webcam** for each desired shot. The first frame requests a device named after the source, such as **AutoPTZ Lobby · 53DF29**. The suffix stays stable across renames. Old numbered assignments migrate to enabled outputs.
-4. Pick that name in the receiving app. Reopen its camera list after adding or renaming a source. Disabling a sender retires its device. **Remove webcams** in the companion removes the extension for every source.
+4. Pick that name in the receiving app. Reopen its camera list after adding or renaming a source. A stopped sender briefly leaves a black frame for connected readers. Restart the same source within 15 seconds to reuse that device. **Remove…** in the companion removes the extension for every source.
+
+**After an update**, reopen the receiving app. The companion checks extension activation. Check **Outputs** in AutoPTZ for actual delivery. **Waiting for a reader** means the webcam is available. **Sending** shows the rate of accepted writes. If macOS says enabled and AutoPTZ still says **Enable AutoPTZ Cameras**, restart the Mac after saving work. An extension upgrade can interrupt the camera service.
 
 To try five local clips after installation, run the following command. This publishes the demo clips to local video apps while the window is open. Close the window to remove the devices.
 

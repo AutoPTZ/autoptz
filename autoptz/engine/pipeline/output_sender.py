@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 from collections.abc import Callable
 from typing import Protocol
 
@@ -21,6 +22,31 @@ import numpy as np
 from numpy.typing import NDArray
 
 log = logging.getLogger(__name__)
+
+
+class WriteRate:
+    """Count accepted frames on the sender thread. Readers sample without waiting."""
+
+    def __init__(self) -> None:
+        self.total = 0
+        self._start = self._last = 0.0
+        self._baseline = 0
+        self._fps = 0.0
+
+    def record(self) -> None:
+        now = time.monotonic()
+        self.total += 1
+        if self.total == 1 or now - self._last >= 1.5:
+            self._fps = 0.0
+            self._baseline, self._start = self.total, now
+        elif now - self._start >= 1:
+            self._fps = (self.total - self._baseline) / (now - self._start)
+            self._baseline, self._start = self.total, now
+        self._last = now
+
+    @property
+    def fps(self) -> float:
+        return self._fps if time.monotonic() - self._last < 1.5 else 0.0
 
 
 class VideoSink(Protocol):

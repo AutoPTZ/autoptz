@@ -83,13 +83,25 @@ The tile **?** shows the smoothed overlay drawing time per repaint. Multiply by 
 
 OBS is optional. The same links work in your browser. For a meeting app, see [webcams by platform](mac-webcams.md).
 
-### Multiple cameras on one computer
+| Destination | Extra work | When to use it |
+| --- | --- | --- |
+| Clean preview | Uses the existing monitor image. No output sender. | Check framing in AutoPTZ. |
+| Create webcam | Resize if needed, convert pixels and hand frames to a local driver. | First choice for local video apps. Use a separate Video Capture Device in OBS for each enabled shot. |
+| OBS Virtual Camera | Uses the installed driver and one shared destination. | One local feed when that driver is already available. |
+| Local link | Encode JPEG once per active shot, then decode in each browser. | Simple setup without a driver. |
+| NDI | Network transmission and processing at each end. | Send to another machine on a trusted network. |
+
+Every enabled destination can add work. Start with just one per shot. Hardware and receiver settings affect the cost. See [timings on a development Mac](research/live-hardware.md#local-link-cost).
+
+### Multiple browser sources on one computer
 
 1. Start the engine. In each camera’s **Properties → Outputs**, turn on **Share in a browser**. Click **Copy local link**.
 2. In OBS add a **Browser** source. Name it after the camera. Paste the link, set the width and height shown in AutoPTZ (normally 1280 × 720) and use 30 fps.
 3. Repeat with the next camera. Each has its own link. You can keep the system webcam free for another app.
 
-If OBS opened before the camera came up, select the source and click **Refresh**. Keep links private. These video-only sources work on this computer and do not add webcam devices to other applications. AutoPTZ opens a loopback listener for each enabled link. It compresses one JPEG per frame only while a viewer is connected. Additional viewers share the encoded frame. OBS browser rendering and JPEG encoding add work. Use the system webcam for a single feed when latency matters. If a port was busy when the camera started, copy its new link. Refresh the OBS source if AutoPTZ was stopped when the scene opened. Demo links expire when the temporary demo is gone.
+**How the link works.** The URL points to a small HTTP server in AutoPTZ on `127.0.0.1`. The page shows a continuous sequence of JPEG images (MJPEG). Video stays on this computer. There is no audio or cloud upload. Keep the link private because other apps on this machine can use it. It works only while the source and output are running.
+
+Encoding starts with the first viewer. Viewers of the same shot share one encoded image. Close unused browser sources to save CPU. If OBS opened first, refresh its Browser Source. Copy a new link if the port changed. Demo links expire with the temporary profile.
 
 ### One webcam or network video
 

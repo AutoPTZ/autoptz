@@ -6728,6 +6728,8 @@ class CameraWorker:
             detector_fps=self._detector_fps if tracking_live else 0,
             native_camera_name=getattr(self._native, "label", ""),
             native_camera_state=getattr(self._native, "state", ""),
+            native_camera_fps=getattr(getattr(self._native, "writes", None), "fps", 0.0),
+            native_camera_writes=getattr(getattr(self._native, "writes", None), "total", 0),
             browser_port=getattr(self._browser, "port", 0),
             browser_viewers=getattr(self._browser, "viewers", 0),
             virtual_camera_fps=float(getattr(self._vcam, "sent_fps", 0.0)),

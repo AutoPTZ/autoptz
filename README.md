@@ -6,7 +6,7 @@
 
 **AI-driven PTZ camera tracking — detect people, lock onto a target, and move the camera to follow them automatically.**
 
-[Live camera guide](docs/live-cameras.md) · [Installation](docs/installation.md) · [Configuration](docs/configuration.md) · [Performance](docs/performance.md) · [Building](docs/building.md) · [Architecture](docs/architecture.md) · [Troubleshooting](docs/troubleshooting.md)
+[All guides](docs/README.md) · [Live camera guide](docs/live-cameras.md) · [Installation](docs/installation.md) · [Configuration](docs/configuration.md) · [Performance](docs/performance.md) · [Building](docs/building.md) · [Architecture](docs/architecture.md) · [Troubleshooting](docs/troubleshooting.md)
 
 </div>
 

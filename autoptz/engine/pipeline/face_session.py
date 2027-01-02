@@ -27,7 +27,7 @@ def load_buffalo(root: str, threads: int, size: int) -> Any | None:
             str(path), sess_options=options, providers=["CPUExecutionProvider"]
         )
 
-    class BuffaloAnalysis(FaceAnalysis):
+    class BuffaloAnalysis(FaceAnalysis):  # type: ignore[misc]  # InsightFace ships no type stubs.
         def __init__(self) -> None:
             self.model_dir = str(pack)
             self.det_model = SCRFD(model_file=str(detection), session=session(detection))

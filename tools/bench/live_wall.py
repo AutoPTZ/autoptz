@@ -36,6 +36,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument("--snapshot", type=Path)
     parser.add_argument(
+        "--minimized",
+        action="store_true",
+        help="Minimize the demo after startup for background tests",
+    )
+    parser.add_argument(
         "--compare",
         action="store_true",
         help="Show Auto Crop and simulated Hybrid side by side on one recorded walk",
@@ -215,6 +220,8 @@ def main() -> None:
         window.resize(1720, 855)
         window._docks["logs"].hide()
         window.show()
+        if args.minimized:
+            QTimer.singleShot(6000, window.showMinimized)
         signal.signal(signal.SIGTERM, lambda *_: window.close())
         window._wall.select_camera_exclusive(ids[0])
         window._on_camera_info_requested(ids[0])
@@ -243,6 +250,7 @@ def main() -> None:
 
         def sample() -> None:
             rows = []
+            writes = {}
             for cid in ids:
                 rec = client.cameraModel.get_record(cid)
                 if rec is None:  # Camera removed during the interactive demo.
@@ -250,6 +258,8 @@ def main() -> None:
                 tel = rec.telemetry
                 if tel is None or not client.engineRunning:
                     continue
+                if args.webcams:
+                    writes[cid] = tel.native_camera_writes
                 if not args.compare and tel.streaming and cid not in chosen and tel.tracks:
                     target = max(tel.tracks, key=lambda t: t.bbox.y2 - t.bbox.y1)
                     client.setTarget(cid, target.track_id)
@@ -281,6 +291,8 @@ def main() -> None:
                     {
                         "sec": round(time.monotonic() - start, 1),
                         "pid": os.getpid(),
+                        "minimized": window.isMinimized(),
+                        "webcam_writes": writes,
                         "running": client.engineRunning,
                         "mem": system_metrics()["app_rss_mb"],
                         "cameras": rows,

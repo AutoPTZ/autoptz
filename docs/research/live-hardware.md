@@ -168,6 +168,28 @@ Changed samples count the first frame and subsequent byte changes. They include 
 
 During simultaneous reception the app reported a median tracker update rate of 29.9–30.0 fps across tiles and median local tracking ages of 12.3–19.7 ms. In 60 two-second samples during delivery, median app memory over the first and last 30 seconds was 1,395.8 and 1,392.9 MiB. Peak was 1,423.5 MiB. These app measurements use macOS physical footprint and exclude the extension and receivers. Temporary database files grew by 49,440 bytes. The extension itself showed about 30 MiB RSS with active readers and 16 MiB after disconnect. The duration cannot exclude a slow leak.
 
-In a separate background test, a windowless harness feeding five synthetic cameras sequentially through a single thread received 19.05–19.40 fps per device over 60 seconds. All five delivered their distinct expected colors. The desktop app has a sender per camera. This comparison changes both the threading model and window state. It does not isolate the cause of the difference. Test again with the app minimized before release.
+In a separate background test, a windowless harness feeding five synthetic cameras sequentially through a single thread received 19.05–19.40 fps per device over 60 seconds. All five delivered their distinct expected colors. The desktop app has a sender per camera. This comparison changes both the threading model and window state. It does not isolate the cause of the difference. See the later [minimized OBS run](#five-webcams-in-obs).
 
 Headless child processes need to dispatch the main Core Foundation run loop to see newly registered devices. A child command loop without this step stayed at **Waiting for macOS** while the same camera was already visible to another process. The updated command loop delivered a sample to the installed extension. The full desktop app already runs a native event loop.
+
+### Local link cost
+
+On the same M4 Pro, a single local reader was simulated by setting the viewer count on the real browser sender. Four bundled clips each supplied 120 measured 1280 × 720 frames after 15 warm-up frames. The sender used JPEG quality 88. Per-clip median thread CPU time ranged from 1.81 to 1.96 ms per frame to encode. A separate OpenCV decode on that thread took 2.17 to 2.34 ms. Median sizes ranged from 137 to 172 kB. Decoding in a browser can differ. This excludes capture, resizing, HTTP transfer and rendering.
+
+At 30 fps that is roughly 5–6% of one CPU core per active shot just to encode. Multiple viewers of the same link share the encoding. Each decodes its own copy. A native webcam skips JPEG compression and decompression and still needs pixel conversion and driver delivery.
+
+### Five webcams in OBS
+
+On Apple Silicon, OBS 33.1 used five Video Capture Device sources at once. The Qt app ran minimized with four distinct clips and a second Faces instance. No streaming or recording. Each webcam delivered 1280 × 720 video with independent sender threads. The app tracks each accepted write. This measures sender throughput. OBS's canvas fps cannot establish source freshness or end-to-end latency.
+
+In one continuous minimized run, per-camera averages were 29.77–29.86 writes/s over seconds 24–148, then 29.99–30.00 over seconds 158–408 with a latency-sensitive macOS activity. The order was fixed. This small improvement does not explain the separate 19 fps single-thread test. The production sender starts the activity on repeated successful writes and releases it on sustained backpressure or close. The operating system may still sleep.
+
+Replacing the extension disconnected all five devices. In one upgrade macOS reported the extension enabled after its service failed to start. A later signed update restored registration. Reopening OBS restored all five feeds. With the updated extension installed, restarting the producer twice with the same source IDs restored all feeds without restarting OBS. Connected readers get up to 15 seconds of black video during a brief producer interruption.
+
+For a bounded background test with a temporary profile, run
+
+```bash
+python -m tools.bench.live_wall --cameras 5 --webcams --minimized --seconds 1800
+```
+
+Open each new camera in OBS once the devices appear. Record the time the last reader connects. Every two seconds, check `minimized`, `webcams`, `webcam_writes`, `mem` and `temporary_bytes`. Divide each counter change by elapsed seconds. Start a new interval when a sink restarts. New demos have fresh IDs. For restart testing use the same persistent profile or an isolated copy of the demo database. Keep a separate record of OBS and extension memory.

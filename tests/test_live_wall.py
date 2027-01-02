@@ -40,3 +40,8 @@ def test_unattended_wall_still_closes_at_deadline(qapp, wait_until):
 def test_demo_webcam_sharing_is_explicit():
     assert not live_wall.parse_args([]).webcams
     assert live_wall.parse_args(["--webcams"]).webcams
+
+
+def test_minimized_soak_keeps_sharing_opt_in():
+    args = live_wall.parse_args(["--minimized", "--cameras", "5"])
+    assert args.minimized and not args.webcams

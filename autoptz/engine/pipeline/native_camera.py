@@ -13,6 +13,8 @@ from uuid import NAMESPACE_URL, uuid5
 
 import numpy as np
 
+from autoptz.engine.pipeline.output_sender import WriteRate
+
 log = logging.getLogger(__name__)
 
 
@@ -112,6 +114,7 @@ _lock = threading.Lock()
 class DriverCameraSink:
     def __init__(self, camera_id: str, name: str, device: str):
         self.settings = (name, device)
+        self.writes = WriteRate()
         self._linux = sys.platform.startswith("linux")
         label = webcam_label(camera_id, name)
         self.label = _linux_name(label) if self._linux else device.strip()
@@ -182,6 +185,7 @@ class DriverCameraSink:
                 return
         try:
             self._camera.send(_fit(frame))
+            self.writes.record()
             self.state = "Sending"
         except Exception:
             self.state = "Disconnected"

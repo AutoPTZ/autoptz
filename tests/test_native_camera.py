@@ -44,7 +44,11 @@ def test_native_uses_one_handle_and_backs_off(monkeypatch):
     clock[0] += 1
     lib.aptz_send = lambda *a: 1
     sink.send_bgr(frame)
+    assert sink.state == "Waiting for a reader"
+    clock[0] += 0.04
+    sink.send_bgr(frame)
     assert sink.state == "Sending"
+    assert sink.writes.total == 2
     sink.close()
     sink.close()
     assert events == [(sink._uid, sink._name), (37, 3840), 37]
@@ -328,3 +332,20 @@ def test_mac_activity_only_while_delivering(monkeypatch):
     sink.send_bgr(frame)
     sink.close()
     assert events == [3, ("end", 42)]
+
+
+def test_write_rate_counts_intervals_and_discards_idle_time(monkeypatch):
+    from autoptz.engine.pipeline import output_sender
+
+    clock = [10.0]
+    monkeypatch.setattr(output_sender, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+    rate = output_sender.WriteRate()
+    for index in range(31):
+        clock[0] = 10 + index / 30
+        rate.record()
+    assert rate.fps == 30
+    clock[0] = 13
+    assert rate.fps == 0
+    rate.record()
+    assert rate.fps == 0
+    assert rate.total == 32

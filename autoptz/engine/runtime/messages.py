@@ -292,6 +292,8 @@ class TelemetryMsg(BaseModel):
     tracking_fps: float = 0.0
     detector_fps: float = 0.0
     native_camera_state: str = ""
+    native_camera_fps: float = 0.0
+    native_camera_writes: int = 0
     native_camera_name: str = ""
     virtual_camera_fps: float = 0.0
     virtual_camera_state: str = "off"

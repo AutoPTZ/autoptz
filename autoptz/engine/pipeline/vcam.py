@@ -5,10 +5,11 @@ from __future__ import annotations
 import logging
 import sys
 import threading
-import time
 
 import numpy as np
 from numpy.typing import NDArray
+
+from autoptz.engine.pipeline.output_sender import WriteRate
 
 log = logging.getLogger(__name__)
 
@@ -59,9 +60,7 @@ class VirtualCamSink:
         self.height = int(height)
         self._cam = None
         self.available = False
-        self._last_sent = self._start = time.monotonic()
-        self._frames = 0
-        self._fps = 0.0
+        self.writes = WriteRate()
         self._owns_device = False
         if not _probe_pyvirtualcam() or not _DEVICE.acquire(blocking=False):
             return
@@ -97,20 +96,14 @@ class VirtualCamSink:
                 )
                 frame = cv2.resize(frame, (self.width, self.height), interpolation=interp)
             self._cam.send(frame)
-            self._frames += 1
-            self._last_sent = time.monotonic()
-            elapsed = self._last_sent - self._start
-            if elapsed >= 1.0:
-                self._fps = self._frames / elapsed
-                self._frames = 0
-                self._start = self._last_sent
+            self.writes.record()
         except Exception:  # noqa: BLE001 — never let output break the pipeline
             log.debug("virtual camera send failed", exc_info=True)
 
     @property
     def sent_fps(self) -> float:
         """Successful API writes, independent of the receiving app's frame rate."""
-        return self._fps if time.monotonic() - self._last_sent < 1.5 else 0.0
+        return self.writes.fps
 
     def close(self) -> None:
         if self._cam is not None:

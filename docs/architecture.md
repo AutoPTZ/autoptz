@@ -33,6 +33,19 @@ mode. See `docs/engineering/retired-experiments.md` and
 
 The in-process pool shares detector sessions, serializes each face and pose model independently and shares the ReID network behind camera-local matchers. One camera never waits for another to supply a frame. Native calls still contend for the same compute hardware. The normal UI keeps one queued telemetry update per camera. Mark and explicit recording observers receive every sample. The experimental scheduler needs a timestamp-aware tracker and is inactive in normal BoxMOT operation.
 
+## Where changes belong
+
+| Responsibility | Owner | Contract |
+| --- | --- | --- |
+| Camera settings | `config/models.py` | Preserve existing settings on reload. Keep display labels separate from stored values. |
+| Commands and status | `engine/runtime/messages.py` | Transfer values across threads. Keep Qt objects on the UI thread. |
+| Worker lifecycle | `engine/worker/lifecycle.py` and `engine/supervisor.py` | Report source health independently. Stop the old owner before reusing a camera. |
+| Shot composition | `engine/composition.py` and `engine/pipeline/digital_framer.py` | Compute one clean shot before sharing with output routes. Preview drawings stay local. |
+| Delivery | `engine/pipeline/output_sender.py` | Treat BGR frames as read-only. Each destination has one replaceable pending frame. Close native devices on the sender thread. |
+| Per-camera controls | `ui/widgets/properties_panel.py` and `camera_controls.py` | Build each group separately. Keep delivery independent of repaint frequency. |
+
+A successful driver write measures submission. Measure reception separately. On macOS repeated accepted writes request latency-sensitive scheduling while allowing system sleep. Backpressure or shutdown releases the activity. The companion checks OS activation and the producer checks device availability.
+
 ## Per-frame data flow
 
 ```

@@ -419,12 +419,67 @@ class PropertiesPanel(QWidget):
     # ── construction ─────────────────────────────────────────────────────────────
 
     def _build_controls(self) -> None:
+        general = self._build_general()
+        video = self._build_video_input()
+        detection = self._build_detection()
+        overlays = self._build_overlays()
+        tracking = self._build_tracking()
+        self._build_motor_connection()
+        framing, adjustments = self._build_framing()
+        self._build_manual()
+        outputs = self._build_outputs()
+
+        for group in (
+            general,
+            tracking,
+            overlays,
+            framing,
+            outputs,
+            adjustments,
+            video,
+            detection,
+            self._motor_section,
+            self._manual,
+        ):
+            self._col.addWidget(group)
+
+        # Remove — the shared destructive button (theme-tracked, no inline color).
+        self._remove_btn = DangerButton("Remove Camera")
+        self._remove_btn.clicked.connect(self._remove)
+        self._col.addWidget(self._remove_btn)
+
+    def _build_general(self) -> CollapsibleGroup:
         # General
         g = CollapsibleGroup("General")
         gf = _form()
         self._name = QLineEdit()
         self._name.editingFinished.connect(self._schedule)
         gf.addRow("Name", self._name)
+        self._control_status = QLabel()
+        self._control_status.setWordWrap(True)
+        gf.addRow("Control", self._control_status)
+        self._route = QLabel()
+        self._route.setTextFormat(Qt.TextFormat.PlainText)
+        self._route.setWordWrap(True)
+        gf.addRow("Output", self._route)
+        self._preview = None
+        self._preview_button = QPushButton("Clean preview")
+        self._preview_button.setToolTip(
+            "See the framed shot without tracking boxes. Uses the existing monitor feed."
+        )
+        self._preview_button.setEnabled(self._frames is not None)
+        self._preview_button.clicked.connect(self._show_preview)
+        self._route_button = QPushButton("Outputs…")
+        self._route_button.clicked.connect(self._show_outputs)
+        buttons = QHBoxLayout()
+        buttons.setSpacing(6)
+        buttons.addWidget(self._preview_button, 1)
+        buttons.addWidget(self._route_button)
+        gf.addRow(buttons)
+        g.add_widget(_wrap(gf))
+        return g
+
+    def _build_video_input(self) -> CollapsibleGroup:
         camera = CollapsibleGroup("Video input", expanded=False)
         inputs = _form()
         self._source_type = _ro_value()
@@ -461,35 +516,26 @@ class PropertiesPanel(QWidget):
         )
         camera.add_widget(_wrap(inputs))
         camera._toggle.clicked.connect(lambda: QTimer.singleShot(0, self, self._reelide_captions))
+        return camera
+
+    def _option(self, title: str, help_text: str, slot=None) -> QCheckBox:
+        box = QCheckBox(title)
+        box.setToolTip(help_text)
+        box.toggled.connect(slot or self._schedule)
+        return box
+
+    @staticmethod
+    def _check_row(form, box: QCheckBox) -> QWidget:
+        row = _with_chip(box, HelpBadge(box.toolTip()))
+        form.addRow(row)
+        return row
+
+    def _build_detection(self) -> CollapsibleGroup:
         self._auto_setup = QPushButton("Auto-set tracking rate")
         self._auto_setup.setToolTip(
             "Start with every frame and adapt to available processing time. Keeps video, framing, model and motor settings."
         )
         self._auto_setup.clicked.connect(self._auto_rate)
-
-        self._control_status = QLabel()
-        self._control_status.setWordWrap(True)
-        gf.addRow("Control", self._control_status)
-        self._route = QLabel()
-        self._route.setTextFormat(Qt.TextFormat.PlainText)
-        self._route.setWordWrap(True)
-        gf.addRow("Output", self._route)
-        self._preview = None
-        self._preview_button = QPushButton("Clean preview")
-        self._preview_button.setToolTip(
-            "See the framed shot without tracking boxes. Uses the existing monitor feed."
-        )
-        self._preview_button.setEnabled(self._frames is not None)
-        self._preview_button.clicked.connect(self._show_preview)
-        self._route_button = QPushButton("Outputs…")
-        self._route_button.clicked.connect(self._show_outputs)
-        buttons = QHBoxLayout()
-        buttons.setSpacing(6)
-        buttons.addWidget(self._preview_button, 1)
-        buttons.addWidget(self._route_button)
-        gf.addRow(buttons)
-        g.add_widget(_wrap(gf))
-
         # Detection
         d = CollapsibleGroup("Detection settings", expanded=False)
         df = _form()
@@ -528,8 +574,40 @@ class PropertiesPanel(QWidget):
         self._detect_effective.setWordWrap(True)
         self._muted_captions.append(self._detect_effective)
         df.addRow("", self._detect_effective)
-        d.add_widget(_wrap(df))
+        self._track_reason = QLabel(" ")
+        self._track_reason.setWordWrap(False)
+        self._track_reason.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self._muted_captions.append(self._track_reason)
+        df.addRow(self._track_reason)
+        self._track_reason.hide()
 
+        self._tracker = QComboBox()
+        self._tracker.addItems(["botsort", "deepocsort", "bytetrack"])
+        self._tracker.setToolTip(_COST_HELP["tracker"])
+        self._tracker.currentTextChanged.connect(self._schedule)
+        self._tracker.currentTextChanged.connect(self._refresh_tracker_tip)
+        self._tracker_chip = CostChip("medium")
+        self._tracker_chip.setToolTip(_COST_HELP["tracker"])
+        df.addRow(
+            "Tracker",
+            _with_chip(
+                self._tracker,
+                self._tracker_chip,
+                HelpBadge(_COST_HELP["tracker"]),
+            ),
+        )
+        self._distant_people = self._option(
+            "Find distant people",
+            "For wide shots where people go undetected. BoT-SORT waits for three scans before showing a weaker match. May add false tracks in busy scenes.",
+        )
+        distant_row = self._check_row(df, self._distant_people)
+        self._tracker.currentTextChanged.connect(
+            lambda value: df.setRowVisible(distant_row, value == "botsort")
+        )
+        d.add_widget(_wrap(df))
+        return d
+
+    def _build_overlays(self) -> CollapsibleGroup:
         # Overlays — global on-video display toggles (mirror View ▸ Overlays).
         ov = CollapsibleGroup("Overlays", expanded=False)
         ovf = _form()
@@ -569,7 +647,9 @@ class PropertiesPanel(QWidget):
         ov.add_widget(_wrap(ovf))
 
         _connect(self._client, "overlaysChanged", self._refresh_overlay_boxes)
+        return ov
 
+    def _build_tracking(self) -> CollapsibleGroup:
         # Tracking
         tr = CollapsibleGroup("Tracking")
         # Prominent Start/Stop button — the unmistakable master switch (the #1
@@ -590,13 +670,6 @@ class PropertiesPanel(QWidget):
         self._track_state.setWordWrap(False)
         self._track_state.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self._muted_captions.append(self._track_state)
-
-        self._track_reason = QLabel(" ")
-        self._track_reason.setWordWrap(False)
-        self._track_reason.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        self._muted_captions.append(self._track_reason)
-        df.addRow(self._track_reason)
-        self._track_reason.hide()
 
         tf = _form()
         self._target_combo = QComboBox()
@@ -630,92 +703,16 @@ class PropertiesPanel(QWidget):
         self._mode_caption.setWordWrap(True)
         self._muted_captions.append(self._mode_caption)
         tf.addRow(self._mode_caption)
-        self._tracker = QComboBox()
-        self._tracker.addItems(["botsort", "deepocsort", "bytetrack"])
-        self._tracker.setToolTip(_COST_HELP["tracker"])
-        self._tracker.currentTextChanged.connect(self._schedule)
-        self._tracker.currentTextChanged.connect(self._refresh_tracker_tip)
-        self._tracker_chip = CostChip("medium")
-        self._tracker_chip.setToolTip(_COST_HELP["tracker"])
-        df.addRow(
-            "Tracker",
-            _with_chip(
-                self._tracker,
-                self._tracker_chip,
-                HelpBadge(_COST_HELP["tracker"]),
-            ),
-        )
         # ReID is no longer a per-camera checkbox: it's the global "reid" feature
         # (Services) combined with the per-camera Mode above ("Stable" uses it).
         # Face recognition likewise has no per-camera toggle — it's the global
         # "face_recognition" feature (Services), gated per the selected target.
         tr.add_widget(_wrap(tf))
         tr.add_widget(self._track_state)
+        return tr
 
-        # PTZ
-        pz = CollapsibleGroup("Framing + PTZ", expanded=False)
-
-        def option(title, help_text, slot=None):
-            box = QCheckBox(title)
-            box.setToolTip(help_text)
-            box.toggled.connect(slot or self._schedule)
-            return box
-
-        def check_row(form, box):
-            row = _with_chip(box, HelpBadge(box.toolTip()))
-            form.addRow(row)
-            return row
-
-        self._distant_people = option(
-            "Find distant people",
-            "For wide shots where people go undetected. BoT-SORT waits for three scans before showing a weaker match. May add false tracks in busy scenes.",
-        )
-        distant_row = check_row(df, self._distant_people)
-        self._tracker.currentTextChanged.connect(
-            lambda value: df.setRowVisible(distant_row, value == "botsort")
-        )
-
-        def section(title, group=pz):
-            widget = QWidget()
-            layout = QVBoxLayout(widget)
-            layout.setContentsMargins(0, 4, 0, 0)
-            layout.setSpacing(6)
-            layout.addWidget(section_label(title))
-            form = _form()
-            layout.addLayout(form)
-            group.add_widget(widget)
-            return widget, form
-
+    def _build_motor_connection(self) -> None:
         change = self._on_center_stage_toggled
-        self._zone_mode = False
-        self._zone_draft = {}
-        self._follow_mode = QButtonGroup(self)
-        self._center_stage = QPushButton("Auto Crop")
-        self._ptz_only = QPushButton("PTZ")
-        self._hybrid = QPushButton("Hybrid")
-        mode_row = QHBoxLayout()
-        mode_row.setSpacing(3)
-        for button, tip in (
-            (self._center_stage, "Follow people digitally without moving the camera."),
-            (self._ptz_only, "Move the camera and keep the full sensor view."),
-            (
-                self._hybrid,
-                "One shot. The crop follows small shifts. The motor follows larger moves. Share this shot from Outputs.",
-            ),
-        ):
-            button.setObjectName("followMode")
-            button.setCheckable(True)
-            button.setToolTip(tip)
-            button.setAccessibleDescription(tip)
-            self._follow_mode.addButton(button)
-            mode_row.addWidget(button, 1)
-        self._follow_mode.buttonToggled.connect(lambda _button, on: change() if on else None)
-        pz.body.addLayout(mode_row)
-        self._mode_hint = QLabel()
-        self._mode_hint.setWordWrap(True)
-        self._muted_captions.append(self._mode_hint)
-        pz.add_widget(self._mode_hint)
-
         self._motor_section = CollapsibleGroup("PTZ connection", expanded=False)
         mf = _form()
         self._motor_section.add_widget(_wrap(mf))
@@ -778,6 +775,50 @@ class PropertiesPanel(QWidget):
         self._muted_captions.append(self._network_hint)
         mf.addRow(self._network_hint)
 
+    def _build_framing(self) -> tuple[CollapsibleGroup, CollapsibleGroup]:
+        # PTZ
+        pz = CollapsibleGroup("Framing + PTZ", expanded=False)
+
+        def section(title, group=pz):
+            widget = QWidget()
+            layout = QVBoxLayout(widget)
+            layout.setContentsMargins(0, 4, 0, 0)
+            layout.setSpacing(6)
+            layout.addWidget(section_label(title))
+            form = _form()
+            layout.addLayout(form)
+            group.add_widget(widget)
+            return widget, form
+
+        change = self._on_center_stage_toggled
+        self._zone_mode = False
+        self._zone_draft = {}
+        self._follow_mode = QButtonGroup(self)
+        self._center_stage = QPushButton("Auto Crop")
+        self._ptz_only = QPushButton("PTZ")
+        self._hybrid = QPushButton("Hybrid")
+        mode_row = QHBoxLayout()
+        mode_row.setSpacing(3)
+        for button, tip in (
+            (self._center_stage, "Follow people digitally without moving the camera."),
+            (self._ptz_only, "Move the camera and keep the full sensor view."),
+            (
+                self._hybrid,
+                "One shot. The crop follows small shifts. The motor follows larger moves. Share this shot from Outputs.",
+            ),
+        ):
+            button.setObjectName("followMode")
+            button.setCheckable(True)
+            button.setToolTip(tip)
+            button.setAccessibleDescription(tip)
+            self._follow_mode.addButton(button)
+            mode_row.addWidget(button, 1)
+        self._follow_mode.buttonToggled.connect(lambda _button, on: change() if on else None)
+        pz.body.addLayout(mode_row)
+        self._mode_hint = QLabel()
+        self._mode_hint.setWordWrap(True)
+        self._muted_captions.append(self._mode_hint)
+        pz.add_widget(self._mode_hint)
         _, pf = section("Composition")
         self._framing = QComboBox()
         for value, caption in _FRAMING_CHOICES:
@@ -792,28 +833,28 @@ class PropertiesPanel(QWidget):
                 ),
             ),
         )
-        self._ignore_arms = option(
+        self._ignore_arms = self._option(
             "Ignore raised arms",
             "Use pose to aim at the torso so a wave has less effect on the shot. Falls back to the person box without pose.",
         )
-        self._group_framing = option(
+        self._group_framing = self._option(
             "Fit group until a person is selected",
             "With tracking on, follow the group while no person is selected. Select one person to follow them instead. Fixed zoom can limit who fits.",
         )
-        self._guide = option(
+        self._guide = self._option(
             "Show guide on preview",
             "The cross shows where to place the target. The outline shows how far they can move before following. The guide stays out of OBS and NDI.",
         )
-        self._portrait = option(
+        self._portrait = self._option(
             "Set space above the head",
             "Place the top of the person at a fixed distance from the top edge. This replaces target height. Raised hands can affect the estimate.",
             change,
         )
         for box in (self._ignore_arms, self._group_framing):
-            check_row(pf, box)
+            self._check_row(pf, box)
         tune = CollapsibleGroup("Framing adjustments", expanded=False)
         _, pf = section("Position", tune)
-        check_row(pf, self._portrait)
+        self._check_row(pf, self._portrait)
 
         def percent(form, name, low, high, tip):
             spin = ExactValue()
@@ -843,12 +884,12 @@ class PropertiesPanel(QWidget):
         )
 
         self._crop_section, cf = section("Digital zoom")
-        self._digital_zoom = option(
+        self._digital_zoom = self._option(
             "Resize crop as people move",
             "Zoom in digitally when a person moves away. Turn off to keep one magnification. Higher zoom loses detail.",
             change,
         )
-        check_row(cf, self._digital_zoom)
+        self._check_row(cf, self._digital_zoom)
         self._zoom_limit = QComboBox()
         for label, value in [
             ("Framing preset", 0),
@@ -876,21 +917,21 @@ class PropertiesPanel(QWidget):
         self._wide_hint.setWordWrap(True)
         cf.addRow(self._wide_hint)
         self._lens_section, lf = section("Camera lens")
-        self._auto_zoom = option(
+        self._auto_zoom = self._option(
             "Zoom the lens automatically",
             "Moves the camera lens to keep the chosen shot size. Requires a zoom lens. In Hybrid mode, the lens stays wider and waits for panning to settle before zooming in.",
         )
-        check_row(lf, self._auto_zoom)
+        self._check_row(lf, self._auto_zoom)
 
         self._zone_section, zf = section("When to follow", tune)
         self._zone_form = zf
-        self._zone = option(
+        self._zone = self._option(
             "Ignore small movements",
             "Let the subject move within a central area. A wider area means less following. Turn on the preview guide to see it.",
             change,
         )
-        check_row(zf, self._guide)
-        check_row(zf, self._zone)
+        self._check_row(zf, self._guide)
+        self._check_row(zf, self._zone)
         self._guide_w, self._width_field = percent(
             zf,
             "Width",
@@ -905,22 +946,15 @@ class PropertiesPanel(QWidget):
             90,
             "Vertical freedom before following. Increase this for a person who often nods.",
         )
+        return pz, tune
+
+    def _build_manual(self) -> None:
         self._motor_pad = self._build_ptz_controls()
         self._motor_presets = self._build_presets()
         self._manual = CollapsibleGroup("Manual PTZ", expanded=False)
         self._manual.add_widget(self._motor_pad)
         self._manual.add_widget(self._motor_presets)
         self._manual.hide()
-
-        output = self._build_outputs(option, check_row)
-        # Keep the workflow order independent of widget construction order.
-        for group in (g, tr, ov, pz, output, tune, camera, d, self._motor_section, self._manual):
-            self._col.addWidget(group)
-
-        # Remove — the shared destructive button (theme-tracked, no inline color).
-        self._remove_btn = DangerButton("Remove Camera")
-        self._remove_btn.clicked.connect(self._remove)
-        self._col.addWidget(self._remove_btn)
 
     def _build_ptz_controls(self) -> QWidget:
         """Manual PTZ: a draggable joystick (pan/tilt) beside the button pad."""
@@ -1391,7 +1425,7 @@ class PropertiesPanel(QWidget):
         if self._loading or (saved and saved.casefold() not in used):
             self._unity.setEditText(saved)
 
-    def _build_outputs(self, option, check_row) -> CollapsibleGroup:
+    def _build_outputs(self) -> CollapsibleGroup:
         output = CollapsibleGroup("Outputs", expanded=False)
         self._outputs_group = output
         pf = _form()
@@ -1403,11 +1437,11 @@ class PropertiesPanel(QWidget):
         pf.addRow(hint)
         pf.addRow(section_label("Webcam for video apps"))
         windows = sys.platform == "win32"
-        self._native_out = option(
+        self._native_out = self._option(
             "Use Unity Capture" if windows else "Create webcam",
             "Choose this source as a local webcam in a meeting or video app. Sends clean video at up to 720p, 30 fps. Other apps with camera access can see it.",
         )
-        check_row(pf, self._native_out)
+        self._check_row(pf, self._native_out)
         if windows:
             self._unity = QComboBox()
             self._unity.setEditable(True)
@@ -1431,11 +1465,11 @@ class PropertiesPanel(QWidget):
             pf.addRow(self._setup_webcams)
         self._native_out.toggled.connect(lambda: self._refresh_route())
         pf.addRow(section_label("Local link"))
-        self._browser_out = option(
+        self._browser_out = self._option(
             "Share in a browser",
             "Open on this computer in a browser or OBS Browser Source. Each live shot needs extra JPEG encoding while viewed. Keep the link private.",
         )
-        check_row(pf, self._browser_out)
+        self._check_row(pf, self._browser_out)
         self._copy_link = QPushButton("Copy local link")
         self._copy_link.clicked.connect(self._copy_browser_link)
         self._browser_status = QLabel()
@@ -1444,7 +1478,7 @@ class PropertiesPanel(QWidget):
         pf.addRow(self._copy_link)
         pf.addRow(self._browser_status)
         self._browser_out.toggled.connect(self._refresh_browser)
-        self._vcam_out = option(
+        self._vcam_out = self._option(
             "Use existing loopback"
             if sys.platform.startswith("linux")
             else "Use OBS Virtual Camera",
@@ -1455,11 +1489,11 @@ class PropertiesPanel(QWidget):
         self._output_status = QLabel()
         self._output_status.setWordWrap(True)
         pf.addRow(section_label("Network"))
-        self._ndi_out = option(
+        self._ndi_out = self._option(
             "Share via NDI",
             "Publishes video to receivers on your network. Use a different name for each camera. Leave off for local browser links.",
         )
-        check_row(pf, self._ndi_out)
+        self._check_row(pf, self._ndi_out)
         self._ndi_name = QLineEdit()
         self._ndi_name.editingFinished.connect(self._schedule)
         self._output_form = pf
@@ -1468,7 +1502,7 @@ class PropertiesPanel(QWidget):
         )
         pf.addRow("Feed name", self._ndi_name)
         pf.addRow(section_label("Existing driver"))
-        check_row(pf, self._vcam_out)
+        self._check_row(pf, self._vcam_out)
         pf.addRow(self._output_status)
         output.add_widget(_wrap(pf))
         return output
@@ -1482,6 +1516,9 @@ class PropertiesPanel(QWidget):
             status = native_status(live)
             if sys.platform == "win32" and not self._unity.currentText().strip():
                 status = "Choose an unused Unity Capture device"
+            fps = getattr(live, "native_camera_fps", 0.0)
+            if status == "Sending" and fps > 0:
+                status = f"Sending {fps:.1f} fps"
             routes.append(f"Webcam · {status}")
             label = getattr(live, "native_camera_name", "")
             self._native_status.setText(f"{label} · {status}" if label else status)
