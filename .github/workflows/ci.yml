@@ -28,7 +28,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-14          # Apple Silicon (arm64)
+          - os: macos-26          # Apple Silicon (arm64)
             python-version: "3.12"
           - os: windows-latest    # x64
             python-version: "3.12"
