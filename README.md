@@ -4,6 +4,8 @@
 
 # AutoPTZ
 
+**English** · [Português (Brasil)](README.pt-BR.md)
+
 **Follow a person with a PTZ camera, a digital crop or both.**
 
 [Install](docs/installation.md) · [First session](docs/live-cameras.md) · [All guides](docs/README.md) · [Contribute](CONTRIBUTING.md)
@@ -12,7 +14,9 @@
 
 AutoPTZ is a desktop app for macOS, Windows and Linux. Pick a person in the camera wall, choose a shot and watch the clean preview. Send video to a meeting app, a browser, OBS or another computer. OBS is optional.
 
-This branch describes **2.3.0-rc1**. See the [release checklist](docs/review/next-release.md) for hardware validation and [GitHub Releases](https://github.com/AutoPTZ/autoptz/releases) for published installers.
+**2.3.0-rc1** is a prerelease for testing. See the [release checklist](docs/review/next-release.md) for hardware validation and [GitHub Releases](https://github.com/AutoPTZ/autoptz/releases) for published installers.
+
+Change the interface language under **View → Language**, then restart. See [translations](docs/translations.md).
 
 ## Choose a shot
 
@@ -24,7 +28,7 @@ This branch describes **2.3.0-rc1**. See the [release checklist](docs/review/nex
 
 Use **Properties → Framing adjustments** to place the speaker and set headroom. **Show shot guide** marks the desired position. **Show movement zones** is for tuning. Both stay off the exported video.
 
-- [Choose a motor connection](docs/live-cameras.md#choosing-motor-control). Direct and Traditional VISCA IP both support TCP and UDP. Use Traditional for position feedback or travel limits. USB serial is separate.
+- [Choose a motor connection](docs/live-cameras.md#choosing-motor-control). Start with Auto. Keep NDI PTZ if it moves and stops promptly. For raw VISCA, start with Direct TCP or use Traditional TCP for position feedback and travel limits. Choose UDP if the camera requires it or repeated tests show better response and reliable stops.
 - [Choose services](docs/live-cameras.md#what-needs-to-run). Start with person detection, tracking and body framing. Face recognition and appearance recovery are optional.
 - [Share video](docs/mac-webcams.md). Local links need no driver. Per-source webcams need platform support. The Mac camera extension is a separate developer preview.
 - [Measure capacity](docs/performance.md). Each camera tracks its own subject. Workers share model sessions. Compare tracking age and detection rate while adding cameras.

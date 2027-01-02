@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from PySide6.QtCore import QCoreApplication
+
 _TRANSPORT = {
     "digital": "Auto Crop",
     "visca_usb": "VISCA serial",
@@ -40,34 +42,55 @@ def cadence(interval: int) -> str:
 def motor_advice(mode: str, source: str, udp: bool = False) -> str:
     """Recommend a compatible motor connection without claiming measured latency."""
     if mode == "visca_direct":
-        return (
-            "Raw UDP only. Repeats Stop because delivery is unconfirmed. Test Stop before tracking. "
-            if udp
-            else "For continuous tracking. Skips repeated speed commands to reduce traffic. "
-        ) + "Match the camera port (default 5678). No position feedback or travel limits."
+        if udp:
+            return QCoreApplication.translate(
+                "Motor",
+                "Only for raw UDP cameras. Stop is repeated but can still be lost. Test Stop before tracking. No travel limits.",
+            )
+        return QCoreApplication.translate(
+            "Motor",
+            "Try Direct TCP for continuous tracking. It skips repeated speeds. Choose Traditional for travel limits or missed moves.",
+        )
     if mode == "visca_ip":
         if udp:
-            return (
-                "Use only if the camera accepts raw VISCA over UDP. Set its port and test Stop. "
-                "Packet delivery is unconfirmed."
+            return QCoreApplication.translate(
+                "Motor",
+                "Use raw UDP only if required or tested faster. Delivery is unconfirmed. Test Stop and position feedback first.",
             )
-        return (
-            "Traditional raw TCP. Use for travel limits or if Direct misses moves. Match the camera’s port "
-            "(default 52381). Supports position checks."
+        return QCoreApplication.translate(
+            "Motor",
+            "Use Traditional TCP for position feedback, travel limits or compatibility. If both transports work, start with TCP.",
         )
     if mode == "visca_usb":
-        return "Use a VISCA serial adapter for direct control without a network. Match the camera’s baud rate."
+        return QCoreApplication.translate(
+            "Motor", "Use a VISCA serial adapter without a network. Match the camera’s baud rate."
+        )
     if mode == "ndi":
-        return "Start here for NDI video with PTZ control. If movement lags, try VISCA over TCP when supported."
+        if source != "ndi":
+            return QCoreApplication.translate(
+                "Motor", "NDI PTZ needs an NDI video source. Choose VISCA or ONVIF for this input."
+            )
+        return QCoreApplication.translate(
+            "Motor",
+            "Keep NDI PTZ if motion and Stop respond promptly. If they lag, keep NDI video and try Direct TCP on a compatible camera.",
+        )
     if mode == "onvif":
-        return "Use when the camera supports ONVIF PTZ. Check its control port and credentials."
+        return QCoreApplication.translate(
+            "Motor", "Use ONVIF if your camera supports ONVIF PTZ. Check its port and credentials."
+        )
     if source == "ndi":
-        return "Auto tries NDI PTZ first. For a separate motor connection, select VISCA or ONVIF."
+        return QCoreApplication.translate(
+            "Motor",
+            "Auto tries NDI PTZ first. Keep it if responsive. If movement lags, try VISCA IP Direct over TCP. For travel limits, use Traditional with position feedback.",
+        )
     if source == "usb":
-        return "Leave the address blank to find a serial adapter. A USB video cable alone may have no motor control."
-    return (
-        "Auto tries ONVIF then VISCA TCP at the supplied address. Select VISCA IP · Traditional "
-        "to use TCP directly or choose UDP."
+        return QCoreApplication.translate(
+            "Motor",
+            "Leave the address blank to find a serial adapter. A USB video cable alone may have no motor control.",
+        )
+    return QCoreApplication.translate(
+        "Motor",
+        "Auto tries ONVIF then Traditional TCP at this address. It checks compatibility, not speed. For continuous tracking, try Direct TCP if supported.",
     )
 
 

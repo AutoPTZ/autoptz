@@ -13,7 +13,7 @@ import sys
 import time
 from typing import Any
 
-from PySide6.QtCore import QSize, Qt, QTimer
+from PySide6.QtCore import QT_TRANSLATE_NOOP, QCoreApplication, QSize, Qt, QTimer
 from PySide6.QtWidgets import (
     QFormLayout,
     QHBoxLayout,
@@ -68,7 +68,9 @@ class CameraInfoPanel(QWidget):
         self._col.setSpacing(6)
         scroll.setWidget(body)
 
-        self._empty = QLabel("Select a camera to view its info")
+        self._empty = QLabel(
+            QCoreApplication.translate("CameraInfoPanel", "Select a camera to view its info")
+        )
         self._empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._col.addWidget(self._empty)
 
@@ -142,79 +144,106 @@ class CameraInfoPanel(QWidget):
     # Live decisions first. Lower sections explain problems without competing
     # with the readings an operator needs while switching shots.
     _GROUPS = [
-        ("Live picture", ["Health", "Display name", "Resolution", "Live fps", "Setting cost"]),
         (
-            "Tracking",
+            QT_TRANSLATE_NOOP("CameraInfoPanel", "Live picture"),
             [
-                "Following",
-                "Lock",
-                "People in view",
-                "Framing mode",
-                "Backend",
-                "Tracking fps",
-                "Detection rate",
-            ],
-        ),
-        ("Outputs", ["Local webcam", "OBS link", "NDI output", "Virtual camera"]),
-        ("Services", ["Detector service", "Tracker service", "ReID", "Face", "Pose", "Framing"]),
-        (
-            "Video input",
-            [
-                "Source",
-                "Address",
-                "Target fps",
-                "Dropped frames",
-                "Est. source drops",
-                "Delivered / source",
-                "Duplicate / stale",
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Health"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Display name"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Resolution"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Live fps"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Setting cost"),
             ],
         ),
         (
-            "NDI input",
+            QT_TRANSLATE_NOOP("CameraInfoPanel", "Tracking"),
             [
-                "NDI recv drops",
-                "NDI connections",
-                "NDI queue depth",
-                "NDI format",
-                "NDI buffer",
-                "NDI conversion",
-                "NDI copy",
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Following"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Lock"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "People in view"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Framing mode"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Backend"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Tracking fps"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Detection rate"),
             ],
         ),
         (
-            "Detection details",
+            QT_TRANSLATE_NOOP("CameraInfoPanel", "Outputs"),
             [
-                "Match",
-                "Face scans",
-                "Quality active",
-                "Quality floor",
-                "Quality reason",
-                "Frame budget",
-                "Runtime load",
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Local webcam"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "OBS link"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "NDI output"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Virtual camera"),
             ],
         ),
         (
-            "Processing times",
+            QT_TRANSLATE_NOOP("CameraInfoPanel", "Services"),
             [
-                "Ingest",
-                "Detector stage",
-                "Tracker stage",
-                "Face stage",
-                "Face queue",
-                "Pose stage",
-                "Latency",
-                "End-to-end latency",
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Detector service"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Tracker service"),
+                "ReID",
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Face"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Pose"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Framing"),
             ],
         ),
         (
-            "Models",
+            QT_TRANSLATE_NOOP("CameraInfoPanel", "Video input"),
             [
-                "Detector model",
-                "Detector tier",
-                "Model switch",
-                "Tracker backend",
-                "Tracker switch",
-                "Inference EP",
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Source"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Address"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Target fps"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Dropped frames"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Est. source drops"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Delivered / source"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Duplicate / stale"),
+            ],
+        ),
+        (
+            QT_TRANSLATE_NOOP("CameraInfoPanel", "NDI input"),
+            [
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "NDI recv drops"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "NDI connections"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "NDI queue depth"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "NDI format"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "NDI buffer"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "NDI conversion"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "NDI copy"),
+            ],
+        ),
+        (
+            QT_TRANSLATE_NOOP("CameraInfoPanel", "Detection details"),
+            [
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Match"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Face scans"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Quality active"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Quality floor"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Quality reason"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Frame budget"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Runtime load"),
+            ],
+        ),
+        (
+            QT_TRANSLATE_NOOP("CameraInfoPanel", "Processing times"),
+            [
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Ingest"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Detector stage"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Tracker stage"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Face stage"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Face queue"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Pose stage"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Latency"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "End-to-end latency"),
+            ],
+        ),
+        (
+            QT_TRANSLATE_NOOP("CameraInfoPanel", "Models"),
+            [
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Detector model"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Detector tier"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Model switch"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Tracker backend"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Tracker switch"),
+                QT_TRANSLATE_NOOP("CameraInfoPanel", "Inference EP"),
             ],
         ),
     ]
@@ -235,7 +264,8 @@ class CameraInfoPanel(QWidget):
         self._sections = {}
         for title, keys in self._GROUPS:
             section = CollapsibleGroup(
-                title, expanded=title in {"Live picture", "Tracking", "Outputs"}
+                QCoreApplication.translate("CameraInfoPanel", title),
+                expanded=title in {"Live picture", "Tracking", "Outputs"},
             )
             section.instant = True
             self._sections[title] = section
@@ -254,29 +284,29 @@ class CameraInfoPanel(QWidget):
             form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)
             for key in keys:
                 labels = {
-                    "Display name": "Camera",
-                    "Lock": "Status",
-                    "Framing mode": "Framing",
-                    "Match": "Box confidence",
-                    "Inference EP": "Accelerator",
-                    "OBS link": "Local link",
+                    "Display name": QT_TRANSLATE_NOOP("CameraInfoPanel", "Camera"),
+                    "Lock": QT_TRANSLATE_NOOP("CameraInfoPanel", "Status"),
+                    "Framing mode": QT_TRANSLATE_NOOP("CameraInfoPanel", "Framing"),
+                    "Match": QT_TRANSLATE_NOOP("CameraInfoPanel", "Box confidence"),
+                    "Inference EP": QT_TRANSLATE_NOOP("CameraInfoPanel", "Accelerator"),
+                    "OBS link": QT_TRANSLATE_NOOP("CameraInfoPanel", "Local link"),
                     "Virtual camera": "Loopback"
                     if sys.platform.startswith("linux")
                     else "OBS webcam",
-                    "ReID": "Body matching",
-                    "Face queue": "Face wait",
-                    "Quality reason": "Rate change",
-                    "Frame budget": "Time per frame",
-                    "Runtime load": "Tracking work",
-                    "Quality floor": "Rate setting",
-                    "Quality active": "Detect people",
-                    "Live fps": "Capture fps",
-                    "Backend": "Control",
-                    "Setting cost": "Frame age",
-                    "Latency": "Read + tracking",
-                    "End-to-end latency": "Control estimate",
+                    "ReID": QT_TRANSLATE_NOOP("CameraInfoPanel", "Body matching"),
+                    "Face queue": QT_TRANSLATE_NOOP("CameraInfoPanel", "Face wait"),
+                    "Quality reason": QT_TRANSLATE_NOOP("CameraInfoPanel", "Rate change"),
+                    "Frame budget": QT_TRANSLATE_NOOP("CameraInfoPanel", "Time per frame"),
+                    "Runtime load": QT_TRANSLATE_NOOP("CameraInfoPanel", "Tracking work"),
+                    "Quality floor": QT_TRANSLATE_NOOP("CameraInfoPanel", "Rate setting"),
+                    "Quality active": QT_TRANSLATE_NOOP("CameraInfoPanel", "Detect people"),
+                    "Live fps": QT_TRANSLATE_NOOP("CameraInfoPanel", "Capture fps"),
+                    "Backend": QT_TRANSLATE_NOOP("CameraInfoPanel", "Control"),
+                    "Setting cost": QT_TRANSLATE_NOOP("CameraInfoPanel", "Frame age"),
+                    "Latency": QT_TRANSLATE_NOOP("CameraInfoPanel", "Read + tracking"),
+                    "End-to-end latency": QT_TRANSLATE_NOOP("CameraInfoPanel", "Control estimate"),
                 }
-                k = QLabel(labels.get(key, key))
+                k = QLabel(QCoreApplication.translate("CameraInfoPanel", labels.get(key, key)))
                 self._keys.append(k)
                 self._key_labels[key] = k
                 v = QLabel("—")
@@ -328,7 +358,10 @@ class CameraInfoPanel(QWidget):
         self._set("Display name", cfg.get("name", "—"))
         # Prefer the friendly source kind ("Built-in"/"Continuity Camera"/…) over
         # the bare "usb" type; fall back to the type when no label was captured.
-        self._set("Source", src.get("source_label") or src.get("type", "—"))
+        self._set(
+            "Source",
+            src.get("source_label") or src.get("type", "—"),
+        )
         # For USB the raw address is the opaque usb://N index — show the stable
         # device id instead when we have one; otherwise the sanitized address.
         usb_with_uid = src.get("type") == "usb" and src.get("unique_id")
@@ -389,7 +422,8 @@ class CameraInfoPanel(QWidget):
         )
         conf = target.get("confidence") if target else None
         self._set(
-            "Match", f"{round(conf * 100)}%" if isinstance(conf, int | float) and conf > 0 else "—"
+            "Match",
+            f"{round(conf * 100)}%" if isinstance(conf, int | float) and conf > 0 else "—",
         )
         status_headline = str(getattr(getattr(tel, "tracking_status", None), "headline", "") or "")
         self._set(
@@ -408,11 +442,23 @@ class CameraInfoPanel(QWidget):
 
         self._set(
             "Resolution",
-            getattr(rec, "resolution", "") or ("waiting for video…" if not streaming else "—"),
+            getattr(rec, "resolution", "")
+            or (
+                QCoreApplication.translate("CameraInfoPanel", "waiting for video…")
+                if not streaming
+                else "—"
+            ),
         )
         fps = float(getattr(rec, "fps", 0.0) or 0.0)
         self._set(
-            "Live fps", f"{fps:.1f} fps" if fps > 0 else ("waiting…" if not streaming else "0 fps")
+            "Live fps",
+            f"{fps:.1f} fps"
+            if fps > 0
+            else (
+                "waiting…"
+                if not streaming
+                else QCoreApplication.translate("CameraInfoPanel", "0 fps")
+            ),
         )
         health = str(getattr(rec, "health", "ok"))
         self._set(
@@ -424,7 +470,10 @@ class CameraInfoPanel(QWidget):
             else health.capitalize(),
             color=T.TRACKING if health == "ok" else T.ERROR if health == "error" else T.WARNING,
         )
-        self._set("Dropped frames", str(getattr(rec, "dropped_frames", 0)))
+        self._set(
+            "Dropped frames",
+            str(getattr(rec, "dropped_frames", 0)),
+        )
 
         # Phase 0a per-source delivery telemetry.
         drops_est = int(getattr(rec, "frames_dropped_est", 0) or 0)
@@ -438,7 +487,10 @@ class CameraInfoPanel(QWidget):
         show_rates = src_fps > 0
         self._set_row_visible("Delivered / source", show_rates)
         if show_rates:
-            self._set("Delivered / source", f"{deliv_fps:.1f} / {src_fps:.1f} fps")
+            self._set(
+                "Delivered / source",
+                f"{deliv_fps:.1f} / {src_fps:.1f} fps",
+            )
         duplicate_frames = int(getattr(rec, "duplicate_frames", 0) or 0)
         stale_frames = int(getattr(rec, "stale_frames", 0) or 0)
         show_stale = duplicate_frames > 0 or stale_frames > 0
@@ -463,7 +515,10 @@ class CameraInfoPanel(QWidget):
         show_connections = ndi_connections >= 0
         self._set_row_visible("NDI connections", show_connections)
         if show_connections:
-            self._set("NDI connections", str(ndi_connections))
+            self._set(
+                "NDI connections",
+                str(ndi_connections),
+            )
         # -1 == the source exposes no queue; omit the row entirely so non-NDI /
         # no-queue sources don't show a confusing "-1".
         queue_depth = int(getattr(rec, "ndi_queue_depth", -1))
@@ -484,7 +539,10 @@ class CameraInfoPanel(QWidget):
         show_conversion = conversion_ms > 0.0
         self._set_row_visible("NDI conversion", show_conversion)
         if show_conversion:
-            self._set("NDI conversion", f"{conversion_ms:.2f} ms")
+            self._set(
+                "NDI conversion",
+                f"{conversion_ms:.2f} ms",
+            )
         copy_ms = float(getattr(rec, "ndi_copy_ms", 0.0) or 0.0)
         show_copy = copy_ms > 0.0
         self._set_row_visible("NDI copy", show_copy)
@@ -575,7 +633,10 @@ class CameraInfoPanel(QWidget):
         self._set("Face stage", *_stage_text(tel, "face", "face_ms"))
         self._set("Pose stage", *_stage_text(tel, "pose", "pose_ms"))
         lat = int(getattr(rec, "latency_ms", 0) or 0)
-        self._set("Latency", f"{lat} ms" if lat > 0 else "—")
+        self._set(
+            "Latency",
+            f"{lat} ms" if lat > 0 else "—",
+        )
         # Phase 0b end-to-end control dead time — 0.0 until the probe runs, so
         # hide the row entirely until there's a real measurement.
         e2e = float(getattr(rec, "end_to_end_ms", 0.0) or 0.0)

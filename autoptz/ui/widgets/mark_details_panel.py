@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QT_TRANSLATE_NOOP, QCoreApplication, QTimer
 from PySide6.QtWidgets import QFormLayout, QLabel, QVBoxLayout, QWidget
 
 from autoptz.ui import theme as T
@@ -22,12 +22,14 @@ from autoptz.ui.widgets.camera_info_panel import _stage_text
 class MarkDetailsPanel(QWidget):
     """Per-stream stats for the selected Mark tile."""
 
-    _EMPTY = "No camera selected — click a tile to view live stats."
+    _EMPTY = QT_TRANSLATE_NOOP(
+        "MarkDetailsPanel", "No camera selected — click a tile to view live stats."
+    )
     _STAGES = (
-        ("ingest", "Ingest", "ingest_ms"),
-        ("detect", "Detect", "detect_ms"),
-        ("track", "Track", "track_ms"),
-        ("face", "Face", "face_ms"),
+        ("ingest", QT_TRANSLATE_NOOP("MarkDetailsPanel", "Ingest"), "ingest_ms"),
+        ("detect", QT_TRANSLATE_NOOP("MarkDetailsPanel", "Detect"), "detect_ms"),
+        ("track", QT_TRANSLATE_NOOP("MarkDetailsPanel", "Track"), "track_ms"),
+        ("face", QT_TRANSLATE_NOOP("MarkDetailsPanel", "Face"), "face_ms"),
     )
 
     def __init__(self, client: Any, parent: QWidget | None = None) -> None:
@@ -39,22 +41,25 @@ class MarkDetailsPanel(QWidget):
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
         # An always-visible section header (global #detailsHeader rule styles it).
-        self._header = QLabel("CAMERA DETAILS")
+        self._header = QLabel(QCoreApplication.translate("MarkDetailsPanel", "CAMERA DETAILS"))
         self._header.setObjectName("detailsHeader")
         outer.addWidget(self._header)
         form = QFormLayout()
         outer.addLayout(form)
-        self._empty = QLabel(self._EMPTY)
+        self._empty = QLabel(QCoreApplication.translate("MarkDetailsPanel", self._EMPTY))
         self._empty.setWordWrap(True)
         form.addRow(self._empty)
         self._vals: dict[str, QLabel] = {}
         rows: list[tuple[str, str]] = [
-            ("resolution", "Resolution"),
+            ("resolution", QCoreApplication.translate("MarkDetailsPanel", "Resolution")),
             ("fps", "FPS"),
-            ("source", "Source"),
-            ("people", "People"),
+            ("source", QCoreApplication.translate("MarkDetailsPanel", "Source")),
+            ("people", QCoreApplication.translate("MarkDetailsPanel", "People")),
         ]
-        rows += [(key, label) for key, label, _attr in self._STAGES]
+        rows += [
+            (key, QCoreApplication.translate("MarkDetailsPanel", label))
+            for key, label, _attr in self._STAGES
+        ]
         for key, label in rows:
             v = QLabel("—")
             self._vals[key] = v

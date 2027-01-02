@@ -97,6 +97,8 @@ datas: list[tuple[str, str]] = []
 # .gitkeep-only dirs gracefully — _tree yields nothing for empty trees).
 datas += _tree(PKG_DIR / "assets", "autoptz/assets")
 datas += _tree(PKG_DIR / "models", "autoptz/models")
+# UI translations (compiled .qm catalogues; see tools/i18n.py and docs/translations.md).
+datas += _tree(PKG_DIR / "ui" / "translations", "autoptz/ui/translations")
 
 # PySide6 / Qt Widgets: the bundled hook collects the bulk; make sure the Qt
 # plugins a Widgets app needs come along (no QtQuick/QML — the UI is Widgets).
@@ -105,6 +107,9 @@ datas += collect_data_files("PySide6", includes=[
     "Qt/plugins/styles/**",
     "Qt/plugins/imageformats/**",
     "Qt/plugins/iconengines/**",
+    # Qt's own strings (OK / Cancel / Yes / No, file dialogs) for the shipped languages.
+    "Qt/translations/qtbase_pt*.qm",
+    "Qt/translations/qt_pt*.qm",
 ])
 
 # onnxruntime / cv2 ship data + native libs that the contrib hooks normally

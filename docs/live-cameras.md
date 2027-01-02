@@ -166,6 +166,16 @@ On Windows and Mac, **Properties → Outputs → Use OBS Virtual Camera** transf
 
 Start with **Auto**. **General → Control** shows what actually connected. With NDI video, Auto tries NDI PTZ first. For USB, leave the address empty to look for a serial adapter. For a network address, Auto tries ONVIF then VISCA TCP. It checks compatibility and does not measure latency.
 
+### NDI PTZ or VISCA?
+
+Keep **NDI PTZ** if the camera responds promptly and stops cleanly. If you see lag, leave the video on NDI and switch only the control to **VISCA IP · Direct → TCP** if the camera accepts raw TCP. Use **Traditional → TCP** for position feedback and travel limits. Direct sends fewer duplicate commands. That alone cannot predict how quickly your lens will move.
+
+### TCP or UDP?
+
+Match the camera first. If it accepts both, start with **TCP**. It retransmits lost data, which can delay later commands on a poor link. **UDP** skips retransmission. A missed speed change or Stop can leave the camera moving. Choose UDP if required or if a repeatable test shows smoother response and reliable stops.
+
+For a fair test, disable tracking, keep the camera in view and use the same zoom and slow pan speed. Record ten short pans per connection. Compare how late motion starts, how far it drifts after release and the worst delay. Reject a connection if it ever misses Stop. If all choices lag similarly, check video delay before changing the motor settings again.
+
 **Ethernet and Wi-Fi carry the same IP commands.** Prefer Ethernet for consistent timing. The control cable can differ from the video cable. For example, receive NDI video and control the motor over USB serial.
 
 | Under Properties → PTZ connection | When to choose it |

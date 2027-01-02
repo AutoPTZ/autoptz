@@ -6,7 +6,7 @@ import logging
 import threading
 from typing import Any
 
-from PySide6.QtCore import QObject, Qt, Signal
+from PySide6.QtCore import QT_TRANSLATE_NOOP, QCoreApplication, QObject, Qt, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -31,10 +31,10 @@ log = logging.getLogger(__name__)
 
 MODEL_SETUP_REMINDER_KEY = "model_setup_dont_remind"
 _DETECTOR_TIERS = (
-    ("auto", "Auto (recommended)"),
-    ("fast", "Fast"),
-    ("balanced", "Balanced"),
-    ("medium", "Accurate"),
+    ("auto", QT_TRANSLATE_NOOP("ModelManagerDialog", "Auto (recommended)")),
+    ("fast", QT_TRANSLATE_NOOP("ModelManagerDialog", "Fast")),
+    ("balanced", QT_TRANSLATE_NOOP("ModelManagerDialog", "Balanced")),
+    ("medium", QT_TRANSLATE_NOOP("ModelManagerDialog", "Accurate")),
 )
 
 
@@ -116,7 +116,7 @@ class _ModelTask(QObject):
         except Exception as exc:  # noqa: BLE001
             results = [
                 {
-                    "name": "Model operation",
+                    "name": QCoreApplication.translate("_ModelTask", "Model operation"),
                     "state": "failed",
                     "path": "",
                     "error": str(exc),
@@ -158,9 +158,17 @@ class _ModelRow(QFrame):
         if self.bundled:
             # Shipped inside the app: nothing to download or remove.
             self.checkbox.setEnabled(False)
-            self.checkbox.setToolTip("Included with AutoPTZ — always available, nothing to do.")
+            self.checkbox.setToolTip(
+                QCoreApplication.translate(
+                    "_ModelRow", "Included with AutoPTZ — always available, nothing to do."
+                )
+            )
         else:
-            self.checkbox.setToolTip("Include this model in Download Selected or Remove Selected.")
+            self.checkbox.setToolTip(
+                QCoreApplication.translate(
+                    "_ModelRow", "Include this model in Download Selected or Remove Selected."
+                )
+            )
         lay.addWidget(self.checkbox, 0, 0, 2, 1, Qt.AlignmentFlag.AlignTop)
 
         title = QLabel(f"<b>{self.display_name}</b>")
@@ -173,11 +181,11 @@ class _ModelRow(QFrame):
         if self.active:
             status_text = "PREFERRED" if self.cached else "PREFERRED · MISSING"
         elif self.bundled:
-            status_text = "INCLUDED"
+            status_text = QCoreApplication.translate("_ModelRow", "INCLUDED")
         elif self.cached:
-            status_text = "DOWNLOADED"
+            status_text = QCoreApplication.translate("_ModelRow", "DOWNLOADED")
         else:
-            status_text = "NOT DOWNLOADED"
+            status_text = QCoreApplication.translate("_ModelRow", "NOT DOWNLOADED")
         status = QLabel(status_text)
         status_color = T.TRACKING if self.cached else T.CURRENT.muted
         if self.active:
@@ -197,7 +205,11 @@ class _ModelRow(QFrame):
         if row.get("size_bytes"):
             size = f"{int(row['size_bytes']) / 2**20:.1f} MiB"
         path = str(row.get("path", ""))
-        meta_bits = [bit for bit in (label, size or "not downloaded") if bit]
+        meta_bits = [
+            bit
+            for bit in (label, size or QCoreApplication.translate("_ModelRow", "not downloaded"))
+            if bit
+        ]
         detail = QLabel(
             f"<span style='color:{T.CURRENT.subtext}'>"
             f"{description}{' · ' if description else ''}{' · '.join(meta_bits)}</span>"
@@ -205,7 +217,11 @@ class _ModelRow(QFrame):
         detail.setTextFormat(Qt.TextFormat.RichText)
         detail.setWordWrap(True)
         if why or path:
-            detail.setToolTip(f"Used for: {why}\nPath: {path}")
+            detail.setToolTip(
+                QCoreApplication.translate("_ModelRow", "Used for: {why}\nPath: {path}").format(
+                    why=why, path=path
+                )
+            )
         lay.addWidget(detail, 1, 1, 1, 3)
         lay.setColumnStretch(1, 1)
 
@@ -250,7 +266,10 @@ class _ExternalRow(QFrame):
         detail.setTextFormat(Qt.TextFormat.RichText)
         detail.setWordWrap(True)
         detail.setToolTip(
-            f"Used for: {row.get('why', 'optional feature')}\nPath: {row.get('path', '-')}"
+            QCoreApplication.translate("_ExternalRow", "Used for: {why}\nPath: {path}").format(
+                why=row.get("why", QCoreApplication.translate("_ExternalRow", "optional feature")),
+                path=row.get("path", "-"),
+            )
         )
         lay.addWidget(detail)
 
@@ -290,18 +309,32 @@ class _FacePackRow(QFrame):
         lay.setHorizontalSpacing(10)
         lay.setVerticalSpacing(4)
 
-        title = QLabel("<b>Face recognition pack</b>")
+        title = QLabel(
+            QCoreApplication.translate("ModelManagerDialog", "<b>Face recognition pack</b>")
+        )
         title.setTextFormat(Qt.TextFormat.RichText)
         lay.addWidget(title, 0, 0)
 
         if not self.present:
-            status_text, status_color = "NOT DOWNLOADED", T.CURRENT.muted
+            status_text, status_color = (
+                QCoreApplication.translate("_FacePackRow", "NOT DOWNLOADED"),
+                T.CURRENT.muted,
+            )
         elif location == "app-data":
-            status_text, status_color = "DOWNLOADED", T.TRACKING
+            status_text, status_color = (
+                QCoreApplication.translate("_FacePackRow", "DOWNLOADED"),
+                T.TRACKING,
+            )
         elif location == "home":
-            status_text, status_color = "IN ~/.INSIGHTFACE", T.TRACKING
+            status_text, status_color = (
+                QCoreApplication.translate("_FacePackRow", "IN ~/.INSIGHTFACE"),
+                T.TRACKING,
+            )
         else:  # bundled / custom (INSIGHTFACE_HOME)
-            status_text, status_color = "INCLUDED", T.TRACKING
+            status_text, status_color = (
+                QCoreApplication.translate("_FacePackRow", "INCLUDED"),
+                T.TRACKING,
+            )
         pill = QLabel(status_text)
         pill.setAlignment(Qt.AlignmentFlag.AlignCenter)
         pill.setStyleSheet(
@@ -310,15 +343,17 @@ class _FacePackRow(QFrame):
         )
         lay.addWidget(pill, 0, 3, Qt.AlignmentFlag.AlignRight)
 
-        self.download_btn = QPushButton("Download")
+        self.download_btn = QPushButton(QCoreApplication.translate("_FacePackRow", "Download"))
         self.download_btn.setEnabled(not self.present)
         self.download_btn.setToolTip(
-            "Download the ~300 MB face pack so face recognition works."
+            QCoreApplication.translate(
+                "_FacePackRow", "Download the ~300 MB face pack so face recognition works."
+            )
             if not self.present
-            else "The face pack is already available."
+            else QCoreApplication.translate("_FacePackRow", "The face pack is already available.")
         )
         self.download_btn.clicked.connect(on_download)
-        self.remove_btn = DangerButton("Remove")
+        self.remove_btn = DangerButton(QCoreApplication.translate("_FacePackRow", "Remove"))
         self.remove_btn.setEnabled(self.removable)
         self.remove_btn.setToolTip(
             f"Remove the pack at {self.path}. Other apps may share it."
@@ -332,7 +367,11 @@ class _FacePackRow(QFrame):
         btns.addWidget(self.download_btn)
         lay.addLayout(btns, 1, 0, 1, 4)
 
-        detail_bits = ["Named-person confirmation and face identity matching."]
+        detail_bits = [
+            QCoreApplication.translate(
+                "_FacePackRow", "Named-person confirmation and face identity matching."
+            )
+        ]
         if self.present and size:
             detail_bits.append(f"{size / 2**20:.0f} MiB")
         if location == "home":
@@ -368,7 +407,7 @@ class ModelManagerDialog(QDialog):
         self._status_by_key: dict[str, dict[str, Any]] = {}
         self._task: _ModelTask | None = None
         self._face_row: _FacePackRow | None = None
-        self.setWindowTitle("AutoPTZ Models")
+        self.setWindowTitle(QCoreApplication.translate("ModelManagerDialog", "AutoPTZ Models"))
         self.setModal(True)
         self.setMinimumSize(880, 700)
         self.resize(940, 760)
@@ -381,8 +420,10 @@ class ModelManagerDialog(QDialog):
         title.setStyleSheet("font-size: 20px; font-weight: 700;")
         root.addWidget(title)
         intro = QLabel(
-            "Choose <b>one detector</b> for all cameras. Start with Fast for the lowest delay. "
-            "Try Balanced or Accurate if people are small or partly hidden."
+            QCoreApplication.translate(
+                "ModelManagerDialog",
+                "Choose <b>one detector</b> for all cameras. Start with Fast for the lowest delay. Try Balanced or Accurate if people are small or partly hidden.",
+            )
         )
         intro.setTextFormat(Qt.TextFormat.RichText)
         intro.setWordWrap(True)
@@ -391,21 +432,27 @@ class ModelManagerDialog(QDialog):
 
         tier_row = QHBoxLayout()
         tier_row.setSpacing(8)
-        tier_row.addWidget(QLabel("Person detector"))
+        tier_row.addWidget(
+            QLabel(QCoreApplication.translate("ModelManagerDialog", "Person detector"))
+        )
         self._tier = QComboBox()
         for value, label in _DETECTOR_TIERS:
-            self._tier.addItem(label, value)
+            self._tier.addItem(QCoreApplication.translate("ModelManagerDialog", label), value)
         self._tier.setToolTip(
-            "Auto starts with Fast. Choose Balanced or Accurate for small or obscured people. "
-            "Check Camera Info for the model currently running."
+            QCoreApplication.translate(
+                "ModelManagerDialog",
+                "Auto starts with Fast. Choose Balanced or Accurate for small or obscured people. Check Camera Info for the model currently running.",
+            )
         )
         self._tier.currentIndexChanged.connect(self._on_tier_changed)
         tier_row.addWidget(self._tier, 1)
         root.addLayout(tier_row)
 
         tier_help = QLabel(
-            "Auto uses Fast. If your choice is missing at startup, "
-            "the app tries Fast. Check Camera Info → Models to see what is running."
+            QCoreApplication.translate(
+                "ModelManagerDialog",
+                "Auto uses Fast. If your choice is missing at startup, the app tries Fast. Check Camera Info → Models to see what is running.",
+            )
         )
         tier_help.setWordWrap(True)
         tier_help.setStyleSheet(f"color: {T.CURRENT.subtext};")
@@ -415,11 +462,17 @@ class ModelManagerDialog(QDialog):
         root.addWidget(self._storage)
 
         self._auto_download = QCheckBox(
-            "Automatically download a missing detector tier when I select it"
+            QCoreApplication.translate(
+                "ModelManagerDialog",
+                "Automatically download a missing detector tier when I select it",
+            )
         )
         self._auto_download.setToolTip(
-            "When off, selecting a missing detector tier will not download/export it. "
-            "Download it from this window first."
+            QCoreApplication.translate(
+                "ModelManagerDialog",
+                "When off, selecting a missing detector tier will not download/export it. "
+                "Download it from this window first.",
+            )
         )
         self._auto_download.setChecked(_safe_bool(lambda: self._client.autoDownloadModels()))
         self._auto_download.toggled.connect(self._set_auto_download)
@@ -455,29 +508,43 @@ class ModelManagerDialog(QDialog):
         self._status.setWordWrap(True)
         root.addWidget(self._status)
 
-        self._remind = QCheckBox("Do not remind me on startup when managed models are missing")
+        self._remind = QCheckBox(
+            QCoreApplication.translate(
+                "ModelManagerDialog", "Do not remind me on startup when managed models are missing"
+            )
+        )
         self._remind.setChecked(model_setup_reminder_suppressed(client))
         self._remind.toggled.connect(self._set_reminder_suppressed)
         root.addWidget(self._remind)
 
         buttons = QHBoxLayout()
-        self._select_missing = QPushButton("Select Missing")
+        self._select_missing = QPushButton(
+            QCoreApplication.translate("ModelManagerDialog", "Select Missing")
+        )
         self._select_missing.clicked.connect(self._select_missing_rows)
         buttons.addWidget(self._select_missing)
-        self._select_all = QPushButton("Select All")
+        self._select_all = QPushButton(
+            QCoreApplication.translate("ModelManagerDialog", "Select All")
+        )
         self._select_all.clicked.connect(lambda: self._set_all_rows(True))
         buttons.addWidget(self._select_all)
-        self._select_none = QPushButton("Select None")
+        self._select_none = QPushButton(
+            QCoreApplication.translate("ModelManagerDialog", "Select None")
+        )
         self._select_none.clicked.connect(lambda: self._set_all_rows(False))
         buttons.addWidget(self._select_none)
         buttons.addStretch(1)
-        self._remove = DangerButton("Remove Selected")
+        self._remove = DangerButton(
+            QCoreApplication.translate("ModelManagerDialog", "Remove Selected")
+        )
         self._remove.clicked.connect(self._remove_selected)
         buttons.addWidget(self._remove)
-        self._download = AccentButton("Download Selected")
+        self._download = AccentButton(
+            QCoreApplication.translate("ModelManagerDialog", "Download Selected")
+        )
         self._download.clicked.connect(self._download_selected)
         buttons.addWidget(self._download)
-        self._close = QPushButton("Close")
+        self._close = QPushButton(QCoreApplication.translate("ModelManagerDialog", "Close"))
         self._close.clicked.connect(self.accept)
         buttons.addWidget(self._close)
         root.addLayout(buttons)
@@ -508,8 +575,10 @@ class ModelManagerDialog(QDialog):
         row = self._status_by_key.get(key, {})
         if row and not bool(row.get("cached")) and not self._auto_download.isChecked():
             self._status.setText(
-                f"{self._tier.currentText()} is not downloaded. Download it first, "
-                "or enable automatic downloads."
+                QCoreApplication.translate(
+                    "ModelManagerDialog",
+                    "{currenttext} is not downloaded. Download it first, or enable automatic downloads.",
+                ).format(currenttext=self._tier.currentText())
             )
             self._refresh_tier()
             return
@@ -537,7 +606,10 @@ class ModelManagerDialog(QDialog):
             return
         auto_dl = self._auto_download.isChecked()
         model = combo.model()
-        labels = dict(_DETECTOR_TIERS)
+        labels = {
+            value: QCoreApplication.translate("ModelManagerDialog", text)
+            for value, text in _DETECTOR_TIERS
+        }
         combo.blockSignals(True)
         try:
             for i in range(combo.count()):
@@ -550,9 +622,15 @@ class ModelManagerDialog(QDialog):
                 elif cached:
                     suffix, enabled = "", True
                 elif auto_dl:
-                    suffix, enabled = "  (will download)", True
+                    suffix, enabled = (
+                        QCoreApplication.translate("ModelManagerDialog", "  (will download)"),
+                        True,
+                    )
                 else:
-                    suffix, enabled = "  (not downloaded)", False
+                    suffix, enabled = (
+                        QCoreApplication.translate("ModelManagerDialog", "  (not downloaded)"),
+                        False,
+                    )
                 combo.setItemText(i, labels.get(value, value) + suffix)
                 item = model.item(i) if hasattr(model, "item") else None
                 if item is not None:
@@ -577,7 +655,11 @@ class ModelManagerDialog(QDialog):
 
             model_rows = default_manager().app_model_statuses()
         except Exception as exc:  # noqa: BLE001
-            error = QLabel(f"Model inventory failed: {exc}")
+            error = QLabel(
+                QCoreApplication.translate(
+                    "ModelManagerDialog", "Model inventory failed: {exc}"
+                ).format(exc=exc)
+            )
             error.setWordWrap(True)
             self._list.addWidget(error)
             model_rows = []
@@ -610,7 +692,9 @@ class ModelManagerDialog(QDialog):
             self._list.addWidget(self._face_row)
         except Exception:  # noqa: BLE001
             log.debug("face pack status failed", exc_info=True)
-            self._add_empty_note("Face pack status unavailable.")
+            self._add_empty_note(
+                QCoreApplication.translate("ModelManagerDialog", "Face pack status unavailable.")
+            )
 
         model_bytes = sum(
             int(row.get("size_bytes") or 0) for row in downloaded if row.get("removable")
@@ -621,7 +705,10 @@ class ModelManagerDialog(QDialog):
             f"Face model files  {face_bytes / 2**20:.0f} MiB"
         )
         self._storage.setToolTip(
-            "Face files may be shared. Excludes compiled models, archives and ReID."
+            QCoreApplication.translate(
+                "ModelManagerDialog",
+                "Face files may be shared. Excludes compiled models, archives and ReID.",
+            )
         )
         self._add_section_label("Recover after crossings · managed by BoxMOT")
         external = []
@@ -711,14 +798,23 @@ class ModelManagerDialog(QDialog):
         self._download.setEnabled(has_missing and idle)
         self._remove.setEnabled(has_removable and idle)
         self._download.setToolTip(
-            "Download the selected models that aren't available yet."
+            QCoreApplication.translate(
+                "ModelManagerDialog", "Download the selected models that aren't available yet."
+            )
             if has_missing
-            else "Select a model that isn't downloaded yet to enable this."
+            else QCoreApplication.translate(
+                "ModelManagerDialog", "Select a model that isn't downloaded yet to enable this."
+            )
         )
         self._remove.setToolTip(
-            "Remove the selected downloaded models from the local cache."
+            QCoreApplication.translate(
+                "ModelManagerDialog", "Remove the selected downloaded models from the local cache."
+            )
             if has_removable
-            else "Select a downloaded model to enable this (included models can't be removed)."
+            else QCoreApplication.translate(
+                "ModelManagerDialog",
+                "Select a downloaded model to enable this (included models can't be removed).",
+            )
         )
 
     def _set_reminder_suppressed(self, checked: bool) -> None:
@@ -737,8 +833,12 @@ class ModelManagerDialog(QDialog):
         names = [self._rows[key].display_name for key in keys if key in self._rows]
         answer = QMessageBox.question(
             self,
-            "Remove Selected Models",
-            "Remove the selected AutoPTZ-managed model files from the local cache?\n\n"
+            QCoreApplication.translate("ModelManagerDialog", "Remove Selected Models"),
+            QCoreApplication.translate(
+                "ModelManagerDialog",
+                "Remove the selected AutoPTZ-managed model files from the local cache?",
+            )
+            + "\n\n"
             + "\n".join(_strip_html(name) for name in names[:6]),
         )
         if answer != QMessageBox.StandardButton.Yes:
@@ -750,14 +850,22 @@ class ModelManagerDialog(QDialog):
             return
         keys = self._selected_keys()
         if not keys:
-            QMessageBox.information(self, "No Models Selected", "Select at least one model first.")
+            QMessageBox.information(
+                self,
+                QCoreApplication.translate("ModelManagerDialog", "No Models Selected"),
+                QCoreApplication.translate(
+                    "ModelManagerDialog", "Select at least one model first."
+                ),
+            )
             return
         task = _ModelTask(action, keys, client=self._client)
         self._task = task
         task.progress.connect(self._on_progress)
         task.done.connect(self._on_done)
         self._set_busy(True)
-        self._status.setText("Starting model operation...")
+        self._status.setText(
+            QCoreApplication.translate("ModelManagerDialog", "Starting model operation...")
+        )
         threading.Thread(target=task.run, name=f"ui-model-{action}", daemon=True).start()
 
     def _download_face(self) -> None:
@@ -785,8 +893,14 @@ class ModelManagerDialog(QDialog):
         if action == "download_face":
             self._progress.setVisible(True)
             self._progress.setRange(0, 0)  # indeterminate — no byte progress
-            self._progress.setFormat("Downloading face recognition pack (~300 MB)…")
-        self._status.setText("Starting face pack operation...")
+            self._progress.setFormat(
+                QCoreApplication.translate(
+                    "ModelManagerDialog", "Downloading face recognition pack (~300 MB)…"
+                )
+            )
+        self._status.setText(
+            QCoreApplication.translate("ModelManagerDialog", "Starting face pack operation...")
+        )
         threading.Thread(target=task.run, name=f"ui-model-{action}", daemon=True).start()
 
     def _on_client_download_started(self, label: str) -> None:
@@ -834,21 +948,37 @@ class ModelManagerDialog(QDialog):
             detail = "\n".join(
                 f"- {row.get('name', 'Model')}: {row.get('error', 'failed')}" for row in failed[:6]
             )
-            self._status.setText("Some model operations failed.")
+            self._status.setText(
+                QCoreApplication.translate("ModelManagerDialog", "Some model operations failed.")
+            )
             QMessageBox.warning(
                 self,
-                "Model Operation Incomplete",
-                f"Some model operations failed.\n\n{detail}",
+                QCoreApplication.translate("ModelManagerDialog", "Model Operation Incomplete"),
+                QCoreApplication.translate(
+                    "ModelManagerDialog", "Some model operations failed.\n\n{detail}"
+                ).format(detail=detail),
             )
             return
         if action == "remove_face":
-            self._status.setText("Face recognition pack removed.")
+            self._status.setText(
+                QCoreApplication.translate("ModelManagerDialog", "Face recognition pack removed.")
+            )
         elif action == "download_face":
-            self._status.setText("Face recognition pack downloaded.")
+            self._status.setText(
+                QCoreApplication.translate(
+                    "ModelManagerDialog", "Face recognition pack downloaded."
+                )
+            )
         elif action == "remove":
-            self._status.setText(f"Removed {len(results)} cached model file(s).")
+            self._status.setText(
+                QCoreApplication.translate(
+                    "ModelManagerDialog", "Removed {len} cached model file(s)."
+                ).format(len=len(results))
+            )
         else:
-            self._status.setText("Selected models are cached.")
+            self._status.setText(
+                QCoreApplication.translate("ModelManagerDialog", "Selected models are cached.")
+            )
 
 
 def _strip_html(text: str) -> str:

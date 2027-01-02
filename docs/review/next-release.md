@@ -1,10 +1,10 @@
 # Desktop release check
 
-**2.3.0-rc1 · test builds only.** Review [PR #168](https://github.com/AutoPTZ/autoptz/pull/168) and the [build procedure](../building.md#ci-release) before publishing. The desktop installer does not install the separate Mac camera extension.
+**2.3.0-rc1 · release candidate for testing.** Review [PR #168](https://github.com/AutoPTZ/autoptz/pull/168) and the [build procedure](../building.md#ci-release) before a stable release. The desktop installer does not install the separate Mac camera extension.
 
 - Verify [Direct and Traditional VISCA IP](../live-cameras.md#choosing-motor-control) with compatible hardware. Exercise TCP and UDP, pan and zoom stops, preset recall, interrupted links and travel limits. The local socket replay measures traffic only.
 - Check old Direct profiles remain on TCP even with a saved Traditional UDP preference.
-- Review dependency alerts against the actual packaged dependencies before distribution.
+- Recheck [GitHub dependency alerts](https://github.com/AutoPTZ/autoptz/security/dependabot) before stable distribution. This candidate pins Pillow 13.0.0, certifi 2026.10.18 and msgpack 1.2.3. GitHub still lists [GHSA-rr9w-vmjp-9cg9](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9) for Pillow 13.0.0.
 
 ## Operator walkthrough
 

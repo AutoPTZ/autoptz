@@ -19,7 +19,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from PySide6.QtCore import QBuffer, QByteArray, QIODevice, Qt
+from PySide6.QtCore import QBuffer, QByteArray, QCoreApplication, QIODevice, Qt
 from PySide6.QtGui import QImage
 from PySide6.QtWidgets import (
     QDialog,
@@ -68,9 +68,12 @@ class PersonDetailDialog(QDialog):
         col.addWidget(self._title)
 
         hint = QLabel(
-            "Click a photo to make it the profile picture, or use its remove button. The "
-            "engine also gathers fresh shots automatically while the person is on "
-            "camera, so this gallery keeps improving on its own."
+            QCoreApplication.translate(
+                "PersonDetailDialog",
+                "Click a photo to make it the profile picture, or use its remove button. The "
+                "engine also gathers fresh shots automatically while the person is on "
+                "camera, so this gallery keeps improving on its own.",
+            )
         )
         hint.setWordWrap(True)
         hint.setStyleSheet(f"color: {T.CURRENT.muted}; font-size: 11px;")
@@ -87,12 +90,17 @@ class PersonDetailDialog(QDialog):
         col.addWidget(scroll, 1)
 
         controls = QHBoxLayout()
-        add = AccentButton("Add photo...")
-        add.setToolTip("Import an image file as a profile/gallery photo for this person.")
+        add = AccentButton(QCoreApplication.translate("PersonDetailDialog", "Add photo..."))
+        add.setToolTip(
+            QCoreApplication.translate(
+                "PersonDetailDialog",
+                "Import an image file as a profile/gallery photo for this person.",
+            )
+        )
         add.clicked.connect(self._add_photo)
         controls.addWidget(add)
         controls.addStretch(1)
-        close = QPushButton("Close")
+        close = QPushButton(QCoreApplication.translate("PersonDetailDialog", "Close"))
         close.clicked.connect(self.accept)
         controls.addWidget(close)
         col.addLayout(controls)
@@ -131,12 +139,20 @@ class PersonDetailDialog(QDialog):
 
     def _rebuild(self) -> None:
         name, profile, thumbs = self._snapshot()
-        self._title.setText(f"Photos — {name or 'this person'}  ·  {len(thumbs)}")
+        self._title.setText(
+            QCoreApplication.translate("PersonDetailDialog", "Photos — {name}  ·  {count}").format(
+                name=name or QCoreApplication.translate("PersonDetailDialog", "this person"),
+                count=len(thumbs),
+            )
+        )
         _clear(self._grid)
         if not thumbs:
             empty = QLabel(
-                "No photos yet. Add one, or let the engine capture some "
-                "while the person is on camera."
+                QCoreApplication.translate(
+                    "PersonDetailDialog",
+                    "No photos yet. Add one, or let the engine capture some "
+                    "while the person is on camera.",
+                )
             )
             empty.setWordWrap(True)
             empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -171,20 +187,27 @@ class PersonDetailDialog(QDialog):
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(6)
         if is_profile:
-            badge = QLabel("● Profile")
+            badge = QLabel(QCoreApplication.translate("PersonDetailDialog", "● Profile"))
             badge.setStyleSheet(f"color: {T.ACCENT_FALLBACK}; font-size: 11px; font-weight: 700;")
             row.addWidget(badge)
         else:
-            setp = QPushButton("Set profile")
+            setp = QPushButton(QCoreApplication.translate("PersonDetailDialog", "Set profile"))
             setp.setCursor(Qt.CursorShape.PointingHandCursor)
-            setp.setToolTip("Make this the profile picture")
+            setp.setToolTip(
+                QCoreApplication.translate("PersonDetailDialog", "Make this the profile picture")
+            )
             setp.clicked.connect(
                 lambda *_a, idx=index: self._client.setProfileThumbnail(self._identity_id, idx)
             )
             row.addWidget(setp)
         row.addStretch(1)
         # The single, consistent delete affordance (small icon, red on hover).
-        rm = IconButton("x", tip="Remove this photo", danger=True, size=24)
+        rm = IconButton(
+            "x",
+            tip=QCoreApplication.translate("PersonDetailDialog", "Remove this photo"),
+            danger=True,
+            size=24,
+        )
         rm.clicked.connect(
             lambda *_a, idx=index: self._client.removeIdentityPhoto(self._identity_id, idx)
         )
@@ -196,7 +219,12 @@ class PersonDetailDialog(QDialog):
 
     def _add_photo(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
-            self, "Add Photo", "", "Images (*.png *.jpg *.jpeg *.bmp *.webp)"
+            self,
+            QCoreApplication.translate("PersonDetailDialog", "Add Photo"),
+            "",
+            QCoreApplication.translate(
+                "PersonDetailDialog", "Images (*.png *.jpg *.jpeg *.bmp *.webp)"
+            ),
         )
         if not path:
             return

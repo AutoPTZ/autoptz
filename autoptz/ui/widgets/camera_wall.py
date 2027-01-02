@@ -13,7 +13,7 @@ import json
 import logging
 from typing import Any
 
-from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtCore import QT_TRANSLATE_NOOP, QCoreApplication, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
@@ -43,7 +43,7 @@ _TILE_ASPECT = 16.0 / 9.0
 # cells just stay blank, which is what makes the wall read simply.  (No "stacked"
 # single-column option — a vertical column of 16:9 tiles is never what you want.)
 _LAYOUT_PRESETS: list[tuple[str, str]] = [
-    ("Auto", "auto"),
+    (QT_TRANSLATE_NOOP("CameraWall", "Auto"), "auto"),
     ("2×2", "2x2"),
     ("3×2", "3x2"),
     ("2×3", "2x3"),
@@ -71,7 +71,7 @@ class _EmptyCameraSlot(QWidget):
         self.setObjectName("emptyCameraSlot")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._label = QLabel("+ Add camera", self)
+        self._label = QLabel(QCoreApplication.translate("_EmptyCameraSlot", "+ Add camera"), self)
         self._label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         self.restyle()
@@ -161,7 +161,12 @@ class CameraWall(QWidget):
         )
         self._insert_line.hide()
 
-        self._empty = QLabel("No cameras\n\nAdd a source from the Cameras menu.", content)
+        self._empty = QLabel(
+            QCoreApplication.translate(
+                "CameraWall", "No cameras\n\nAdd a source from the Cameras menu."
+            ),
+            content,
+        )
         self._empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._empty.setStyleSheet(f"color: {T.CURRENT.subtext};")
         self._stack.addWidget(self._empty)
@@ -189,22 +194,25 @@ class CameraWall(QWidget):
         row.setContentsMargins(10, 6, 10, 6)
         row.setSpacing(8)
 
-        title = QLabel("Cameras")
+        title = QLabel(QCoreApplication.translate("CameraWall", "Cameras"))
         title.setStyleSheet("font-weight: 700;")
         row.addWidget(title)
         row.addStretch(1)
 
-        cols_lab = QLabel("Layout")
+        cols_lab = QLabel(QCoreApplication.translate("CameraWall", "Layout"))
         self._sub_labels.append(cols_lab)
         row.addWidget(cols_lab)
         self._cols_combo = QComboBox()
         for label, key in _LAYOUT_PRESETS:
-            self._cols_combo.addItem(label, key)
+            self._cols_combo.addItem(QCoreApplication.translate("CameraWall", label), key)
         idx = self._cols_combo.findData(self._layout)
         self._cols_combo.setCurrentIndex(idx if idx >= 0 else 0)
         self._cols_combo.setToolTip(
-            "Arrange the camera tiles: Auto balances the grid so every tile stays "
-            "close to 16:9; 2×2 / 3×2 / 2×3 / 3×3 are fixed grids."
+            QCoreApplication.translate(
+                "CameraWall",
+                "Arrange the camera tiles: Auto balances the grid so every tile stays "
+                "close to 16:9; 2×2 / 3×2 / 2×3 / 3×3 are fixed grids.",
+            )
         )
         self._cols_combo.currentIndexChanged.connect(self._on_layout_changed)
         row.addWidget(self._cols_combo)
@@ -554,11 +562,18 @@ class CameraWall(QWidget):
         # Size the dialog to the current name so long names aren't cramped into a
         # tiny fixed field (clamped so it never gets absurdly wide or too narrow).
         dlg = QInputDialog(self)
-        dlg.setWindowTitle("Rename Camera")
-        dlg.setLabelText("Name:")
+        dlg.setWindowTitle(QCoreApplication.translate("CameraWall", "Rename Camera"))
+        dlg.setLabelText(QCoreApplication.translate("CameraWall", "Name:"))
         dlg.setTextValue(current)
         fm = dlg.fontMetrics()
-        width = min(680, max(320, fm.horizontalAdvance(current or "Camera") + T.fs(150)))
+        width = min(
+            680,
+            max(
+                320,
+                fm.horizontalAdvance(current or QCoreApplication.translate("CameraWall", "Camera"))
+                + T.fs(150),
+            ),
+        )
         dlg.resize(width, dlg.sizeHint().height())
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return

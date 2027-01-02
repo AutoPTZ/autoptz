@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from PySide6.QtCore import QSize
+from PySide6.QtCore import QCoreApplication, QSize
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QButtonGroup,
@@ -83,7 +83,11 @@ class RegisterPersonDialog(QDialog):
         self._client = client
         self._identity_id = identity_id
         self._register = register
-        self.setWindowTitle("Register Person" if register else "Change Photo")
+        self.setWindowTitle(
+            QCoreApplication.translate("RegisterPersonDialog", "Register Person")
+            if register
+            else QCoreApplication.translate("RegisterPersonDialog", "Change Photo")
+        )
         self.setModal(True)
 
         col = QVBoxLayout(self)
@@ -91,21 +95,33 @@ class RegisterPersonDialog(QDialog):
         col.setSpacing(12)
 
         col.addWidget(
-            QLabel("Choose a profile photo" + (" and name this person:" if register else ":"))
+            QLabel(
+                QCoreApplication.translate(
+                    "RegisterPersonDialog", "Choose a profile photo and name this person:"
+                )
+                if register
+                else QCoreApplication.translate("RegisterPersonDialog", "Choose a profile photo:")
+            )
         )
         self._strip = _PhotoStrip(photo_uris, name)
         col.addWidget(self._strip)
 
         self._name = QLineEdit(name)
         if register:
-            self._name.setPlaceholderText("Name…")
+            self._name.setPlaceholderText(
+                QCoreApplication.translate("RegisterPersonDialog", "Name…")
+            )
             col.addWidget(self._name)
 
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Cancel | QDialogButtonBox.StandardButton.Ok
         )
         ok = buttons.button(QDialogButtonBox.StandardButton.Ok)
-        ok.setText("Register" if register else "Set Photo")
+        ok.setText(
+            QCoreApplication.translate("RegisterPersonDialog", "Register")
+            if register
+            else QCoreApplication.translate("RegisterPersonDialog", "Set Photo")
+        )
         ok.setProperty("accent", True)
         # Reasonable, consistent button sizing (not stretched, not cramped).
         ok.setMinimumWidth(96)

@@ -6,11 +6,24 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## 2.3.0-rc1 (candidate)
 
+**Since 2.2.0**, this release changes how cameras share inference, how the motor follows a person and how each shot gets to other apps.
+
+### Tracking and performance
+
+- Camera capture, shared inference, appearance updates, previews and output delivery run on separate schedules. Slow destinations can skip stale pending frames. Camera Info reports output writes separately from preview FPS.
+- Motor follow starts disarmed. The controller accounts for pending motion, filters abrupt target jumps and waits for sustained tilt before correcting. A clipped head can trigger an upward correction.
+- Face matching checks which body owns a face. The quality governor changes detection cadence less often when load fluctuates.
+- Apple Silicon uses an updated ONNX Runtime for CPU inference memory growth. Long-session resident memory still needs investigation. See [measurements and limitations](docs/research/live-hardware.md).
+
+### Camera setup and framing
+
 - Direct VISCA IP supports TCP and UDP with independent transport preferences. Traditional VISCA IP remains available for compatibility and position feedback.
 - The shot guide and movement zones are separate. Single-person shots support horizontal placement and headroom. Lower-body recovery checks repeated pose evidence.
 - Manual release workflows build installers without publishing. Mac bundle versions follow the app version.
 
-### Added
+### Outputs and language
+
+- [Brazilian Portuguese interface and documentation](README.pt-BR.md) from [#167](https://github.com/AutoPTZ/autoptz/pull/167). Choose **View → Language** and restart. Some newer hints and engine messages still appear in English.
 
 - Hybrid framing combines motor movement and a digital crop. Auto Crop is the new name for Center Stage. Both use one preview per camera.
 - Local browser links per camera and a side-by-side framing replay. OBS is optional. See the [live camera guide](docs/live-cameras.md).
@@ -18,12 +31,16 @@ follow [Semantic Versioning](https://semver.org/).
 - VISCA over UDP from [#156](https://github.com/AutoPTZ/autoptz/pull/156). Existing VISCA over IP connections keep TCP by default.
 - People can pause new face suggestions without disabling recognition of saved people.
 
-### Changed
+### Controls
+
+- PTZ connection suggests a control method for the current input and explains TCP and UDP. Auto shows the selected backend. [Compare connections](docs/live-cameras.md#choosing-motor-control) with the same video feed.
 
 - Tracking, overlays and output monitoring come first. Sliders show the framing guide during adjustment. Manual PTZ is conditional on the motor backend.
 - New fixed Mac camera profiles start in Auto Crop. Existing profiles keep their settings.
 
 ### Fixed
+
+- On macOS, network cameras can start without local camera permission. Updated SciPy for startup compatibility. Updated Pillow, certifi and msgpack.
 
 - Raw VISCA now separates motion acknowledgments from position replies. Missing feedback no longer disconnects the raw socket on timeout. Automated movement with configured travel limits pauses when feedback is missing and checks physical directions after inversion.
 

@@ -360,9 +360,11 @@ def test_visca_udp_transport_persists_via_push(qtapp, tmp_path):
     panel._ptz_only.click()
     panel._backend.setCurrentIndex(panel._backend.findData("visca_ip"))
     assert not panel._protocol_row.isHidden()
+    assert "start with TCP" in panel._motor_advice.text()
     panel._ptz_address.setText("192.0.2.20:52381")
     panel._visca_transport.setCurrentText("UDP")
     panel._push()
+    assert "unconfirmed" in panel._motor_advice.text()
     assert client.getCameraConfig(cid)["ptz"]["visca_transport"] == "udp"
     panel.set_camera(cid)
     assert panel._visca_transport.currentData() == "udp"
@@ -498,3 +500,28 @@ def test_pose_reason_preserves_choice(qtapp, tmp_path, monkeypatch):
     panel._update_effective_detection()
     assert panel._ignore_arms.isEnabled() and panel._ignore_arms.isChecked()
     panel.deleteLater()
+
+
+def test_portuguese_hybrid_saves_protocol_ids(qtapp, tmp_path):
+    from PySide6.QtCore import QTranslator
+
+    from autoptz.ui import i18n
+
+    translator = QTranslator()
+    assert translator.load(str(i18n.catalogue_path("pt_BR")))
+    qtapp.installTranslator(translator)
+    try:
+        client, cid, panel = _panel_with_camera(tmp_path)
+        panel.set_camera(cid)
+        assert panel._hybrid.text() == "Híbrido"
+        panel._backend.setCurrentIndex(panel._backend.findData("visca_direct"))
+        panel._visca_transport.setCurrentText("UDP")
+        panel._hybrid.click()
+        panel._push()
+        panel.set_camera(cid)
+        assert panel._backend.currentData() == "visca_direct"
+        assert panel._visca_transport.currentData() == "udp"
+        assert client.getCameraConfig(cid)["ptz"]["hybrid_framing"]
+        panel.deleteLater()
+    finally:
+        qtapp.removeTranslator(translator)

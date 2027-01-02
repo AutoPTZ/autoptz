@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from PySide6.QtCore import QSize, Qt, QTimer
+from PySide6.QtCore import QT_TRANSLATE_NOOP, QCoreApplication, QSize, Qt, QTimer
 from PySide6.QtWidgets import (
     QCheckBox,
     QFrame,
@@ -48,28 +48,43 @@ _STATE_LABEL = {
 _FEATURE_TOGGLES = (
     (
         "detection",
-        "Find people",
-        "Draw person boxes and locate people for tracking. Choose a detector in Manage Models.",
+        QT_TRANSLATE_NOOP("ServicesPanel", "Find people"),
+        QT_TRANSLATE_NOOP(
+            "ServicesPanel",
+            "Draw person boxes and locate people for tracking. Choose a detector in Manage Models.",
+        ),
     ),
     (
         "tracking",
-        "Follow a person",
-        "Keep a local ID between scans. Click a person on the video and start tracking to follow them.",
+        QT_TRANSLATE_NOOP("ServicesPanel", "Follow a person"),
+        QT_TRANSLATE_NOOP(
+            "ServicesPanel",
+            "Keep a local ID between scans. Click a person on the video and start tracking to follow them.",
+        ),
     ),
     (
         "pose",
-        "Body framing",
-        "Estimate joints for steadier crop and motor aim. Ignore raised arms needs this. Without pose the camera uses the person box.",
+        QT_TRANSLATE_NOOP("ServicesPanel", "Body framing"),
+        QT_TRANSLATE_NOOP(
+            "ServicesPanel",
+            "Estimate joints for steadier crop and motor aim. Ignore raised arms needs this. Without pose the camera uses the person box.",
+        ),
     ),
     (
         "face_recognition",
-        "Recognize faces",
-        "Match people to saved names. Face framing works without this. Double-click a person to add a name.",
+        QT_TRANSLATE_NOOP("ServicesPanel", "Recognize faces"),
+        QT_TRANSLATE_NOOP(
+            "ServicesPanel",
+            "Match people to saved names. Face framing works without this. Double-click a person to add a name.",
+        ),
     ),
     (
         "reid",
-        "Recover after crossings",
-        "Compare body appearance after someone disappears. Requires Stable target mode and BoxMOT body matching (ReID).",
+        QT_TRANSLATE_NOOP("ServicesPanel", "Recover after crossings"),
+        QT_TRANSLATE_NOOP(
+            "ServicesPanel",
+            "Compare body appearance after someone disappears. Requires Stable target mode and BoxMOT body matching (ReID).",
+        ),
     ),
 )
 
@@ -77,10 +92,10 @@ _FEATURE_TOGGLES = (
 # now lives in the Model Manager dialog; the Services panel only shows the active
 # tier read-only, so it just needs the label lookup.
 _DETECTOR_TIER_LABELS = {
-    "auto": "Auto",
-    "fast": "Fast",
-    "balanced": "Balanced",
-    "medium": "Accurate",
+    "auto": QT_TRANSLATE_NOOP("ServicesPanel", "Auto"),
+    "fast": QT_TRANSLATE_NOOP("ServicesPanel", "Fast"),
+    "balanced": QT_TRANSLATE_NOOP("ServicesPanel", "Balanced"),
+    "medium": QT_TRANSLATE_NOOP("ServicesPanel", "Accurate"),
 }
 
 
@@ -145,13 +160,15 @@ class ServicesPanel(QWidget):
         # width small enough that a narrow dock never clips/h-scrolls content)
         head = QHBoxLayout()
         head.setSpacing(6)
-        title = QLabel("Engine · all cameras")
+        title = QLabel(QCoreApplication.translate("ServicesPanel", "Engine · all cameras"))
         title.setStyleSheet("font-weight: 700;")
         head.addWidget(title)
         head.addWidget(
             HelpBadge(
-                "All processing runs in the desktop app. Use Start, Stop or Restart to "
-                "control the tracking engine."
+                QCoreApplication.translate(
+                    "ServicesPanel",
+                    "All processing runs in the desktop app. Use Start, Stop or Restart to control the tracking engine.",
+                )
             )
         )
         head.addStretch(1)
@@ -159,11 +176,11 @@ class ServicesPanel(QWidget):
 
         controls = QHBoxLayout()
         controls.setSpacing(6)
-        self._start = QPushButton("Start")
+        self._start = QPushButton(QCoreApplication.translate("ServicesPanel", "Start"))
         self._start.clicked.connect(client.userStartEngine)
-        self._stop = QPushButton("Stop")
+        self._stop = QPushButton(QCoreApplication.translate("ServicesPanel", "Stop"))
         self._stop.clicked.connect(client.userStopEngine)
-        self._restart = QPushButton("Restart")
+        self._restart = QPushButton(QCoreApplication.translate("ServicesPanel", "Restart"))
         self._restart.clicked.connect(client.restartEngine)
         for b in (self._start, self._stop, self._restart):
             # min-height (not fixed) so vertical padding/descenders aren't clipped.
@@ -171,7 +188,11 @@ class ServicesPanel(QWidget):
             controls.addWidget(b)
         controls.addStretch(1)
         root.addLayout(controls)
-        guide = QLabel("Start once for all cameras. Each camera keeps its own target.")
+        guide = QLabel(
+            QCoreApplication.translate(
+                "ServicesPanel", "Start once for all cameras. Each camera keeps its own target."
+            )
+        )
         guide.setWordWrap(True)
         root.addWidget(guide)
 
@@ -179,15 +200,25 @@ class ServicesPanel(QWidget):
         root.addWidget(hline())
         mod_head = QHBoxLayout()
         mod_head.setSpacing(6)
-        mod_head.addWidget(section_label("Tracking essentials"))
+        mod_head.addWidget(
+            section_label(QCoreApplication.translate("ServicesPanel", "Tracking essentials"))
+        )
         mod_head.addStretch(1)
-        self._enable_all = QPushButton("Enable all")
-        self._enable_all.setToolTip("Re-enable every module (clears your disabled choices).")
+        self._enable_all = QPushButton(QCoreApplication.translate("ServicesPanel", "Enable all"))
+        self._enable_all.setToolTip(
+            QCoreApplication.translate(
+                "ServicesPanel", "Re-enable every module (clears your disabled choices)."
+            )
+        )
         self._enable_all.setMinimumHeight(22)
         self._enable_all.clicked.connect(lambda: _safe(self._client.resetFeatureOverrides, None))
         mod_head.addWidget(self._enable_all)
         root.addLayout(mod_head)
-        self._hint = QLabel("Both switches are needed to follow a person.")
+        self._hint = QLabel(
+            QCoreApplication.translate(
+                "ServicesPanel", "Both switches are needed to follow a person."
+            )
+        )
         self._hint.setWordWrap(True)
         root.addWidget(self._hint)
 
@@ -198,12 +229,19 @@ class ServicesPanel(QWidget):
             row.setSpacing(6)
             if key == "pose":
                 root.addWidget(hline())
-                root.addWidget(section_label("Optional features"))
+                root.addWidget(
+                    section_label(QCoreApplication.translate("ServicesPanel", "Optional features"))
+                )
                 note = QLabel(
-                    "Body framing steadies the shot. Face recognition identifies people. Recovery helps keep the same person selected."
+                    QCoreApplication.translate(
+                        "ServicesPanel",
+                        "Body framing steadies the shot. Face recognition identifies people. Recovery helps keep the same person selected.",
+                    )
                 )
                 note.setWordWrap(True)
                 root.addWidget(note)
+            label = QCoreApplication.translate("ServicesPanel", label)
+            tip = QCoreApplication.translate("ServicesPanel", tip)
             box = QCheckBox(label)
             box.setToolTip(tip)
             box.toggled.connect(lambda checked, k=key: self._on_feature_toggled(k, checked))
@@ -226,7 +264,7 @@ class ServicesPanel(QWidget):
 
         # ── models (compact summary; full controls live in Manage Models) ────────
         root.addWidget(hline())
-        root.addWidget(section_label("Models"))
+        root.addWidget(section_label(QCoreApplication.translate("ServicesPanel", "Models")))
         self._tier_label = QLabel()
         self._tier_label.setWordWrap(True)
         root.addWidget(self._tier_label)
@@ -236,10 +274,14 @@ class ServicesPanel(QWidget):
         root.addWidget(self._model_summary)
         model_row = QHBoxLayout()
         model_row.setSpacing(6)
-        self._manage_models = QPushButton("Manage Models...")
+        self._manage_models = QPushButton(
+            QCoreApplication.translate("ServicesPanel", "Manage Models...")
+        )
         self._manage_models.setToolTip(
-            "Open the model setup window: pick the detector tier, see cache status, "
-            "and download or remove detector, pose and face models."
+            QCoreApplication.translate(
+                "ServicesPanel",
+                "Open the model setup window: pick the detector tier, see cache status, and download or remove detector, pose and face models.",
+            )
         )
         self._manage_models.clicked.connect(self._open_model_manager)
         model_row.addWidget(self._manage_models)
@@ -250,7 +292,7 @@ class ServicesPanel(QWidget):
         _connect(client, "detectorModelTierChanged", self._refresh_detector_tier)
 
         root.addWidget(hline())
-        root.addWidget(section_label("Live status"))
+        root.addWidget(section_label(QCoreApplication.translate("ServicesPanel", "Live status")))
         self._list = QVBoxLayout()
         self._list.setSpacing(0)
         root.addLayout(self._list)
@@ -332,7 +374,9 @@ class ServicesPanel(QWidget):
                 f"<span style='color:{T.CURRENT.subtext}'>{r.get('detail', '')}</span>"
             )
             name.setWordWrap(True)
-            pill.setText(_STATE_LABEL.get(state, state.upper()))
+            pill.setText(
+                QCoreApplication.translate("ServicesPanel", _STATE_LABEL.get(state, state.upper()))
+            )
             pill.setStyleSheet(
                 f"color: {color}; border: 1px solid {color}; border-radius: 9px;"
                 f"padding: 1px 8px; font-size: 9px; font-weight: 700;"
@@ -456,7 +500,10 @@ class ServicesPanel(QWidget):
             caption.hide()
             if not available:
                 if needs_detector and not detector_ok:
-                    reason = "Requires the detector model — open Manage Models to download it."
+                    reason = QCoreApplication.translate(
+                        "ServicesPanel",
+                        "Requires the detector model — open Manage Models to download it.",
+                    )
                 elif component is not None:
                     reason = (
                         "Install BoxMOT and its body matching weights."
@@ -469,19 +516,29 @@ class ServicesPanel(QWidget):
                 caption.show()
                 box.setToolTip(f"{self._feature_tips.get(feature, '')}\n\n{reason}")
                 if pill is not None:
-                    self._set_feature_pill(pill, "UNAVAILABLE", T.WARNING)
+                    self._set_feature_pill(
+                        pill, QCoreApplication.translate("ServicesPanel", "UNAVAILABLE"), T.WARNING
+                    )
                 continue
             if needs_detector and not detector_on and box.isChecked():
-                box.setToolTip("Turn on Find people to use this service.")
+                box.setToolTip(
+                    QCoreApplication.translate(
+                        "ServicesPanel", "Turn on Find people to use this service."
+                    )
+                )
                 if pill is not None:
                     self._set_feature_pill(pill, "WAITING", T.WARNING)
                 continue
             box.setToolTip(self._feature_tips.get(feature, ""))
             if pill is not None:
                 if box.isChecked():
-                    self._set_feature_pill(pill, "ON", T.TRACKING)
+                    self._set_feature_pill(
+                        pill, QCoreApplication.translate("ServicesPanel", "ON"), T.TRACKING
+                    )
                 else:
-                    self._set_feature_pill(pill, "OFF", T.CURRENT.muted)
+                    self._set_feature_pill(
+                        pill, QCoreApplication.translate("ServicesPanel", "OFF"), T.CURRENT.muted
+                    )
 
     def _open_model_manager(self) -> None:
         from autoptz.ui.widgets.dialogs.model_manager import ModelManagerDialog
