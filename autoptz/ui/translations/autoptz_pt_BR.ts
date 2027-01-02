@@ -102,12 +102,12 @@
 <context>
     <name>App</name>
     <message>
-        <source>Camera access is {reason}. Grant access in System Settings &gt; Privacy &amp; Security &gt; Camera, then restart AutoPTZ.</source>
-        <translation>O acesso à câmera está {reason}. Conceda o acesso em Ajustes do Sistema &gt; Privacidade e Segurança &gt; Câmera e reinicie o AutoPTZ.</translation>
+        <source>Camera access is {reason}, so USB cameras will show no signal. NDI/RTSP/ONVIF cameras are unaffected. Grant access in System Settings &gt; Privacy &amp; Security &gt; Camera, then restart AutoPTZ.</source>
+        <translation>O acesso à câmera está {reason}. As câmeras USB ficarão sem sinal. As câmeras NDI/RTSP/ONVIF continuarão funcionando. Conceda acesso em Ajustes do Sistema &gt; Privacidade e Segurança &gt; Câmera e reinicie o AutoPTZ.</translation>
     </message>
     <message>
-        <source>Camera access is unavailable when running AutoPTZ from source: the Python interpreter can&apos;t request camera permission directly. Grant camera access to the terminal app you launched it from (System Settings &gt; Privacy &amp; Security &gt; Camera), or use the packaged AutoPTZ app, then restart.</source>
-        <translation>O acesso à câmera não está disponível ao executar o AutoPTZ a partir do código-fonte: o interpretador Python não consegue solicitar a permissão da câmera diretamente. Conceda acesso à câmera ao aplicativo de terminal usado para iniciá-lo (Ajustes do Sistema &gt; Privacidade e Segurança &gt; Câmera) ou use o aplicativo AutoPTZ empacotado e reinicie.</translation>
+        <source>When running AutoPTZ from source without camera access, USB cameras will show no signal. NDI/RTSP/ONVIF cameras are unaffected. Grant camera access to the terminal in System Settings &gt; Privacy &amp; Security &gt; Camera or use the packaged app, then restart AutoPTZ.</source>
+        <translation>Ao executar o AutoPTZ a partir do código-fonte sem permissão de acesso à câmera, as câmeras USB ficarão sem sinal. As câmeras NDI/RTSP/ONVIF continuarão funcionando. Conceda acesso ao terminal em Ajustes do Sistema &gt; Privacidade e Segurança &gt; Câmera ou use o aplicativo empacotado e reinicie o AutoPTZ.</translation>
     </message>
     <message>
         <source>Preparing engine...</source>
