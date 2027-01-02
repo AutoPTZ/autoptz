@@ -117,7 +117,7 @@ variables → Actions). Release CI requires all of them:
 
 #### macOS architectures in CI
 
-The release workflow builds arm64 on `macos-14` and x86_64 on `macos-26-intel`.
+The release workflow builds arm64 on `macos-26` and x86_64 on `macos-26-intel`.
 They intentionally stay separate because a universal2 PyInstaller bundle would
 require every bundled native dependency (`onnxruntime`, OpenCV, PySide/Qt, Python
 extensions, etc.) to be universal too. Both macOS artifacts gate the main

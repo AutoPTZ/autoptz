@@ -28,7 +28,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-14          # Apple Silicon (arm64)
+          - os: macos-26          # Apple Silicon (arm64)
             python-version: "3.12"
           - os: windows-latest    # x64
             python-version: "3.12"
@@ -53,6 +53,10 @@ jobs:
             libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
             libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 \
             x11-utils
+
+      - name: Build and test the unsigned universal webcam companion
+        if: runner.os == 'macOS'
+        run: bash packaging/macos-camera/build.sh
 
       - name: Install dependencies
         run: python tools/install.py --ci --dev --editable
