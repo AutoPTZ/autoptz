@@ -721,8 +721,8 @@ class PropertiesPanel(QWidget):
         for label, value in (
             ("Auto", "auto"),
             ("USB · VISCA serial", "visca_usb"),
-            ("VISCA over IP · TCP / UDP", "visca_ip"),
-            ("VISCA over IP · Direct TCP", "visca_direct"),
+            ("VISCA IP · Direct", "visca_direct"),
+            ("VISCA IP · Traditional", "visca_ip"),
             ("NDI PTZ", "ndi"),
             ("ONVIF", "onvif"),
         ):
@@ -740,6 +740,7 @@ class PropertiesPanel(QWidget):
         self._addr_tip = HelpBadge("")
         self._addr_row = _with_chip(self._endpoint, self._addr_tip)
         mf.addRow(self._addr_label, self._addr_row)
+        self._protocols = {"visca_ip": "tcp", "visca_direct": "tcp"}
         self._visca_transport = QComboBox()
         for name in ("TCP", "UDP"):
             self._visca_transport.addItem(name, name.lower())
@@ -1692,7 +1693,13 @@ class PropertiesPanel(QWidget):
             self._endpoint.load(
                 self._backend.currentData(), pz.get("address") or "", src.get("address", "")
             )
-            _set_combo_data(self._visca_transport, pz.get("visca_transport", "tcp"))
+            self._protocols = {
+                "visca_ip": pz.get("visca_transport", "tcp"),
+                "visca_direct": pz.get("direct_transport", "tcp"),
+            }
+            _set_combo_data(
+                self._visca_transport, self._protocols.get(self._backend.currentData(), "tcp")
+            )
             self._ptz_baud.setCurrentText(str(pz.get("baud", 9600)))
             self._auto_zoom.setChecked(bool(pz.get("auto_zoom", False)))
             self._on_center_stage_toggled()
@@ -1843,9 +1850,17 @@ class PropertiesPanel(QWidget):
         self._backend.setEnabled(motor)
         mode = self._backend.currentData()
         if not self._loading:
+            previous = self._endpoint.mode
+            if previous != mode:
+                if previous in self._protocols:
+                    self._protocols[previous] = self._visca_transport.currentData()
+                with QSignalBlocker(self._visca_transport):
+                    _set_combo_data(self._visca_transport, self._protocols.get(mode, "tcp"))
             self._endpoint.switch(mode)
         usb = mode == "visca_usb"
-        self._connection_form.setRowVisible(self._protocol_row, mode == "visca_ip")
+        self._connection_form.setRowVisible(
+            self._protocol_row, mode in ("visca_ip", "visca_direct")
+        )
         self._addr_label.setText("Serial port" if usb else "Address")
         tip = (
             "Select the camera's USB serial adapter or enter its port. A webcam cable alone may only carry video."
@@ -2004,7 +2019,7 @@ class PropertiesPanel(QWidget):
         limits = self._cfg.get("ptz", {}).get("soft_limits")
         self._network_hint.setVisible(mode != "visca_usb" and (mode != "auto" or source != "usb"))
         self._motor_advice.setText(
-            "Direct TCP cannot enforce travel limits. Choose standard VISCA over IP with position feedback."
+            "Direct cannot enforce travel limits. Choose VISCA IP · Traditional with position feedback."
             if mode == "visca_direct" and limits is not None
             else motor_advice(mode, source, udp)
         )
@@ -2014,7 +2029,7 @@ class PropertiesPanel(QWidget):
         if linked and getattr(tel.ptz, "limits_waiting", False):
             message = "Auto movement paused. Travel limits need a camera that reports position."
         elif linked and getattr(tel.ptz, "network_transport", "") == "udp":
-            message = "UDP ready · camera response unverified"
+            message = f"{transport_label(mode, tel, 'udp')} · camera response unverified"
         elif linked:
             message = f"Connected · {transport_label(mode, tel)}"
         else:
@@ -2124,7 +2139,10 @@ class PropertiesPanel(QWidget):
             import secrets
 
             pz["browser_key"] = secrets.token_hex(16)
-        pz["visca_transport"] = self._visca_transport.currentData() or "tcp"
+        if motor in self._protocols:
+            self._protocols[motor] = self._visca_transport.currentData() or "tcp"
+        pz["visca_transport"] = self._protocols["visca_ip"]
+        pz["direct_transport"] = self._protocols["visca_direct"]
         cfg["ptz"]["address"] = self._ptz_address.text().strip() or None
         try:
             cfg["ptz"]["baud"] = int(str(self._ptz_baud.currentText()).strip())

@@ -2,7 +2,7 @@
 
 Supports two wire formats:
   ``"sony"`` — 8-byte header per Sony/Panasonic VISCA-over-IP spec (port 52381).
-  ``"raw"``  — plain VISCA bytes over TCP; works with PTZOptics, BirdDog, Lumens.
+  ``"raw"``  — plain VISCA bytes over TCP or one command per UDP datagram.
 
 Preset memory, zoom, and pan/tilt all use standard VISCA serial commands wrapped
 in the chosen transport framing.  Position inquiry (InqPanTiltPos) is issued on
@@ -86,7 +86,7 @@ class ViscaIPBackend(PTZBackend):
         self._host = host
         self._port = port
         self._timeout = timeout
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self._seq = 0  # VISCA-over-IP sequence counter (Sony mode)
         self._policy = ReconnectPolicy()
         self._connected: bool = False
@@ -342,12 +342,18 @@ def _clamp(x: float, lo: float, hi: float) -> float:
 
 
 class DirectViscaBackend(ViscaIPBackend):
-    """Raw VISCA TCP on 5678. Drain acknowledgements without waiting for replies."""
+    """Raw IP control for continuous tracking without position polling.
+
+    Compare encoded speed steps, not floating point input. Send changes
+    immediately, refresh unchanged TCP channels on the next update after
+    150 ms and never drop a moving UDP update. No timer or command queue.
+    """
 
     transport = "visca_direct"
 
-    def __init__(self, host: str, port: int = 5678) -> None:
-        super().__init__(host, port, mode="raw", timeout=0.12)
+    def __init__(self, host: str, port: int = 5678, *, transport: str = "tcp") -> None:
+        self._sent: dict[int, tuple[bytes, float]] = {}
+        super().__init__(host, port, mode="raw", timeout=0.12, transport=transport)
         self.caps = PTZCaps(
             continuous_pan_tilt=True,
             continuous_zoom=True,
@@ -357,3 +363,41 @@ class DirectViscaBackend(ViscaIPBackend):
 
     def get_position(self) -> None:
         return None
+
+    def _close_sock(self) -> None:
+        self._sent.clear()
+        super()._close_sock()
+
+    def _send(self, visca_cmd: bytes) -> None:
+        # Home, OSD and presets invalidate both channel estimates.
+        with self._lock:
+            self._sent.clear()
+            super()._send(visca_cmd)
+
+    def stop(self) -> None:
+        with self._lock:
+            self._sent.clear()
+            # UDP has no delivery acknowledgement. Repeat both halt packets.
+            for _ in range(2 if self.network_transport == "udp" else 1):
+                super()._send(visca_stop_cmd())
+                super()._send(visca_zoom_stop_cmd())
+
+    def move_velocity(self, pan: float, tilt: float, zoom: float = 0.0) -> None:
+        commands = (visca_pantilt_cmd(pan, tilt), visca_zoom_cmd(zoom))
+        stops = (visca_stop_cmd(), visca_zoom_stop_cmd())
+        if commands == stops:
+            self.stop()
+            return
+        with self._lock:
+            now = time.monotonic()
+            udp = self.network_transport == "udp"
+            for channel, cmd in enumerate(commands):
+                previous, at = self._sent.get(channel, (b"", 0.0))
+                idle = cmd == stops[channel]
+                if cmd == previous and now - at < 0.15 and (idle or not udp):
+                    continue
+                super()._send(cmd)
+                if udp and idle and previous != cmd:
+                    super()._send(cmd)
+                if self._sock is not None:
+                    self._sent[channel] = (cmd, now)

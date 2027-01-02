@@ -6,8 +6,6 @@ from typing import Any
 
 _TRANSPORT = {
     "digital": "Auto Crop",
-    "visca_direct": "VISCA IP · Direct TCP",
-    "visca_ip": "VISCA over TCP",
     "visca_usb": "VISCA serial",
     "ndi": "NDI PTZ",
     "onvif": "ONVIF",
@@ -16,17 +14,19 @@ _TRANSPORT = {
 
 
 def transport_label(configured: str, telemetry: Any, network: str = "tcp") -> str:
-    requested = _TRANSPORT.get(configured, configured)
-    if configured == "visca_ip" and network == "udp":
-        requested = "VISCA over UDP"
+    def describe(mode: str, protocol: str) -> str:
+        if mode in ("visca_ip", "visca_direct"):
+            profile = "Direct" if mode == "visca_direct" else "Traditional"
+            return f"VISCA IP · {profile} {'UDP' if protocol == 'udp' else 'TCP'}"
+        return _TRANSPORT.get(mode, mode)
+
+    requested = describe(configured, network)
     if telemetry is None:
         return f"{requested} · waiting for video"
     current = str(getattr(getattr(telemetry, "ptz", None), "backend", "") or "")
     if not current or current == "auto":
         return f"{requested} · no active control"
-    name = _TRANSPORT.get(current, current)
-    if current == "visca_ip" and getattr(telemetry.ptz, "network_transport", "") == "udp":
-        name = "VISCA over UDP"
+    name = describe(current, getattr(telemetry.ptz, "network_transport", ""))
     label = name if configured == current else f"{requested} → {name}"
     if getattr(telemetry.ptz, "limits_waiting", False):
         return label + " · paused for position feedback"
@@ -41,9 +41,10 @@ def motor_advice(mode: str, source: str, udp: bool = False) -> str:
     """Recommend a compatible motor connection without claiming measured latency."""
     if mode == "visca_direct":
         return (
-            "Direct uses the same IP commands as standard TCP. Port 5678 by default. Shorter timeout, "
-            "no position checks or travel limits. Try standard TCP first. Direct does not guarantee faster movement."
-        )
+            "Raw UDP only. Repeats Stop because delivery is unconfirmed. Test Stop before tracking. "
+            if udp
+            else "For continuous tracking. Skips repeated speed commands to reduce traffic. "
+        ) + "Match the camera port (default 5678). No position feedback or travel limits."
     if mode == "visca_ip":
         if udp:
             return (
@@ -51,7 +52,7 @@ def motor_advice(mode: str, source: str, udp: bool = False) -> str:
                 "Packet delivery is unconfirmed."
             )
         return (
-            "Start here for cameras that accept raw VISCA over TCP. Match the camera’s port "
+            "Traditional raw TCP. Use for travel limits or if Direct misses moves. Match the camera’s port "
             "(default 52381). Supports position checks."
         )
     if mode == "visca_usb":
@@ -65,7 +66,7 @@ def motor_advice(mode: str, source: str, udp: bool = False) -> str:
     if source == "usb":
         return "Leave the address blank to find a serial adapter. A USB video cable alone may have no motor control."
     return (
-        "Auto tries ONVIF then VISCA TCP at the supplied address. Select VISCA over IP "
+        "Auto tries ONVIF then VISCA TCP at the supplied address. Select VISCA IP · Traditional "
         "to use TCP directly or choose UDP."
     )
 

@@ -347,7 +347,12 @@ class CameraInfoPanel(QWidget):
             transport_label(
                 ptz_cfg.get("backend", "auto"),
                 getattr(rec, "telemetry", None) if running else None,
-                ptz_cfg.get("visca_transport", "tcp"),
+                ptz_cfg.get(
+                    "direct_transport"
+                    if ptz_cfg.get("backend") == "visca_direct"
+                    else "visca_transport",
+                    "tcp",
+                ),
             ),
         )
         self._set("Tracker backend", track_cfg.get("tracker", "—"))

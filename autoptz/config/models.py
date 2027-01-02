@@ -216,6 +216,9 @@ class PTZConfig(BaseModel, frozen=True):
     crop_zone_h: float = Field(default=0.08, ge=0.03, le=0.9)
     address: str | None = None
     visca_transport: Literal["tcp", "udp"] = "tcp"
+    # Older Direct profiles may have a hidden Traditional UDP preference.
+    # Never switch a motor to datagrams without an explicit selection.
+    direct_transport: Literal["tcp", "udp"] = "tcp"
     # VISCA-USB serial baud rate.  Most legacy Sony cameras are 9600; many newer
     # USB PTZ cameras run at 115200 and *silently ignore* every command at the
     # wrong rate.  Used by the ``visca_usb`` backend; the ``auto`` backend probes

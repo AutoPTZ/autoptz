@@ -369,11 +369,18 @@ def test_visca_udp_transport_persists_via_push(qtapp, tmp_path):
     telemetry = TelemetryMsg(
         camera_id=cid, seq=1, ptz=PTZState(backend="visca_ip", network_transport="udp")
     )
-    assert transport_label("auto", telemetry) == "Auto → VISCA over UDP"
+    assert transport_label("auto", telemetry) == "Auto → VISCA IP · Traditional UDP"
     panel._refresh_connection(telemetry)
     assert "unverified" in panel._motor_state.text()
     panel._backend.setCurrentIndex(panel._backend.findData("visca_direct"))
-    assert panel._protocol_row.isHidden()
+    assert not panel._protocol_row.isHidden()
+    assert panel._visca_transport.currentData() == "tcp"
+    panel._visca_transport.setCurrentText("UDP")
+    panel._push()
+    panel.set_camera(cid)
+    assert client.getCameraConfig(cid)["ptz"]["direct_transport"] == "udp"
+    telemetry.ptz.backend = "visca_direct"
+    assert "Direct UDP" in transport_label("visca_direct", telemetry)
     panel.deleteLater()
 
 

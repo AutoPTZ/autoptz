@@ -1362,8 +1362,15 @@ class CameraWorker:
                 new_backend != prev_backend
                 or new_addr != prev_addr
                 or (
-                    new_backend in {"auto", "visca_ip"}
+                    new_backend == "visca_ip"
                     and old_ptz.visca_transport != payload.ptz.visca_transport
+                )
+                or (
+                    new_backend == "visca_direct"
+                    and (
+                        old_ptz.direct_transport != payload.ptz.direct_transport
+                        or old_ptz.soft_limits != payload.ptz.soft_limits
+                    )
                 )
                 or (new_backend == "visca_usb" and old_ptz.baud != payload.ptz.baud)
             ):

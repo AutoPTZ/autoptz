@@ -109,19 +109,20 @@ def test_udp_peer_receives_separate_motion_and_stop_packets():
             backend.close()
 
 
-def test_switching_visca_transport_live_rebuilds_once(monkeypatch):
+@pytest.mark.parametrize(
+    ("backend", "field"), [("visca_ip", "visca_transport"), ("visca_direct", "direct_transport")]
+)
+def test_switching_visca_transport_live_rebuilds_once(monkeypatch, backend, field):
     from autoptz.config.models import CameraConfig, PTZConfig
     from autoptz.engine.camera_worker import CameraWorker
 
-    config = CameraConfig(name="studio", ptz=PTZConfig(backend="visca_ip", address="127.0.0.1"))
+    config = CameraConfig(name="studio", ptz=PTZConfig(backend=backend, address="127.0.0.1"))
     worker = CameraWorker(config.id, config, lambda _msg: None)
     calls = []
     monkeypatch.setattr(
-        worker, "_rebuild_ptz_backend", lambda: calls.append(worker.config.ptz.visca_transport)
+        worker, "_rebuild_ptz_backend", lambda: calls.append(getattr(worker.config.ptz, field))
     )
-    udp = config.model_copy(
-        update={"ptz": config.ptz.model_copy(update={"visca_transport": "udp"})}
-    )
+    udp = config.model_copy(update={"ptz": config.ptz.model_copy(update={field: "udp"})})
     worker._apply_command("update_config", udp)
     worker._apply_command("update_config", udp)
     worker._apply_command("update_config", config)
@@ -167,3 +168,54 @@ def test_missing_feedback_does_not_disconnect_or_swallow_stop():
         assert peer.recv(64) == visca_ip_mod._INQ_PANTILT
         assert peer.recv(64) == visca_stop_cmd()
         backend.close()
+
+
+def test_direct_udp_repeats_halt_and_retains_motion_datagrams():
+    from autoptz.engine.ptz.base import visca_pantilt_cmd, visca_zoom_cmd, visca_zoom_stop_cmd
+
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as peer:
+        peer.bind(("127.0.0.1", 0))
+        peer.settimeout(1)
+        motor = visca_ip_mod.DirectViscaBackend(*peer.getsockname(), transport="udp")
+        try:
+            for _ in range(2):
+                motor.move_velocity(0.3, 0.1, 0.2)
+                assert peer.recv(64) == visca_pantilt_cmd(0.3, 0.1)
+                assert peer.recv(64) == visca_zoom_cmd(0.2)
+            motor.move_velocity(0.4, 0.1, 0)
+            assert peer.recv(64) == visca_pantilt_cmd(0.4, 0.1)
+            assert [peer.recv(64) for _ in range(2)] == [visca_zoom_stop_cmd()] * 2
+            motor.move_velocity(0, 0, 0)
+            assert [peer.recv(64) for _ in range(4)] == [
+                visca_stop_cmd(),
+                visca_zoom_stop_cmd(),
+            ] * 2
+        finally:
+            motor.close()
+
+
+def test_direct_tcp_skips_identical_steps_and_keeps_stops(monkeypatch):
+    from autoptz.engine.ptz.base import visca_pantilt_cmd, visca_zoom_stop_cmd
+
+    now = [1.0]
+    monkeypatch.setattr(visca_ip_mod, "time", type("Clock", (), {"monotonic": lambda: now[0]}))
+    with socket.socket() as server:
+        server.bind(("127.0.0.1", 0))
+        server.listen(1)
+        motor = visca_ip_mod.DirectViscaBackend(*server.getsockname())
+        with server.accept()[0] as peer:
+            peer.settimeout(1)
+            motor.move_velocity(0.32, 0)
+            motor.move_velocity(0.321, 0)
+            motor.move_velocity(0.4, 0)
+            now[0] += 0.2
+            motor.move_velocity(0.4, 0)
+            motor.stop()
+            motor.close()
+            received = bytearray()
+            while data := peer.recv(1024):
+                received.extend(data)
+            expected = visca_pantilt_cmd(0.32, 0) + visca_zoom_stop_cmd()
+            expected += visca_pantilt_cmd(0.4, 0) * 2 + visca_zoom_stop_cmd()
+            expected += (visca_stop_cmd() + visca_zoom_stop_cmd()) * 2
+            assert received == expected

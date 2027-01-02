@@ -127,7 +127,7 @@ def test_network_ptz_status_never_uses_position_query():
     )
     status = camera._ptz_state()
     assert not calls and status.backend == "visca_ip"
-    assert transport_label("auto", SimpleNamespace(ptz=status)) == "Auto → VISCA over TCP"
+    assert transport_label("auto", SimpleNamespace(ptz=status)) == "Auto → VISCA IP · Traditional TCP"
 
 
 def test_transcode_eviction_skips_builds_and_telemetry_cap_preserves_old_data(tmp_path):
@@ -255,10 +255,12 @@ def test_direct_visca_keeps_saved_camera_and_uses_raw_port(monkeypatch):
     from autoptz.engine.ptz import factory, visca_ip
 
     calls = []
-    monkeypatch.setattr(visca_ip, "DirectViscaBackend", lambda *a: calls.append(a))
+    monkeypatch.setattr(
+        visca_ip, "DirectViscaBackend", lambda *a, transport: calls.append((*a, transport))
+    )
     cfg = CameraConfig(name="A", ptz={"backend": "visca_direct", "address": "camera.local"})
     factory.build_backend(cfg.ptz)
-    assert calls == [("camera.local", 5678)]
+    assert calls == [("camera.local", 5678, "tcp")]
 
 
 def test_bytetrack_releases_expired_objects_without_losing_pending_subtractions():

@@ -75,7 +75,7 @@ def build_backend(
             if not host or ptz.soft_limits is not None:
                 log.warning("Direct VISCA needs a host and cannot enforce position limits")
                 return None
-            return DirectViscaBackend(host, port)
+            return DirectViscaBackend(host, port, transport=ptz.direct_transport)
         if backend == "visca_ip":
             return _build_visca_ip(ptz)
         if backend == "ndi":
