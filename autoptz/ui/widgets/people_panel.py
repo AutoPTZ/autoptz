@@ -16,7 +16,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QCoreApplication, Qt
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -72,11 +72,11 @@ class PeoplePanel(QWidget):
         # header
         head = QHBoxLayout()
         head.setContentsMargins(12, 10, 12, 6)
-        self._title = QLabel("People")
+        self._title = QLabel(QCoreApplication.translate("PeoplePanel", "People"))
         self._title.setStyleSheet("font-size: 15px; font-weight: 700;")
         head.addWidget(self._title)
         head.addStretch(1)
-        self._merge_btn = AccentButton("Merge")
+        self._merge_btn = AccentButton(QCoreApplication.translate("PeoplePanel", "Merge"))
         self._merge_btn.setVisible(False)
         self._merge_btn.clicked.connect(self._merge)
         head.addWidget(self._merge_btn)
@@ -93,11 +93,16 @@ class PeoplePanel(QWidget):
         self._col.setSpacing(6)
         scroll.setWidget(body)
 
-        self._col.addWidget(section_label("Registered people"))
+        self._col.addWidget(
+            section_label(QCoreApplication.translate("PeoplePanel", "Registered people"))
+        )
         self._registered_hint = _hint(
-            "Named people. Tracking is assigned per camera. The engine keeps "
-            "gathering fresh photos automatically while someone is on camera — "
-            "open Photos to review, add, or pick the profile picture."
+            QCoreApplication.translate(
+                "PeoplePanel",
+                "Named people. Tracking is assigned per camera. The engine keeps "
+                "gathering fresh photos automatically while someone is on camera — "
+                "open Photos to review, add, or pick the profile picture.",
+            )
         )
         self._col.addWidget(self._registered_hint)
         self._registered_box = QVBoxLayout()
@@ -107,16 +112,24 @@ class PeoplePanel(QWidget):
         self._col.addSpacing(8)
         rec_head = QHBoxLayout()
         rec_head.setContentsMargins(0, 0, 0, 0)
-        rec_head.addWidget(section_label("Recognized — not yet registered"))
+        rec_head.addWidget(
+            section_label(
+                QCoreApplication.translate("PeoplePanel", "Recognized — not yet registered")
+            )
+        )
         rec_head.addStretch(1)
-        self._clear_all_btn = QPushButton("Clear all")
+        self._clear_all_btn = QPushButton(QCoreApplication.translate("PeoplePanel", "Clear all"))
         self._clear_all_btn.setVisible(False)
-        self._clear_all_btn.setToolTip("Discard every unregistered face")
+        self._clear_all_btn.setToolTip(
+            QCoreApplication.translate("PeoplePanel", "Discard every unregistered face")
+        )
         self._clear_all_btn.clicked.connect(self._clear_all_recognized)
         rec_head.addWidget(self._clear_all_btn)
         self._col.addLayout(rec_head)
         self._recognized_hint = _hint(
-            "Faces the engine spotted. Type a name and Register to keep them."
+            QCoreApplication.translate(
+                "PeoplePanel", "Faces the engine spotted. Type a name and Register to keep them."
+            )
         )
         self._col.addWidget(self._recognized_hint)
         self._recognized_box = QVBoxLayout()
@@ -163,20 +176,35 @@ class PeoplePanel(QWidget):
             for rec in registered:
                 self._registered_box.addWidget(self._registered_card(rec))
         else:
-            self._registered_box.addWidget(_empty("No one registered yet"))
+            self._registered_box.addWidget(
+                _empty(QCoreApplication.translate("PeoplePanel", "No one registered yet"))
+            )
 
         if recognized:
             for rec in recognized:
                 self._recognized_box.addWidget(self._recognized_card(rec))
         else:
             self._recognized_box.addWidget(
-                _empty("No unnamed faces — start the engine and point a camera at someone")
+                _empty(
+                    QCoreApplication.translate(
+                        "PeoplePanel",
+                        "No unnamed faces — start the engine and point a camera at someone",
+                    )
+                )
             )
 
         n = len(registered)
         u = len(recognized)
-        extra = f" · {u} awaiting a name" if u else ""
-        self._title.setText(f"People  ·  {n} registered{extra}")
+        extra = (
+            QCoreApplication.translate("PeoplePanel", " · {count} awaiting a name").format(count=u)
+            if u
+            else ""
+        )
+        self._title.setText(
+            QCoreApplication.translate("PeoplePanel", "People  ·  {n} registered{extra}").format(
+                n=n, extra=extra
+            )
+        )
         self._clear_all_btn.setVisible(u > 0)
         self._refresh_merge_bar()
 
@@ -238,9 +266,9 @@ class PeoplePanel(QWidget):
             controls.addWidget(self._merge_button(rec["id"]))
         controls.addWidget(
             self._delete_button(
-                "Delete",
+                QCoreApplication.translate("PeoplePanel", "Delete"),
                 lambda *_a, i=rec["id"], nm=rec["name"]: self._delete(i, nm),
-                tip="Delete this person",
+                tip=QCoreApplication.translate("PeoplePanel", "Delete this person"),
             )
         )
         controls.addStretch(1)
@@ -253,7 +281,7 @@ class PeoplePanel(QWidget):
         row.addWidget(_avatar(rec["thumb"], rec["name"]))
         mid = QVBoxLayout()
         mid.setSpacing(6)
-        label = QLabel(rec["name"] or "Unnamed face")
+        label = QLabel(rec["name"] or QCoreApplication.translate("PeoplePanel", "Unnamed face"))
         label.setStyleSheet("font-weight: 700;")
         mid.addWidget(label)
 
@@ -268,7 +296,7 @@ class PeoplePanel(QWidget):
 
         controls = QHBoxLayout()
         controls.setSpacing(6)
-        register = AccentButton("Register…")
+        register = AccentButton(QCoreApplication.translate("PeoplePanel", "Register…"))
         # A normal-sized button — let it size to its text rather than stretch the
         # whole row width (the previous ``addWidget(register, 1)`` made it huge).
         register.setMaximumWidth(120)
@@ -289,7 +317,7 @@ class PeoplePanel(QWidget):
         controls.addWidget(
             self._discard_button(
                 lambda *_a, i=rec["id"]: self._client.deleteIdentity(i),
-                tip="Remove this unregistered face",
+                tip=QCoreApplication.translate("PeoplePanel", "Remove this unregistered face"),
             )
         )
         mid.addLayout(controls)
@@ -360,7 +388,13 @@ class PeoplePanel(QWidget):
         img.setAlignment(Qt.AlignmentFlag.AlignCenter)
         wrap.addWidget(img)
 
-        x = IconButton("x", tip="Remove this photo", danger=True, size=16, parent=chip)
+        x = IconButton(
+            "x",
+            tip=QCoreApplication.translate("PeoplePanel", "Remove this photo"),
+            danger=True,
+            size=16,
+            parent=chip,
+        )
         x.move(38 - x.width(), 0)
         x.clicked.connect(
             lambda *_a, i=identity_id, idx=index, last=(total <= 1): self._remove_photo(
@@ -372,11 +406,19 @@ class PeoplePanel(QWidget):
     def _merge_button(self, identity_id: str) -> QPushButton:
         """A checkable Merge-select toggle — uses the global checked-button style."""
         selected = identity_id in self._merge_selected
-        btn = QPushButton("⊕  Merge" if not selected else "✓  Merging")
+        btn = QPushButton(
+            QCoreApplication.translate("PeoplePanel", "⊕  Merge")
+            if not selected
+            else QCoreApplication.translate("PeoplePanel", "✓  Merging")
+        )
         btn.setCheckable(True)
         btn.setChecked(selected)
         btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        btn.setToolTip("Select two or more people, then Merge to combine them")
+        btn.setToolTip(
+            QCoreApplication.translate(
+                "PeoplePanel", "Select two or more people, then Merge to combine them"
+            )
+        )
         btn.toggled.connect(lambda on, i=identity_id: self._toggle_merge(i, on))
         return btn
 
@@ -389,10 +431,13 @@ class PeoplePanel(QWidget):
 
     def _photos_button(self, identity_id: str) -> QPushButton:
         """Open the full photo manager (review all / add / set profile / delete)."""
-        btn = QPushButton("Photos")
+        btn = QPushButton(QCoreApplication.translate("PeoplePanel", "Photos"))
         btn.setCursor(Qt.CursorShape.PointingHandCursor)
         btn.setToolTip(
-            "Review every photo, add one, pick the profile picture, or remove a bad shot."
+            QCoreApplication.translate(
+                "PeoplePanel",
+                "Review every photo, add one, pick the profile picture, or remove a bad shot.",
+            )
         )
         btn.clicked.connect(
             lambda *_a, i=identity_id: PersonDetailDialog(self._client, i, parent=self).exec()
@@ -423,8 +468,10 @@ class PeoplePanel(QWidget):
             last
             and QMessageBox.question(
                 self,
-                "Remove last photo",
-                "This is the only captured photo. Remove it anyway?",
+                QCoreApplication.translate("PeoplePanel", "Remove last photo"),
+                QCoreApplication.translate(
+                    "PeoplePanel", "This is the only captured photo. Remove it anyway?"
+                ),
             )
             != QMessageBox.StandardButton.Yes
         ):
@@ -437,7 +484,11 @@ class PeoplePanel(QWidget):
 
     def _delete(self, identity_id: str, name: str) -> None:
         if (
-            QMessageBox.question(self, "Delete person", f"Delete “{name or 'this person'}”?")
+            QMessageBox.question(
+                self,
+                QCoreApplication.translate("PeoplePanel", "Delete person"),
+                f"Delete “{name or 'this person'}”?",
+            )
             == QMessageBox.StandardButton.Yes
         ):
             self._client.deleteIdentity(identity_id)
@@ -450,7 +501,7 @@ class PeoplePanel(QWidget):
         if (
             QMessageBox.question(
                 self,
-                "Clear recognized faces",
+                QCoreApplication.translate("PeoplePanel", "Clear recognized faces"),
                 f"Discard {n} unregistered face{'s' if n != 1 else ''}?",
             )
             == QMessageBox.StandardButton.Yes
@@ -468,7 +519,9 @@ class PeoplePanel(QWidget):
     def _refresh_merge_bar(self) -> None:
         count = len(self._merge_selected)
         self._merge_btn.setVisible(count >= 2)
-        self._merge_btn.setText(f"Merge {count} → 1")
+        self._merge_btn.setText(
+            QCoreApplication.translate("PeoplePanel", "Merge {count} → 1").format(count=count)
+        )
 
     def _merge(self) -> None:
         if len(self._merge_selected) < 2:

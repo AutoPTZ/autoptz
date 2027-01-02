@@ -12,7 +12,7 @@ import logging
 import time
 from typing import Any
 
-from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal, Slot
+from PySide6.QtCore import QCoreApplication, QObject, QRunnable, QThreadPool, Signal, Slot
 
 log = logging.getLogger(__name__)
 
@@ -48,7 +48,9 @@ class _CheckTask(QRunnable):
         except Exception as exc:  # noqa: BLE001 — never let a worker crash the pool
             log.debug("update check task failed", exc_info=True)
             result = CheckResult(
-                status="failed", error_kind="network", error=str(exc) or "Update check failed."
+                status="failed",
+                error_kind="network",
+                error=str(exc) or QCoreApplication.translate("_CheckTask", "Update check failed."),
             )
         try:
             self._signals.finished.emit(result, self._manual)
@@ -183,7 +185,12 @@ class UpdateManager(QObject):
         # A failed check is reported as such — never as "up to date" — and does
         # NOT arm the 24h throttle, so the next launch retries.
         if status == "failed":
-            reason = str(getattr(result, "error", "") or "The update check could not be completed.")
+            reason = str(
+                getattr(result, "error", "")
+                or QCoreApplication.translate(
+                    "UpdateManager", "The update check could not be completed."
+                )
+            )
             log.info("update check failed (%s): %s", getattr(result, "error_kind", "?"), reason)
             self.checkFailed.emit(reason, manual)
             return

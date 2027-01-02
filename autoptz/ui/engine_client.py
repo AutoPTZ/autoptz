@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import (
     Property,
+    QCoreApplication,
     QObject,
     Qt,
     QThread,
@@ -426,7 +427,7 @@ class EngineClient(QObject):
             return
         self._set_startup_progress(
             active=True,
-            phase="Starting engine",
+            phase=QCoreApplication.translate("EngineClient", "Starting engine"),
             started=0,
             total=len(self._model.camera_ids()),
             missing=self._missing_optional_components(promptable_only=True),
@@ -457,13 +458,15 @@ class EngineClient(QObject):
                 self._supervisor.start()
                 self._set_startup_progress(
                     active=False,
-                    phase="Ready",
+                    phase=QCoreApplication.translate("EngineClient", "Ready"),
                     started=len(self._model.camera_ids()),
                     total=len(self._model.camera_ids()),
                 )
         except Exception as exc:  # noqa: BLE001
             log.exception("Supervisor start failed")
-            self._set_startup_progress(active=False, phase="Startup failed")
+            self._set_startup_progress(
+                active=False, phase=QCoreApplication.translate("EngineClient", "Startup failed")
+            )
             self.errorOccurred.emit(f"Engine failed to start: {exc}")
             return
 
@@ -988,7 +991,9 @@ class EngineClient(QObject):
         rec = self._model.get_record(camera_id)
         if rec is None or rec.camera_config is None:
             return
-        text = (label or "").strip() or f"Preset {int(slot) + 1}"
+        text = (label or "").strip() or QCoreApplication.translate(
+            "EngineClient", "Preset {number}"
+        ).format(number=int(slot) + 1)
         slots = dict(rec.camera_config.ptz.preset_slots)
         prev = slots.get(int(slot))
         thumb = (thumbnail or "").strip() or (prev.thumbnail if prev else None)
@@ -1240,10 +1245,10 @@ class EngineClient(QObject):
     @staticmethod
     def _detector_tier_label(tier: str) -> str:
         labels = {
-            "auto": "Auto / Fast",
-            "fast": "Fast",
-            "balanced": "Balanced",
-            "medium": "Accurate",
+            "auto": QCoreApplication.translate("EngineClient", "Auto / Fast"),
+            "fast": QCoreApplication.translate("EngineClient", "Fast"),
+            "balanced": QCoreApplication.translate("EngineClient", "Balanced"),
+            "medium": QCoreApplication.translate("EngineClient", "Accurate"),
         }
         return labels.get(tier, tier)
 
@@ -1274,14 +1279,23 @@ class EngineClient(QObject):
                 )
                 failed = [row for row in rows if row.get("state") != "ok"]
                 if failed:
-                    message = str(failed[0].get("error") or f"{label} download failed")
+                    message = str(
+                        failed[0].get("error")
+                        or QCoreApplication.translate(
+                            "EngineClient", "{label} download failed"
+                        ).format(label=label)
+                    )
                     return
                 ok = True
-                message = f"{label} detector downloaded."
+                message = QCoreApplication.translate(
+                    "EngineClient", "{label} detector downloaded."
+                ).format(label=label)
                 if self._engine_running and callable(switch):
                     switch(tier, reason=f"Downloaded and selected detector model tier {tier}.")
             except Exception as exc:  # noqa: BLE001
-                message = str(exc) or f"{label} download failed"
+                message = str(exc) or QCoreApplication.translate(
+                    "EngineClient", "{label} download failed"
+                ).format(label=label)
                 log.warning("auto model download failed", exc_info=True)
             finally:
                 with self._model_download_lock:
@@ -1959,9 +1973,16 @@ class EngineClient(QObject):
                 source_label = str(dev.get("source_label") or "USB")
                 # Coerce to a plain string: enumeration may hand back any object
                 # if a backend misbehaves; the UI must only ever see a str name.
-                name = str(dev.get("name") or f"Camera {index}")
+                name = str(
+                    dev.get("name")
+                    or QCoreApplication.translate("EngineClient", "Camera {number}").format(
+                        number=index
+                    )
+                )
                 if dev.get("is_continuity"):
-                    name = f"{name} (Continuity Camera)"
+                    name = QCoreApplication.translate(
+                        "EngineClient", "{name} (Continuity Camera)"
+                    ).format(name=name)
                 if unique_id:
                     self._usb_unique_ids[uri] = unique_id
                 self._usb_source_labels[uri] = source_label
@@ -2032,6 +2053,20 @@ class EngineClient(QObject):
             return []
         return sources
 
+    # ── language ──────────────────────────────────────────────────────────────
+
+    def languagePreference(self) -> str:
+        """Saved UI language: ``system`` (default), ``en``, ``pt_BR`` …"""
+        from autoptz.ui import i18n
+
+        return i18n.stored_preference(self._store)
+
+    def setLanguagePreference(self, preference: str) -> None:
+        """Persist the UI language; it is applied the next time AutoPTZ starts."""
+        from autoptz.ui import i18n
+
+        i18n.save_preference(self._store, preference)
+
     # ── theme ─────────────────────────────────────────────────────────────────
 
     @Slot(str)
@@ -2099,7 +2134,9 @@ class EngineClient(QObject):
             # The model is on disk but the live session failed to load (common on
             # Windows when the EP/onnx can't initialise).  Surface it as a warning
             # with the reason so it stops reading as a healthy "ok" pose row.
-            reason = str(_obj_field(pose, "detail", "")) or "pose model present but failed to load"
+            reason = str(_obj_field(pose, "detail", "")) or QCoreApplication.translate(
+                "EngineClient", "pose model present but failed to load"
+            )
             for row in rows:
                 if row.get("key") == "pose":
                     row["state"] = "warn"
@@ -2112,7 +2149,7 @@ class EngineClient(QObject):
                 rows.append(
                     {
                         "key": "model_switch",
-                        "name": "Detector switch",
+                        "name": QCoreApplication.translate("EngineClient", "Detector switch"),
                         "state": "warn"
                         if state == "warming"
                         else "off"

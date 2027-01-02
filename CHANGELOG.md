@@ -6,6 +6,17 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **UI translation support.** The interface is now translatable with Qt's `QTranslator`;
+  **View → Language** selects *System default*, English or **Português (Brasil)** (applied on
+  the next start). Ships a complete `pt_BR` catalogue (`autoptz/ui/translations/`), a
+  maintenance script (`tools/i18n.py`), packaging of the compiled catalogue in the installers,
+  and tests guarding catalogue completeness. See [docs/translations.md](docs/translations.md).
+- **Brazilian Portuguese documentation.** `README.pt-BR.md`, `CONTRIBUTING.pt-BR.md` and
+  `docs/pt-BR/` (installation, configuration, performance, building, architecture, flags,
+  troubleshooting).
+
 ## [2.2.0] — 2026-07-03
 
 > Stable release. Headline: **predictive tracking through occlusion** (the camera

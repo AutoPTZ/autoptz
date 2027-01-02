@@ -12,7 +12,7 @@ import logging
 import re
 from typing import TYPE_CHECKING, Any
 
-from PySide6.QtCore import QRectF, Qt
+from PySide6.QtCore import QCoreApplication, QRectF, Qt
 
 if TYPE_CHECKING:
     from PySide6.QtGui import QFontMetrics
@@ -49,7 +49,9 @@ def _tracking_enabled(rec: Any | None) -> bool:
 
 
 def _format_target_button_label(label: str) -> str:
-    return f"Track: {label or 'Anyone'} ▾"
+    return QCoreApplication.translate("TileHelpers", "Track: {name} ▾").format(
+        name=label or QCoreApplication.translate("TileHelpers", "Anyone")
+    )
 
 
 def _context_menu_action_labels(
@@ -61,16 +63,37 @@ def _context_menu_action_labels(
 ) -> list[str]:
     """State matrix for the tracking/person part of the tile context menu."""
     if person:
-        labels = ["Save Face / Name Person…"]
+        labels = [QCoreApplication.translate("TileHelpers", "Save Face / Name Person…")]
         if current_target:
-            labels.extend(["Stop Tracking", "Clear"] if tracking else ["Track", "Clear"])
+            labels.extend(
+                [
+                    QCoreApplication.translate("TileHelpers", "Stop Tracking"),
+                    QCoreApplication.translate("TileHelpers", "Clear"),
+                ]
+                if tracking
+                else [
+                    QCoreApplication.translate("TileHelpers", "Track"),
+                    QCoreApplication.translate("TileHelpers", "Clear"),
+                ]
+            )
         else:
-            labels.extend(["Set Target", "Set Target and Track"])
+            labels.extend(
+                [
+                    QCoreApplication.translate("TileHelpers", "Set Target"),
+                    QCoreApplication.translate("TileHelpers", "Set Target and Track"),
+                ]
+            )
         return labels
     if tracking:
-        return ["Stop Tracking", "Clear"]
+        return [
+            QCoreApplication.translate("TileHelpers", "Stop Tracking"),
+            QCoreApplication.translate("TileHelpers", "Clear"),
+        ]
     if has_target:
-        return ["Track", "Clear"]
+        return [
+            QCoreApplication.translate("TileHelpers", "Track"),
+            QCoreApplication.translate("TileHelpers", "Clear"),
+        ]
     return []
 
 
@@ -276,8 +299,10 @@ def _select_enrollment_face_bbox(
     if click is None:
         return max(
             candidates,
-            key=lambda b: (float(b.get("x2", 0.0)) - float(b.get("x1", 0.0)))
-            * (float(b.get("y2", 0.0)) - float(b.get("y1", 0.0))),
+            key=lambda b: (
+                (float(b.get("x2", 0.0)) - float(b.get("x1", 0.0)))
+                * (float(b.get("y2", 0.0)) - float(b.get("y1", 0.0)))
+            ),
         )
 
     def area(box: dict[str, float]) -> float:

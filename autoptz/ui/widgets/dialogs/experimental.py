@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QT_TRANSLATE_NOOP, QCoreApplication, Qt, QTimer
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -35,9 +35,24 @@ from autoptz.ui import theme as T
 from autoptz.ui.widgets.common import HelpBadge, scroll_content_min_width, section_label
 
 # Section headers, in display order.
-_SECTION_ORDER = ("Experiments", "Devices & tuning", "Model overrides", "Diagnostics")
+_SECTION_ORDER = (
+    QT_TRANSLATE_NOOP("ExperimentalFlags", "Experiments"),
+    QT_TRANSLATE_NOOP("ExperimentalFlags", "Devices & tuning"),
+    QT_TRANSLATE_NOOP("ExperimentalFlags", "Model overrides"),
+    QT_TRANSLATE_NOOP("ExperimentalFlags", "Diagnostics"),
+)
 
 log = logging.getLogger(__name__)
+
+
+def _flag_label(flag: ExperimentalFlag) -> str:
+    """Flag labels/descriptions live in the engine package; their catalogue entries are
+    generated into ``translations/dynamic_strings.py`` (see ``tools/i18n.py``)."""
+    return QCoreApplication.translate("ExperimentalFlags", flag.label)
+
+
+def _flag_description(flag: ExperimentalFlag) -> str:
+    return QCoreApplication.translate("ExperimentalFlags", flag.description)
 
 
 def _safe(fn: Any, default: Any) -> Any:
@@ -48,7 +63,7 @@ def _safe(fn: Any, default: Any) -> Any:
 
 
 def _restart_badge() -> QLabel:
-    pill = QLabel("Restart required")
+    pill = QLabel(QCoreApplication.translate("Experimental", "Restart required"))
     pill.setAlignment(Qt.AlignmentFlag.AlignCenter)
     pill.setStyleSheet(
         f"color: {T.WARNING}; border: 1px solid {T.WARNING};"
@@ -64,7 +79,9 @@ class ExperimentalFeaturesDialog(QDialog):
     def __init__(self, client: Any = None, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._client = client
-        self.setWindowTitle("Experimental Features")
+        self.setWindowTitle(
+            QCoreApplication.translate("ExperimentalFeaturesDialog", "Experimental Features")
+        )
         self.setModal(True)
         self.resize(720, 620)
 
@@ -77,9 +94,12 @@ class ExperimentalFeaturesDialog(QDialog):
         outer.setSpacing(8)
 
         intro = QLabel(
-            "Optional engine features and overrides, grouped by area. They are read "
-            "when the engine starts, so use Apply and restart when prompted for "
-            "changes to take effect."
+            QCoreApplication.translate(
+                "ExperimentalFeaturesDialog",
+                "Optional engine features and overrides, grouped by area. They are read "
+                "when the engine starts, so use Apply and restart when prompted for "
+                "changes to take effect.",
+            )
         )
         intro.setWordWrap(True)
         intro.setStyleSheet(f"color: {T.CURRENT.subtext};")
@@ -114,24 +134,35 @@ class ExperimentalFeaturesDialog(QDialog):
             cl = QVBoxLayout(card)
             cl.setContentsMargins(14, 12, 14, 12)
             cl.setSpacing(2)
-            cl.addWidget(section_label(section))
+            cl.addWidget(section_label(QCoreApplication.translate("ExperimentalFlags", section)))
             for flag in by_section[section]:
                 cl.addWidget(self._build_flag_row(flag))
             root.addWidget(card)
         root.addStretch(1)
 
-        note = QLabel("Some changes need a restart to take effect.")
+        note = QLabel(
+            QCoreApplication.translate(
+                "ExperimentalFeaturesDialog", "Some changes need a restart to take effect."
+            )
+        )
         note.setWordWrap(True)
         note.setStyleSheet(f"color: {T.WARNING};")
         outer.addWidget(note)
 
         buttons = QDialogButtonBox()
-        self._apply_btn = buttons.addButton("Apply", QDialogButtonBox.ButtonRole.AcceptRole)
+        self._apply_btn = buttons.addButton(
+            QCoreApplication.translate("ExperimentalFeaturesDialog", "Apply"),
+            QDialogButtonBox.ButtonRole.AcceptRole,
+        )
         self._apply_btn.setProperty("accent", True)
         self._restore_btn = buttons.addButton(
-            "Restore defaults", QDialogButtonBox.ButtonRole.ResetRole
+            QCoreApplication.translate("ExperimentalFeaturesDialog", "Restore defaults"),
+            QDialogButtonBox.ButtonRole.ResetRole,
         )
-        close_btn = buttons.addButton("Close", QDialogButtonBox.ButtonRole.RejectRole)
+        close_btn = buttons.addButton(
+            QCoreApplication.translate("ExperimentalFeaturesDialog", "Close"),
+            QDialogButtonBox.ButtonRole.RejectRole,
+        )
         self._apply_btn.clicked.connect(self._on_apply)
         self._restore_btn.clicked.connect(self._restore_defaults)
         close_btn.clicked.connect(self.reject)
@@ -162,35 +193,60 @@ class ExperimentalFeaturesDialog(QDialog):
         lay.setContentsMargins(4, 8, 4, 8)
         lay.setHorizontalSpacing(10)
         if flag.kind == "bool":
-            box = QCheckBox(flag.label)
-            box.setToolTip(flag.description)
+            box = QCheckBox(_flag_label(flag))
+            box.setToolTip(_flag_description(flag))
             self._bool_boxes[flag.env_key] = box
             lay.addWidget(box, 0, 0)
         elif flag.kind == "choice":
-            lay.addWidget(QLabel(f"<b>{flag.label}</b>"), 0, 0)
+            lay.addWidget(
+                QLabel(f"<b>{_flag_label(flag)}</b>"),
+                0,
+                0,
+            )
             combo = QComboBox()
             for choice in flag.choices:
-                combo.addItem("(auto)" if choice == "" else choice, choice)
-            combo.setToolTip(flag.description)
+                combo.addItem(
+                    QCoreApplication.translate("ExperimentalFeaturesDialog", "(auto)")
+                    if choice == ""
+                    else choice,
+                    choice,
+                )
+            combo.setToolTip(_flag_description(flag))
             self._choice_combos[flag.env_key] = combo
             lay.addWidget(combo, 0, 1, Qt.AlignmentFlag.AlignLeft)
         else:  # text / path — free-form line edit (path adds a Browse button)
-            lay.addWidget(QLabel(f"<b>{flag.label}</b>"), 0, 0)
+            lay.addWidget(
+                QLabel(f"<b>{_flag_label(flag)}</b>"),
+                0,
+                0,
+            )
             edit = QLineEdit()
-            edit.setToolTip(flag.description)
-            edit.setPlaceholderText("(default)")
+            edit.setToolTip(_flag_description(flag))
+            edit.setPlaceholderText(
+                QCoreApplication.translate("ExperimentalFeaturesDialog", "(default)")
+            )
             self._text_fields[flag.env_key] = edit
             lay.addWidget(edit, 0, 1)
             if flag.kind == "path":
-                browse = QPushButton("Browse…")
+                browse = QPushButton(
+                    QCoreApplication.translate("ExperimentalFeaturesDialog", "Browse…")
+                )
                 browse.clicked.connect(lambda _=False, e=edit: self._browse_path(e))
                 lay.addWidget(browse, 0, 2, Qt.AlignmentFlag.AlignLeft)
-        lay.addWidget(HelpBadge(flag.description), 0, 4)
+        lay.addWidget(HelpBadge(_flag_description(flag)), 0, 4)
         if flag.restart_required:
             lay.addWidget(_restart_badge(), 0, 5, Qt.AlignmentFlag.AlignRight)
+        default_text = (
+            QCoreApplication.translate("ExperimentalFeaturesDialog", "(auto)")
+            if flag.default == ""
+            else flag.default
+        )
         desc = QLabel(
-            f"<span style='color:{T.CURRENT.subtext}'>{flag.description}"
-            f" Default: {'(auto)' if flag.default == '' else flag.default}.</span>"
+            f"<span style='color:{T.CURRENT.subtext}'>{_flag_description(flag)} "
+            + QCoreApplication.translate("ExperimentalFeaturesDialog", "Default: {value}.").format(
+                value=default_text
+            )
+            + "</span>"
         )
         desc.setTextFormat(Qt.TextFormat.RichText)
         desc.setWordWrap(True)
@@ -201,7 +257,9 @@ class ExperimentalFeaturesDialog(QDialog):
     def _browse_path(self, edit: QLineEdit) -> None:
         from PySide6.QtWidgets import QFileDialog
 
-        path, _ = QFileDialog.getOpenFileName(self, "Choose a model file")
+        path, _ = QFileDialog.getOpenFileName(
+            self, QCoreApplication.translate("ExperimentalFeaturesDialog", "Choose a model file")
+        )
         if path:
             edit.setText(path)
 
@@ -253,12 +311,14 @@ class ExperimentalFeaturesDialog(QDialog):
 
     def _flash_applied(self) -> None:
         """Briefly show "Applied ✓" on the button so the click reads as effective."""
-        self._apply_btn.setText("Applied ✓")
+        self._apply_btn.setText(
+            QCoreApplication.translate("ExperimentalFeaturesDialog", "Applied ✓")
+        )
         self._apply_btn.setEnabled(False)
         QTimer.singleShot(1500, self._reset_apply_button)
 
     def _reset_apply_button(self) -> None:
-        self._apply_btn.setText("Apply")
+        self._apply_btn.setText(QCoreApplication.translate("ExperimentalFeaturesDialog", "Apply"))
         self._apply_btn.setEnabled(True)
 
     def _confirm_restart(self) -> bool:
@@ -269,13 +329,26 @@ class ExperimentalFeaturesDialog(QDialog):
         """
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Icon.Information)
-        box.setWindowTitle("Restart required")
-        box.setText("Experimental settings saved.")
-        box.setInformativeText(
-            "AutoPTZ needs to restart for these changes to take effect. Restart now?"
+        box.setWindowTitle(
+            QCoreApplication.translate("ExperimentalFeaturesDialog", "Restart required")
         )
-        restart_btn = box.addButton("Restart Now", QMessageBox.ButtonRole.AcceptRole)
-        box.addButton("Later", QMessageBox.ButtonRole.RejectRole)
+        box.setText(
+            QCoreApplication.translate("ExperimentalFeaturesDialog", "Experimental settings saved.")
+        )
+        box.setInformativeText(
+            QCoreApplication.translate(
+                "ExperimentalFeaturesDialog",
+                "AutoPTZ needs to restart for these changes to take effect. Restart now?",
+            )
+        )
+        restart_btn = box.addButton(
+            QCoreApplication.translate("ExperimentalFeaturesDialog", "Restart Now"),
+            QMessageBox.ButtonRole.AcceptRole,
+        )
+        box.addButton(
+            QCoreApplication.translate("ExperimentalFeaturesDialog", "Later"),
+            QMessageBox.ButtonRole.RejectRole,
+        )
         box.setDefaultButton(restart_btn)
         box.exec()
         return box.clickedButton() is restart_btn
@@ -289,7 +362,7 @@ class ExperimentalFeaturesDialog(QDialog):
         """
         import sys
 
-        from PySide6.QtCore import QCoreApplication, QProcess
+        from PySide6.QtCore import QProcess
 
         self.accept()
         if getattr(sys, "frozen", False):

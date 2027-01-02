@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QCoreApplication, Qt
 from PySide6.QtWidgets import (
     QDialog,
     QFormLayout,
@@ -26,7 +26,7 @@ class AboutMarkDialog(QDialog):
     def __init__(self, client: Any = None, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._client = client
-        self.setWindowTitle("About AutoPTZ Mark")
+        self.setWindowTitle(QCoreApplication.translate("AboutMarkDialog", "About AutoPTZ Mark"))
         self.setModal(True)
         self.setMinimumWidth(420)
 
@@ -53,9 +53,12 @@ class AboutMarkDialog(QDialog):
         name.setStyleSheet("font-size: 22px; font-weight: 700;")
         col.addWidget(name)
         blurb = QLabel(
-            "A self-contained benchmark: AutoPTZ Mark ramps simulated cameras and "
-            "runs the full detection + tracking pipeline so you can see how many "
-            "streams this machine sustains."
+            QCoreApplication.translate(
+                "AboutMarkDialog",
+                "A self-contained benchmark: AutoPTZ Mark ramps simulated cameras and "
+                "runs the full detection + tracking pipeline so you can see how many "
+                "streams this machine sustains.",
+            )
         )
         blurb.setWordWrap(True)
         blurb.setAlignment(Qt.AlignmentFlag.AlignHCenter)
@@ -65,37 +68,57 @@ class AboutMarkDialog(QDialog):
 
         form = QFormLayout()
         form.setHorizontalSpacing(16)
-        form.addRow("Version", QLabel(MARK_VERSION))
+        form.addRow(QCoreApplication.translate("AboutMarkDialog", "Version"), QLabel(MARK_VERSION))
         form.addRow(
-            "Guide",
+            QCoreApplication.translate("AboutMarkDialog", "Guide"),
             _wrap(
-                "Pick a source (bundled clip or NDI) and a camera count, then Start. "
-                "Mark adds fake cameras one at a time and reports the sustained "
-                "frame-rate at each step."
+                QCoreApplication.translate(
+                    "AboutMarkDialog",
+                    "Pick a source (bundled clip or NDI) and a camera count, then Start. "
+                    "Mark adds fake cameras one at a time and reports the sustained "
+                    "frame-rate at each step.",
+                )
             ),
         )
         form.addRow(
-            "FPS targets",
-            _wrap("≥ 30 fps: Excellent  ·  24–30 fps: Good  ·  < 24 fps: Check load"),
-        )
-        form.addRow(
-            "Do",
-            _wrap("Close heavy apps  ·  Plug in power for a steady result."),
-        )
-        form.addRow(
-            "Don't",
-            _wrap("Don't touch the machine while the ramp runs (it skews the score)."),
-        )
-        form.addRow(
-            "Detection",
+            QCoreApplication.translate("AboutMarkDialog", "FPS targets"),
             _wrap(
-                "Boxes need a model — set AUTOPTZ_MODEL_PATH or use the bundled yolo11n weights."
+                QCoreApplication.translate(
+                    "AboutMarkDialog",
+                    "≥ 30 fps: Excellent  ·  24–30 fps: Good  ·  < 24 fps: Check load",
+                )
+            ),
+        )
+        form.addRow(
+            QCoreApplication.translate("AboutMarkDialog", "Do"),
+            _wrap(
+                QCoreApplication.translate(
+                    "AboutMarkDialog", "Close heavy apps  ·  Plug in power for a steady result."
+                )
+            ),
+        )
+        form.addRow(
+            QCoreApplication.translate("AboutMarkDialog", "Don't"),
+            _wrap(
+                QCoreApplication.translate(
+                    "AboutMarkDialog",
+                    "Don't touch the machine while the ramp runs (it skews the score).",
+                )
+            ),
+        )
+        form.addRow(
+            QCoreApplication.translate("AboutMarkDialog", "Detection"),
+            _wrap(
+                QCoreApplication.translate(
+                    "AboutMarkDialog",
+                    "Boxes need a model — set AUTOPTZ_MODEL_PATH or use the bundled yolo11n weights.",
+                )
             ),
         )
         col.addLayout(form)
 
         col.addSpacing(8)
-        close = QPushButton("Close")
+        close = QPushButton(QCoreApplication.translate("AboutMarkDialog", "Close"))
         close.setProperty("accent", True)
         close.clicked.connect(self.accept)
         col.addWidget(close, 0, Qt.AlignmentFlag.AlignHCenter)

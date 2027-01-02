@@ -13,7 +13,7 @@ import logging
 import re
 from typing import Any
 
-from PySide6.QtCore import QAbstractTableModel, QModelIndex, Qt
+from PySide6.QtCore import QT_TRANSLATE_NOOP, QAbstractTableModel, QCoreApplication, QModelIndex, Qt
 from PySide6.QtGui import QColor, QKeySequence, QPainter, QPalette, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
@@ -42,11 +42,14 @@ _LEVEL_RANK = {"DEBUG": 10, "INFO": 20, "WARNING": 30, "ERROR": 40, "CRITICAL": 
 
 # Friendly source categories → logger-name prefixes.
 _SOURCES: list[tuple[str, tuple[str, ...]]] = [
-    ("All sources", ()),
-    ("Cameras", ("autoptz.engine.camera_worker",)),
-    ("Detection / Tracking", ("autoptz.engine.pipeline.detect", "autoptz.engine.pipeline.track")),
+    (QT_TRANSLATE_NOOP("LogsPanel", "All sources"), ()),
+    (QT_TRANSLATE_NOOP("LogsPanel", "Cameras"), ("autoptz.engine.camera_worker",)),
     (
-        "Identity / Faces",
+        QT_TRANSLATE_NOOP("LogsPanel", "Detection / Tracking"),
+        ("autoptz.engine.pipeline.detect", "autoptz.engine.pipeline.track"),
+    ),
+    (
+        QT_TRANSLATE_NOOP("LogsPanel", "Identity / Faces"),
         (
             "autoptz.engine.pipeline.identify",
             "autoptz.engine.pipeline.reid",
@@ -55,7 +58,7 @@ _SOURCES: list[tuple[str, tuple[str, ...]]] = [
     ),
     ("PTZ", ("autoptz.engine.ptz",)),
     (
-        "Engine / System",
+        QT_TRANSLATE_NOOP("LogsPanel", "Engine / System"),
         (
             "autoptz.engine.supervisor",
             "autoptz.engine.runtime",
@@ -75,7 +78,12 @@ class LogTableModel(QAbstractTableModel):
     incrementally so appends don't reset scroll/selection.
     """
 
-    _HEADERS = ["Time", "Level", "Logger", "Message"]
+    _HEADERS = [
+        QT_TRANSLATE_NOOP("LogsPanel", "Time"),
+        QT_TRANSLATE_NOOP("LogsPanel", "Level"),
+        QT_TRANSLATE_NOOP("LogsPanel", "Logger"),
+        QT_TRANSLATE_NOOP("LogsPanel", "Message"),
+    ]
 
     def __init__(self, source: LogListModel, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -118,7 +126,11 @@ class LogTableModel(QAbstractTableModel):
         self, section: int, orientation: Qt.Orientation, role: int = Qt.ItemDataRole.DisplayRole
     ) -> Any:
         if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
-            return self._HEADERS[section] if 0 <= section < 4 else None
+            return (
+                QCoreApplication.translate("LogsPanel", self._HEADERS[section])
+                if 0 <= section < 4
+                else None
+            )
         return None
 
     def data(self, index: QModelIndex, role: int = Qt.ItemDataRole.DisplayRole) -> Any:
@@ -238,25 +250,36 @@ class LogsPanel(QWidget):
         bar.setSpacing(6)
         self._source = QComboBox()
         for label, _ in _SOURCES:
-            self._source.addItem(label)
+            self._source.addItem(QCoreApplication.translate("LogsPanel", label))
         self._source.currentIndexChanged.connect(self._apply_source)
-        bar.addWidget(QLabel("Source:"))
+        bar.addWidget(QLabel(QCoreApplication.translate("LogsPanel", "Source:")))
         bar.addWidget(self._source)
 
         self._level = QComboBox()
-        self._level.addItems(["All", "DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"])
-        self._level.currentTextChanged.connect(
-            lambda t: self._proxy.set_min_level("" if t == "All" else t)
+        self._level.addItems(
+            [
+                QCoreApplication.translate("LogsPanel", "All"),
+                "DEBUG",
+                "INFO",
+                "WARNING",
+                "ERROR",
+                "CRITICAL",
+            ]
         )
-        bar.addWidget(QLabel("Level:"))
+        self._level.currentTextChanged.connect(
+            lambda _t: self._proxy.set_min_level(
+                "" if self._level.currentIndex() == 0 else self._level.currentText()
+            )
+        )
+        bar.addWidget(QLabel(QCoreApplication.translate("LogsPanel", "Level:")))
         bar.addWidget(self._level)
 
         self._search = QLineEdit()
-        self._search.setPlaceholderText("Search…")
+        self._search.setPlaceholderText(QCoreApplication.translate("LogsPanel", "Search…"))
         self._search.textChanged.connect(lambda t: self._proxy.set_text(t))
         bar.addWidget(self._search, 1)
 
-        bar.addWidget(QLabel("Capture:"))
+        bar.addWidget(QLabel(QCoreApplication.translate("LogsPanel", "Capture:")))
         self._capture = QComboBox()
         self._capture.addItems(["INFO", "DEBUG"])
         self._capture.currentTextChanged.connect(client.setLogLevel)
@@ -265,19 +288,24 @@ class LogsPanel(QWidget):
 
         # actions
         actions = QHBoxLayout()
-        self._autoscroll_btn = QPushButton("Autoscroll: On")
+        self._autoscroll_btn = QPushButton(
+            QCoreApplication.translate("LogsPanel", "Autoscroll: On")
+        )
         self._autoscroll_btn.setCheckable(True)
         self._autoscroll_btn.setChecked(True)
         self._autoscroll_btn.toggled.connect(self._toggle_autoscroll)
-        copy_btn = QPushButton("Copy All")
+        copy_btn = QPushButton(QCoreApplication.translate("LogsPanel", "Copy All"))
         copy_btn.setToolTip(
-            "Copy the whole log buffer. To copy just some lines, select rows in "
-            "the table and press Ctrl/Cmd+C (or right-click → Copy Selected)."
+            QCoreApplication.translate(
+                "LogsPanel",
+                "Copy the whole log buffer. To copy just some lines, select rows in "
+                "the table and press Ctrl/Cmd+C (or right-click → Copy Selected).",
+            )
         )
         copy_btn.clicked.connect(client.copyLogsToClipboard)
-        export_btn = QPushButton("Export…")
+        export_btn = QPushButton(QCoreApplication.translate("LogsPanel", "Export…"))
         export_btn.clicked.connect(self._export)
-        clear_btn = QPushButton("Clear")
+        clear_btn = QPushButton(QCoreApplication.translate("LogsPanel", "Clear"))
         clear_btn.clicked.connect(log_model.clear)
         actions.addWidget(self._autoscroll_btn)
         actions.addStretch(1)
@@ -362,7 +390,11 @@ class LogsPanel(QWidget):
 
     def _toggle_autoscroll(self, on: bool) -> None:
         self._autoscroll = on
-        self._autoscroll_btn.setText(f"Autoscroll: {'On' if on else 'Off'}")
+        self._autoscroll_btn.setText(
+            QCoreApplication.translate("LogsPanel", "Autoscroll: On")
+            if on
+            else QCoreApplication.translate("LogsPanel", "Autoscroll: Off")
+        )
         if on:
             self._table.scrollToBottom()
 
@@ -406,7 +438,10 @@ class LogsPanel(QWidget):
 
     def _export(self) -> None:
         path, _ = QFileDialog.getSaveFileName(
-            self, "Export Logs", "autoptz-logs.txt", "Text files (*.txt)"
+            self,
+            QCoreApplication.translate("LogsPanel", "Export Logs"),
+            "autoptz-logs.txt",
+            QCoreApplication.translate("LogsPanel", "Text files (*.txt)"),
         )
         if path:
             self._client.exportLogs(path)
@@ -437,13 +472,13 @@ class LogsPanel(QWidget):
     def _show_table_menu(self, pos: Any) -> None:
         menu = QMenu(self._table)
         has_sel = bool(self._selected_rows_text())
-        act_copy = menu.addAction("Copy Selected")
+        act_copy = menu.addAction(QCoreApplication.translate("LogsPanel", "Copy Selected"))
         act_copy.setEnabled(has_sel)
         act_copy.triggered.connect(self._copy_selection)
-        act_copy_all = menu.addAction("Copy All")
+        act_copy_all = menu.addAction(QCoreApplication.translate("LogsPanel", "Copy All"))
         act_copy_all.triggered.connect(self._client.copyLogsToClipboard)
         menu.addSeparator()
-        act_select_all = menu.addAction("Select All")
+        act_select_all = menu.addAction(QCoreApplication.translate("LogsPanel", "Select All"))
         act_select_all.triggered.connect(self._table.selectAll)
         menu.exec(self._table.viewport().mapToGlobal(pos))
 

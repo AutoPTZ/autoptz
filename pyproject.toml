@@ -13,6 +13,9 @@ license = {file = "LICENSE.md"}
 [tool.setuptools.dynamic]
 version = {attr = "autoptz.__version__"}
 
+[tool.setuptools.package-data]
+"autoptz.ui" = ["translations/*.qm", "translations/*.ts"]
+
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["autoptz*", "tools*"]

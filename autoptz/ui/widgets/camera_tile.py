@@ -24,7 +24,17 @@ import logging
 import time
 from typing import Any
 
-from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import (
+    QBuffer,
+    QByteArray,
+    QCoreApplication,
+    QIODevice,
+    QPointF,
+    QRectF,
+    Qt,
+    QTimer,
+    Signal,
+)
 from PySide6.QtGui import (
     QColor,
     QFont,
@@ -158,7 +168,9 @@ class CameraTile(QWidget):
         self._pred_smooth: dict[int, tuple[float, float]] = {}  # smoothed vel /s
         self._pred_prev: dict[int, tuple[float, float, float, int]] = {}  # ax, ay, ts, seq
         self._pred_hits: dict[int, int] = {}  # consecutive frames of real motion
-        self._target_choices: list[tuple[str, str]] = [("Anyone", "")]
+        self._target_choices: list[tuple[str, str]] = [
+            (QCoreApplication.translate("CameraTile", "Anyone"), "")
+        ]
         self._hover = False
         # Repaint throttling: the timer ticks at the stream rate but we only need to
         # repaint when a new frame arrived or a visible state changed — repainting an
@@ -189,7 +201,9 @@ class CameraTile(QWidget):
         # hover/click (Capture vs +Detection vs +Face), so the operator can see
         # which subsystem costs what.  Parented to the tile (not the hover bar)
         # so it's available without hovering.
-        self._info_badge = HelpBadge("Per-stage performance", self)
+        self._info_badge = HelpBadge(
+            QCoreApplication.translate("CameraTile", "Per-stage performance"), self
+        )
         self._info_badge.setObjectName("helpBadge")
         # Whether the top-left target label painted this frame (set by
         # _draw_target_label, reset each paintEvent) — the state chip skips
@@ -209,29 +223,45 @@ class CameraTile(QWidget):
         row.setSpacing(6)
         row.addStretch(1)
 
-        self._target_btn = QPushButton("Track: Anyone ▾", self._overlay)
+        self._target_btn = QPushButton(
+            QCoreApplication.translate("CameraTile", "Track: Anyone ▾"), self._overlay
+        )
         self._target_btn.setObjectName("tileTargetBtn")
-        self._target_btn.setToolTip("Choose a registered person as the target.")
+        self._target_btn.setToolTip(
+            QCoreApplication.translate("CameraTile", "Choose a registered person as the target.")
+        )
         self._target_btn.setMinimumWidth(T.fs(120))
         self._target_btn.setMaximumWidth(T.fs(230))
         self._target_btn.clicked.connect(self._show_target_menu)
         row.addWidget(self._target_btn, 0)
 
-        self._follow_btn = QPushButton("Track", self._overlay)
+        self._follow_btn = QPushButton(
+            QCoreApplication.translate("CameraTile", "Track"), self._overlay
+        )
         self._follow_btn.setObjectName("tileFollowBtn")
-        self._follow_btn.setToolTip("Start following the selected target.")
+        self._follow_btn.setToolTip(
+            QCoreApplication.translate("CameraTile", "Start following the selected target.")
+        )
         self._follow_btn.clicked.connect(self._on_follow_clicked)
         row.addWidget(self._follow_btn)
 
-        self._stop_btn = QPushButton("Stop", self._overlay)
+        self._stop_btn = QPushButton(
+            QCoreApplication.translate("CameraTile", "Stop"), self._overlay
+        )
         self._stop_btn.setObjectName("tileStopBtn")
-        self._stop_btn.setToolTip("Pause tracking but keep the target selected.")
+        self._stop_btn.setToolTip(
+            QCoreApplication.translate("CameraTile", "Pause tracking but keep the target selected.")
+        )
         self._stop_btn.clicked.connect(self._on_stop_clicked)
         row.addWidget(self._stop_btn)
 
-        self._clear_btn = QPushButton("Clear", self._overlay)
+        self._clear_btn = QPushButton(
+            QCoreApplication.translate("CameraTile", "Clear"), self._overlay
+        )
         self._clear_btn.setObjectName("tileClearBtn")
-        self._clear_btn.setToolTip("Stop tracking and clear the selected target.")
+        self._clear_btn.setToolTip(
+            QCoreApplication.translate("CameraTile", "Stop tracking and clear the selected target.")
+        )
         self._clear_btn.clicked.connect(self._on_clear_clicked)
         row.addWidget(self._clear_btn)
 
@@ -301,7 +331,7 @@ class CameraTile(QWidget):
             cur = rec.camera_config.target.identity_id or ""
         except Exception:  # noqa: BLE001
             cur = ""
-        self._target_choices = [("Anyone", "")]
+        self._target_choices = [(QCoreApplication.translate("CameraTile", "Anyone"), "")]
         for pdict in people:
             self._target_choices.append((pdict.get("name") or "(unnamed)", pdict.get("id") or ""))
         self._update_target_button(cur)
@@ -344,7 +374,7 @@ class CameraTile(QWidget):
         return self._hover or self._selected or _tracking_enabled(rec)
 
     def _follow_label(self, *, short: bool = False) -> str:
-        return "Track"
+        return QCoreApplication.translate("CameraTile", "Track")
 
     def _has_target(self, rec: Any | None = None) -> bool:
         rec = rec if rec is not None else self._record()
@@ -363,7 +393,7 @@ class CameraTile(QWidget):
         """Return the compact target dropdown label for the current target."""
         rec = self._record()
         if rec is None:
-            return _format_target_button_label("Anyone")
+            return _format_target_button_label(QCoreApplication.translate("CameraTile", "Anyone"))
         try:
             ident = rec.camera_config.target.identity_id or ""
         except Exception:  # noqa: BLE001
@@ -371,8 +401,10 @@ class CameraTile(QWidget):
         if ident:
             for name, iid in self._target_choices:
                 if iid == ident:
-                    return _format_target_button_label(name or "Person")
-            return _format_target_button_label("Person")
+                    return _format_target_button_label(
+                        name or QCoreApplication.translate("CameraTile", "Person")
+                    )
+            return _format_target_button_label(QCoreApplication.translate("CameraTile", "Person"))
         track_id = getattr(rec, "target_track_id", None)
         if track_id is not None:
             return _format_target_button_label(f"ID {track_id}")
@@ -380,7 +412,7 @@ class CameraTile(QWidget):
             if t.get("is_target"):
                 label = t.get("identity") or f"ID {t.get('track_id', '?')}"
                 return _format_target_button_label(str(label))
-        return _format_target_button_label("Anyone")
+        return _format_target_button_label(QCoreApplication.translate("CameraTile", "Anyone"))
 
     def _set_overlay_target(self, ident: str) -> None:
         try:
@@ -496,7 +528,7 @@ class CameraTile(QWidget):
         mental model of the "30 → 23 → 19 fps" cliff, with the per-stage ms.
         """
         if rec is None:
-            return "No telemetry yet."
+            return QCoreApplication.translate("CameraTile", "No telemetry yet.")
         tel = getattr(rec, "telemetry", None)
         cap = float(getattr(rec, "fps", 0.0) or 0.0)
         ingest = float(getattr(tel, "ingest_ms", 0.0) or 0.0) if tel else 0.0
@@ -512,15 +544,21 @@ class CameraTile(QWidget):
             return f"{f:.0f} fps"
 
         lines = [
-            f"Capture      {cap:.0f} fps   (ingest {ingest:.1f} ms)"
+            QCoreApplication.translate(
+                "CameraTile", "Capture      {fps:.0f} fps   (ingest {ms:.1f} ms)"
+            ).format(fps=cap, ms=ingest)
             if cap > 0
-            else "Capture      — (no signal)",
-            f"+ Detection  {eff(ingest + detect)}   (detect {detect:.1f} ms)"
+            else QCoreApplication.translate("CameraTile", "Capture      — (no signal)"),
+            QCoreApplication.translate(
+                "CameraTile", "+ Detection  {fps}   (detect {ms:.1f} ms)"
+            ).format(fps=eff(ingest + detect), ms=detect)
             if detect > 0
-            else "+ Detection  — (off / warming up)",
-            f"+ Face       {eff(ingest + detect + face)}   (face {face:.1f} ms)"
+            else QCoreApplication.translate("CameraTile", "+ Detection  — (off / warming up)"),
+            QCoreApplication.translate(
+                "CameraTile", "+ Face       {fps}   (face {ms:.1f} ms)"
+            ).format(fps=eff(ingest + detect + face), ms=face)
             if face > 0
-            else "+ Face       — (off / not yet run)",
+            else QCoreApplication.translate("CameraTile", "+ Face       — (off / not yet run)"),
         ]
         # Source line: resolution + friendly source kind.
         src = {}
@@ -534,13 +572,18 @@ class CameraTile(QWidget):
         h = int(getattr(tel, "height", 0) or 0) if tel else 0
         kind = src.get("source_label") or src.get("type") or ""
         res = f"{w}×{h}" if w and h else "—"
-        lines.append(f"Source: {res}" + (f" · {kind}" if kind else ""))
+        source_line = QCoreApplication.translate("CameraTile", "Source: {resolution}").format(
+            resolution=res
+        )
+        lines.append(source_line + (f" · {kind}" if kind else ""))
         # Auto-quality cadence (the old on-tile "×N" chip, now worded here where
         # there's room to say what it means; the Properties panel shows it too).
         deg = _degradation_chip_info(rec)
         if deg.get("visible"):
             reason = str(deg.get("tooltip", "") or "").strip()
-            line = f"Auto quality: detector cadence relaxed {deg.get('text')}"
+            line = QCoreApplication.translate(
+                "CameraTile", "Auto quality: detector cadence relaxed {cadence}"
+            ).format(cadence=deg.get("text"))
             lines.append(f"{line} ({reason})" if reason else line)
         return "\n".join(lines)
 
@@ -610,7 +653,11 @@ class CameraTile(QWidget):
         f = QFont(self.font())
         f.setPixelSize(12)
         p.setFont(f)
-        label = "No Signal" if health in ("ok", "stalled") else health.upper()
+        label = (
+            QCoreApplication.translate("CameraTile", "No Signal")
+            if health in ("ok", "stalled")
+            else health.upper()
+        )
         p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "📷  " + label)
         p.restore()
 
@@ -969,7 +1016,11 @@ class CameraTile(QWidget):
         label = (
             status_headline
             if status_headline and status_state != "idle"
-            else (f"Searching: {ident}" if lost else f"Target: {ident}")
+            else (
+                QCoreApplication.translate("CameraTile", "Searching: {name}").format(name=ident)
+                if lost
+                else QCoreApplication.translate("CameraTile", "Target: {name}").format(name=ident)
+            )
         )
         if status_state == "locked" and isinstance(conf, int | float) and conf > 0:
             label += f"  {round(conf * 100)}%"
@@ -1235,7 +1286,7 @@ class CameraTile(QWidget):
         if health == "reconnecting":
             text = "RECONNECTING"
         elif health == "error":
-            text = "⚠ ERROR"
+            text = QCoreApplication.translate("CameraTile", "⚠ ERROR")
         if not text:
             return
         f = QFont(self.font())
@@ -1340,7 +1391,7 @@ class CameraTile(QWidget):
         )
 
         dlg = QDialog(self)
-        dlg.setWindowTitle("Name this person")
+        dlg.setWindowTitle(QCoreApplication.translate("CameraTile", "Name this person"))
         lay = QVBoxLayout(dlg)
         preview, thumbnail = self._enrollment_preview_and_thumbnail(track_id, click_pos)
         if preview is not None:
@@ -1349,9 +1400,11 @@ class CameraTile(QWidget):
             img.setMinimumSize(T.fs(260), T.fs(170))
             img.setPixmap(preview)
             lay.addWidget(img)
-        lay.addWidget(QLabel("Assign this tracked person to:"))
+        lay.addWidget(
+            QLabel(QCoreApplication.translate("CameraTile", "Assign this tracked person to:"))
+        )
         combo = QComboBox(dlg)
-        combo.addItem("➕  New person…", "")
+        combo.addItem(QCoreApplication.translate("CameraTile", "➕  New person…"), "")
         try:
             for pdict in self._client.registeredIdentities() or []:
                 combo.addItem(pdict.get("name") or "(unnamed)", pdict.get("id") or "")
@@ -1359,7 +1412,7 @@ class CameraTile(QWidget):
             log.debug("registeredIdentities failed", exc_info=True)
         lay.addWidget(combo)
         name = QLineEdit(dlg)
-        name.setPlaceholderText("New person's name")
+        name.setPlaceholderText(QCoreApplication.translate("CameraTile", "New person's name"))
         lay.addWidget(name)
 
         def _sync() -> None:
@@ -1656,39 +1709,62 @@ class CameraTile(QWidget):
             click_pos = QPointF(event.pos())
             current_target = bool(hit_is_target or self._is_current_track_target(int(track_id)))
             menu.addAction(
-                "Save Face / Name Person…",
+                QCoreApplication.translate("CameraTile", "Save Face / Name Person…"),
                 lambda tid=int(track_id), p=click_pos: self._open_assign_dialog(tid, p),
             )
             payload = self._target_payload_for_track(int(track_id))
             if current_target:
                 if tracking:
-                    menu.addAction("Stop Tracking", self._on_stop_clicked)
-                    menu.addAction("Clear", self._on_clear_clicked)
+                    menu.addAction(
+                        QCoreApplication.translate("CameraTile", "Stop Tracking"),
+                        self._on_stop_clicked,
+                    )
+                    menu.addAction(
+                        QCoreApplication.translate("CameraTile", "Clear"), self._on_clear_clicked
+                    )
                 else:
-                    menu.addAction("Track", self._on_follow_clicked)
-                    menu.addAction("Clear", self._on_clear_clicked)
+                    menu.addAction(
+                        QCoreApplication.translate("CameraTile", "Track"), self._on_follow_clicked
+                    )
+                    menu.addAction(
+                        QCoreApplication.translate("CameraTile", "Clear"), self._on_clear_clicked
+                    )
             else:
                 menu.addAction(
-                    "Set Target",
+                    QCoreApplication.translate("CameraTile", "Set Target"),
                     lambda p=payload: self._right_click_set_target(p, track=False),
                 )
                 menu.addAction(
-                    "Set Target and Track",
+                    QCoreApplication.translate("CameraTile", "Set Target and Track"),
                     lambda p=payload: self._right_click_set_target(p, track=True),
                 )
             menu.addSeparator()
         elif tracking:
-            menu.addAction("Stop Tracking", self._on_stop_clicked)
-            menu.addAction("Clear", self._on_clear_clicked)
+            menu.addAction(
+                QCoreApplication.translate("CameraTile", "Stop Tracking"), self._on_stop_clicked
+            )
+            menu.addAction(
+                QCoreApplication.translate("CameraTile", "Clear"), self._on_clear_clicked
+            )
             menu.addSeparator()
         elif has_target:
-            menu.addAction("Track", self._on_follow_clicked)
-            menu.addAction("Clear", self._on_clear_clicked)
+            menu.addAction(
+                QCoreApplication.translate("CameraTile", "Track"), self._on_follow_clicked
+            )
+            menu.addAction(
+                QCoreApplication.translate("CameraTile", "Clear"), self._on_clear_clicked
+            )
             menu.addSeparator()
-        menu.addAction("Rename…", lambda: self.renameRequested.emit(self.camera_id))
-        menu.addAction("Camera Info", lambda: self.infoRequested.emit(self.camera_id))
+        menu.addAction(
+            QCoreApplication.translate("CameraTile", "Rename…"),
+            lambda: self.renameRequested.emit(self.camera_id),
+        )
+        menu.addAction(
+            QCoreApplication.translate("CameraTile", "Camera Info"),
+            lambda: self.infoRequested.emit(self.camera_id),
+        )
         menu.addSeparator()
-        remove = menu.addAction("Remove Camera")
+        remove = menu.addAction(QCoreApplication.translate("CameraTile", "Remove Camera"))
         remove.triggered.connect(lambda: self._client.removeCamera(self.camera_id))
         menu.exec(event.globalPos())
 
