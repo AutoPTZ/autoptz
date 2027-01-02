@@ -197,6 +197,8 @@ class DigitalFramer:
     _vx: float = 0.0
     _vy: float = 0.0
     _vh: float = 0.0
+    _missing_since: float | None = None
+    _tighten_after: float = 0.0
     zoom_floor: float = 0.0
     _portrait_key: tuple[int, str, int] | None = None
     _portrait_time: float = 0.0
@@ -207,8 +209,8 @@ class DigitalFramer:
         self._portrait = None
         self.subject_bottom = bottom
         span = max(1.0, bottom - top)
-        # Allow 6% below the feet in addition to the requested headroom.
-        desired = span / max(0.1, 1.0 - self.headroom - 0.06)
+        # Keep extra room for movement during an eased zoom.
+        desired = span / max(0.1, 1.0 - self.headroom - (0.13 if self.glide else 0.06))
         self.min_frac = self.max_frac = min(1.0, max(self.min_frac, desired / height))
         self.protected_height = max(
             self.zoom_floor, span if self.glide else span / max(0.1, 1.0 - self.headroom)
@@ -261,6 +263,8 @@ class DigitalFramer:
         self.subject_bottom = None
         self._portrait = None
         self._portrait_key = None
+        self._missing_since = None
+        self._tighten_after = 0.0
         self._vx = self._vy = self._vh = 0.0
         self._crop = None
         self._following = False
@@ -293,6 +297,7 @@ class DigitalFramer:
         tracking dot at ``anchor_place`` — see :func:`desired_crop`.
         """
         self.set_sensor_size(frame_w, frame_h)
+        self._missing_since = None
         tgt = desired_crop(
             bbox,
             frame_w,
@@ -328,6 +333,17 @@ class DigitalFramer:
                 self._crop = (x, safe_y, w, h)
                 return (result[0], round(safe_y), result[2], result[3])
         return result
+
+    def coast(self, frame_w: int, frame_h: int) -> tuple[int, int, int, int]:
+        """Keep the last shot through brief occlusion, then ease wide."""
+        now = self._last_time or 0.0
+        if self._missing_since is None:
+            self._missing_since = now
+        self.protected_height = 0.0
+        if self._crop is not None and now - self._missing_since < 0.65:
+            self._vx = self._vy = self._vh = 0.0
+            return self._step(self._crop)
+        return self.full_frame(frame_w, frame_h)
 
     def full_frame(self, frame_w: int, frame_h: int) -> tuple[int, int, int, int]:
         """Ease the crop back toward the whole frame (no target to follow)."""
@@ -406,8 +422,27 @@ class DigitalFramer:
             # Ease both ends of a zoom. A single noisy box cannot instantly
             # reverse the lens. Widen faster than we tighten.
             error = th - ch if eased != ch else 0.0
-            step, self._vh = _glide(error, self._vh, 0.30 if error > 0 else 0.12, self._periods)
-            eased = _clamp(ch + step, min(ch, th), max(ch, th))
+            dt = self._periods
+            # Wait for a smaller detection to persist after a fast approach.
+            # Otherwise each nod or hand gesture starts another zoom cycle.
+            now = self._last_time or 0.0
+            if error > 0.12 * ch:
+                self._tighten_after = now + 0.55
+            if error < 0 and now < self._tighten_after:
+                error = 0.0
+            _, speed = _glide(error, self._vh, 0.17 if error > 0 else 0.09, dt)
+            # Limit relative speed so a 3× shot feels like a 1.2× shot.
+            # Ramp the rate as well so a reversal does not jerk the picture.
+            limit = ch * 0.003 * dt
+            speed = _clamp(speed, self._vh - limit, self._vh + limit)
+            speed = _clamp(speed, -0.010 * ch, 0.022 * ch)
+            step = (speed + self._vh) * 0.5 * dt
+            self._vh = speed
+            eased = ch + step
+            if self._bounds:
+                eased = min(eased, self._bounds[1], self._bounds[0] / self.out_aspect)
+            if eased < self.zoom_floor and th >= self.zoom_floor:
+                eased = self.zoom_floor
             if abs(eased - ch - step) > 1e-6:
                 self._vh = 0.0
         nh = max(min(th, self.protected_height), eased)

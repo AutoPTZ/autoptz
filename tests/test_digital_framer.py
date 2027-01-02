@@ -531,3 +531,20 @@ def test_glide_reduces_frame_acceleration_without_extra_pan_delay():
     lag, accel = replay(True)
     assert 0 <= lag <= old_lag
     assert np.all(accel < old_accel * 0.65)
+
+
+def test_duck_hold_and_smooth_release():
+    f = DigitalFramer(glide=True, headroom=0.11)
+    f.begin_frame(0)
+    f.subject_top = 750
+    f.fit_visible_body(1080, 750, 1075)
+    rect = f.frame_for((600, 750, 1050, 1075), 1920, 1080)
+    for i in range(1, 19):
+        f.begin_frame(i / 30)
+        assert f.coast(1920, 1080) == rect
+    for i in range(19, 151):
+        f.begin_frame(i / 30)
+        wide = f.coast(1920, 1080)
+        assert rect[3] <= wide[3] <= rect[3] * 1.023 + 1
+        rect = wide
+    assert rect == (0, 0, 1920, 1080)

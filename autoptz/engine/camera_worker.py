@@ -4630,61 +4630,38 @@ class CameraWorker:
         framer.hold_xy = (pz.crop_zone_w / 2, pz.crop_zone_h / 2) if pz.hold_crop else (0.0, 0.0)
         framer.lead = float(getattr(self.config.tracking, "lead_room", 0.0))
         target = self._current_digital_target()
-        if not self._digital_target_is_group and self._recovery_action(
-            self._digital_primary_track_id, time.monotonic()
-        ):
-            target = None
-        if (
-            target is not None
-            and framing == "full_body"
-            and pz.digital_auto_zoom
-            and not self._digital_target_is_group
-        ):
-            # A partial detection at the bottom edge (e.g. someone ducking
-            # out of view) must not suddenly pull the camera into a close-up.
-            if (
-                target[1] > 0.75 * h
-                and target[3] >= 0.98 * h
-                and not self._fresh_target_kps(self._digital_primary_track_id)
-            ):
+        visible = None
+        coast = False
+        if target is not None and not self._digital_target_is_group:
+            tid = self._digital_primary_track_id
+            # A filtered aim point can lag outside its own detection during
+            # motion. Match by track ID so sizing never flips to projected legs.
+            visible = next(
+                (t.bbox for t in self._last_tracks if t.track_id == tid and not t.lost), None
+            )
+            coast = visible is None or (
+                framing == "full_body"
+                and pz.digital_auto_zoom
+                and visible.y1 > 0.75 * h
+                and visible.y2 >= 0.98 * h
+                and not self._fresh_target_kps(tid)
+            )
+            if self._recovery_action(tid, time.monotonic()):
                 target = None
-        if target is not None:
-            # fit_width only for a multi-person group UNION (so it auto-widens to
-            # keep everyone in shot); a single locked/standalone person stays on
-            # the prior height-only sizing.  A single person is DOT-ANCHORED:
-            # the box only sizes the crop, and the crop is placed so the
-            # tracking dot (the aim point the operator sees) rides at the
-            # preset's composition point — move, and the crop glides to
-            # re-compose you.  Group unions keep the classic box-centred crop.
+        if coast and target is not None:
+            x, y, cw, ch = framer.coast(w, h)
+        elif target is not None:
             anchor = None
-            visible = None
-            if not self._digital_target_is_group:
+            framer.subject_top = None
+            if visible is not None:
                 anchor = self._digital_aim_anchor(target, framing)
-                # A torso anchor can place the top of the crop below the hairline.
-                # Keep the original person's head in view even when the torso
-                # supplies the stable crop height.
-                visible = next(
-                    (
-                        t.bbox
-                        for t in self._last_tracks
-                        if t.track_id == self._digital_primary_track_id
-                        and not t.lost
-                        and anchor
-                        and t.bbox.x1 <= anchor[0] <= t.bbox.x2
-                        and t.bbox.y1 <= anchor[1] <= t.bbox.y2
-                    ),
-                    None,
-                )
-                if visible is not None:
-                    head_top = float(visible.y1)
-                    framer.subject_top = head_top
-                    if pz.head_framing and anchor is not None:
-                        anchor = (anchor[0], float(head_top))
-                        framer.headroom = pz.headroom
-                else:
-                    framer.subject_top = None
-            else:
-                framer.subject_top = None
+                # A detached aim point may intentionally compose elsewhere.
+                # Full body always sizes from the matched visible person.
+                if framing == "full_body" or visible.x1 <= anchor[0] <= visible.x2:
+                    framer.subject_top = float(visible.y1)
+                if pz.head_framing and framer.subject_top is not None:
+                    anchor = (anchor[0], framer.subject_top)
+                    framer.headroom = pz.headroom
             framer.protected_height = 0.0
             framer.subject_bottom = None
             if pz.digital_auto_zoom and framing == "full_body" and visible is not None:
