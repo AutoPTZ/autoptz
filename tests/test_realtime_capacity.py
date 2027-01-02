@@ -465,3 +465,44 @@ def test_four_times_is_a_ceiling_when_subject_approaches():
         if tick >= 20:
             assert y + h >= 363
     assert h >= 690
+
+
+def test_desk_shots_size_from_visible_landmarks_not_estimated_legs():
+    from autoptz.engine.pipeline.framing import Keypoint
+    from autoptz.engine.ptz.digital import DigitalPTZBackend
+
+    frame = np.zeros((1080, 1920, 3), np.uint8)
+    heights = []
+    for shot in ("face", "head_shoulders", "upper_body", "full_body"):
+        cam = worker()
+        cam.config = CameraConfig(
+            name="Desk",
+            tracking={"framing": shot},
+            ptz={
+                "backend": "digital",
+                "digital_max_zoom": 6,
+                "head_framing": True,
+                "headroom": 0.11,
+            },
+        )
+        cam._ptz_backend = DigitalPTZBackend()
+        cam._tracking_enabled = True
+        cam._target_track_id = 1
+        cam._last_tracks = [
+            TrackInfo(
+                track_id=1,
+                bbox=BBox(x1=420, y1=110, x2=1500, y2=1080),
+                aim_x=960,
+                aim_y=550,
+                is_target=True,
+            )
+        ]
+        pose = [Keypoint(0, 0, 0)] * 17
+        pose[0] = Keypoint(960, 340, 0.9)
+        pose[5:7] = [Keypoint(610, 540, 0.9), Keypoint(1310, 540, 0.9)]
+        cam._note_good_kps(pose, 1, time.monotonic())
+        cam._framed_output(frame)
+        _, y, _, h = cam._last_digital_crop_rect
+        assert y <= 110 and y + h >= 540
+        heights.append(h)
+    assert heights[0] < heights[1] < heights[2] < heights[3] == 1080

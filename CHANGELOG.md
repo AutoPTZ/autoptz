@@ -7,7 +7,7 @@ follow [Semantic Versioning](https://semver.org/).
 ## 2.3.0-rc2 (in development)
 
 - **Help → Setup guide** covers models, cameras, tracking, outputs and monitoring. Upgrades can reset tracking and experiments without deleting camera connections.
-- New cameras use Auto Crop if motor discovery fails. Automatic zoom widens for a close subject. Fixed zoom stays available.
+- New cameras use Auto Crop if motor discovery fails. Automatic zoom widens for a close subject. Portrait shots use visible head and shoulder landmarks when available. Current zoom shows the actual magnification. Fixed zoom stays available.
 - Compact preview and output controls. Signed Mac builds include webcam activation. Windows and Linux still use platform drivers.
 - The installer explains basic tracking and [optional body matching](docs/installation.md#optional-body-matching). RC installs check for newer candidates unless you saved a different preference.
 

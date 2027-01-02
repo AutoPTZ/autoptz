@@ -61,7 +61,13 @@ from autoptz.ui.widgets.common import (
     section_label,
 )
 from autoptz.ui.widgets.joystick import JoystickPad
-from autoptz.ui.widgets.live_status import cadence, motor_advice, native_status, transport_label
+from autoptz.ui.widgets.live_status import (
+    cadence,
+    crop_zoom,
+    motor_advice,
+    native_status,
+    transport_label,
+)
 from autoptz.ui.widgets.properties_helpers import (  # noqa: F401  re-exported
     _connect,
     _form,
@@ -1064,6 +1070,8 @@ class PropertiesPanel(QWidget):
         self._zoom_limit.currentIndexChanged.connect(change)
         self._zoom_label = QLabel()
         cf.addRow(self._zoom_label, self._zoom_limit)
+        self._live_zoom = QLabel("—")
+        cf.addRow("Current zoom", self._live_zoom)
         self._wide_hint = QLabel()
         self._wide_hint.setWordWrap(True)
         self._muted_captions.append(self._wide_hint)
@@ -2106,7 +2114,7 @@ class PropertiesPanel(QWidget):
         if wide:
             hint = "Saved at 1×. Choose 1.5× or higher to let the crop follow."
         elif automatic:
-            hint = "The shot widens as you come closer. This is the most it can zoom in."
+            hint = "Choose Frame on for a tighter or wider shot. Raising the limit only helps when the current zoom reaches it."
         else:
             hint = "Stays at this zoom even up close. Turn on automatic zoom to avoid cutting off the subject."
         self._wide_hint.setText(hint)
@@ -2464,6 +2472,7 @@ class PropertiesPanel(QWidget):
         if not self._camera_id:
             return
         rec = _safe(lambda: self._client.cameraModel.get_record(self._camera_id), None)
+        self._live_zoom.setText(crop_zoom(getattr(rec, "telemetry", None)))
         status = _safe(lambda: rec.tracking_status_as_dict(), {}) if rec is not None else {}
         state = str(status.get("state", "") or "")
         features = _safe(lambda: self._client.features(), {}) or {}

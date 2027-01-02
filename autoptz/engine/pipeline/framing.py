@@ -209,6 +209,29 @@ def head_point(
     return None
 
 
+# How far below the crown to frame, in crown-to-shoulder spans.
+# A full-body shot still uses the original stature estimate.
+_SHOT_SPANS = {"face": 1.08, "head_shoulders": 1.42, "upper_body": 1.92}
+
+
+def portrait_span(
+    kps: Keypoints, crown: float, framing: str, height: int
+) -> tuple[float, float] | None:
+    """Return desired and minimum visible spans from crown down, in pixels."""
+    factor = _SHOT_SPANS.get(framing)
+    head = head_point(kps)
+    shoulders = shoulder_midpoint(kps)
+    if not factor or not head or not shoulders:
+        return None
+    if not 0 <= crown < head[1] < shoulders[1] <= height:
+        return None
+    span = shoulders[1] - crown
+    # A raised hand or a very low chin makes the crown unreliable. Stay wide.
+    if head[1] - crown > 0.8 * span:
+        return None
+    return span * factor, span
+
+
 _HEAD_INDICES = (KP_NOSE, KP_LEFT_EYE, KP_RIGHT_EYE, KP_LEFT_EAR, KP_RIGHT_EAR)
 _SHOULDER_INDICES = (KP_LEFT_SHOULDER, KP_RIGHT_SHOULDER)
 _HIP_INDICES = (KP_LEFT_HIP, KP_RIGHT_HIP)

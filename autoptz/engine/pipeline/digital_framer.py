@@ -182,6 +182,46 @@ class DigitalFramer:
     _last_time: float | None = None
     _periods: float = 1.0
 
+    zoom_floor: float = 0.0
+    _portrait_key: tuple[int, str, int] | None = None
+    _portrait_time: float = 0.0
+    _portrait: tuple[float, float] | None = None
+
+    def auto_size(
+        self,
+        height: int,
+        target_top: float,
+        target_bottom: float,
+        key: tuple[int, str, int] | None,
+        portrait: tuple[float, float] | None,
+    ) -> None:
+        """Choose a shot size, bridging short pose gaps only for the same person and shot."""
+        now = self._last_time or 0.0
+        if key is None or key != self._portrait_key or now - self._portrait_time > 0.45:
+            self._portrait = None
+        self._portrait_key = key
+        if portrait is not None:
+            self._portrait_time = now
+            self._portrait = portrait
+
+        top = self.subject_top if self.subject_top is not None else target_top
+        usable = max(0.1, 1 - self.headroom)
+        needed = (target_bottom - top) / usable
+        # A torso model can project legs far below a desk. Only visible
+        # pixels should ever force an immediate change in magnification.
+        safety = min(height - top, target_bottom - top) * 0.5 / usable
+        if self._portrait is not None:
+            wanted, minimum = self._portrait
+            needed = wanted / usable
+            safety = minimum / usable
+            self.min_frac = self.max_frac = min(1.0, max(self.min_frac, needed / height))
+        else:
+            self.max_frac = min(1.0, max(self.max_frac, needed / height))
+            if self.subject_top is not None:
+                self.min_frac = min(1.0, max(self.min_frac, needed / height))
+        if self.subject_top is not None:
+            self.protected_height = max(safety, self.zoom_floor)
+
     def begin_frame(self, now: float) -> None:
         """Keep response time constant at different preview and output rates."""
         self._periods = (
@@ -191,12 +231,14 @@ class DigitalFramer:
 
     def reset(self) -> None:
         self.subject_top = None
+        self._portrait = None
+        self._portrait_key = None
         self._crop = None
         self._following = False
         self._prev_subj_c = None
         self._subj_vel = (0.0, 0.0)
 
-    def _sensor_size(self, w: int, h: int) -> None:
+    def set_sensor_size(self, w: int, h: int) -> None:
         if self._bounds != (w, h):
             # The caller has already provided the crown for the new frame.
             top = self.subject_top
@@ -221,7 +263,7 @@ class DigitalFramer:
         ``anchor_xy`` switches to dot-anchored placement — the crop composes the
         tracking dot at ``anchor_place`` — see :func:`desired_crop`.
         """
-        self._sensor_size(frame_w, frame_h)
+        self.set_sensor_size(frame_w, frame_h)
         tgt = desired_crop(
             bbox,
             frame_w,
@@ -253,16 +295,17 @@ class DigitalFramer:
 
     def full_frame(self, frame_w: int, frame_h: int) -> tuple[int, int, int, int]:
         """Ease the crop back toward the whole frame (no target to follow)."""
-        self._sensor_size(frame_w, frame_h)
+        self.set_sensor_size(frame_w, frame_h)
         # No subject to lead — forget the velocity so the next acquisition starts
         # clean instead of carrying stale motion.
+        self._portrait = None
         self._prev_subj_c = None
         self._subj_vel = (0.0, 0.0)
         # Largest in-bounds shot with the output aspect. A 4:3 sensor must not
         # stretch into a 16:9 feed or report a crop wider than the sensor.
         h = min(float(frame_h), frame_w / self.out_aspect)
         w = h * self.out_aspect
-        return self._step(((frame_w - w) / 2, (frame_h - h) / 2, w, h))
+        return self._step(((frame_w - w) / 2, (frame_h - h) / 2, w, h), recenter=True)
 
     def _apply_lead(
         self,
@@ -304,7 +347,9 @@ class DigitalFramer:
         y = _clamp(y + oy, 0.0, max(0.0, float(frame_h) - h))
         return (x, y, w, h)
 
-    def _step(self, tgt: tuple[float, float, float, float]) -> tuple[int, int, int, int]:
+    def _step(
+        self, tgt: tuple[float, float, float, float], *, recenter: bool = False
+    ) -> tuple[int, int, int, int]:
         if self._crop is None:
             self._crop = tgt
             self._following = False
@@ -339,7 +384,7 @@ class DigitalFramer:
         elif distance > 1.0:
             self._following = True
 
-        if self._following:
+        if self._following or recenter:
             a = 1 - (1 - self.smooth) ** self._periods
             # Follow the centre, not the corner. Size changes use a slower
             # filter and must never cause an unintended pan in the other axis.
@@ -364,6 +409,12 @@ class DigitalFramer:
     def _ease_size(self, cur: float, tgt: float) -> float:
         """Ease one crop dimension toward *tgt*: ignore sub-dead-band changes,
         otherwise EMA at the (slower) ``size_smooth`` constant."""
-        if cur > 0.0 and abs(tgt - cur) <= self.size_deadband * cur:
+        # Reach the actual zoom stop. Holding just shy of 1× can leave
+        # an off-centre crop even after tracking stops.
+        widest = min(self._bounds[1], self._bounds[0] / self.out_aspect) if self._bounds else 0
+        at_stop = abs(tgt - widest) < 0.01 or abs(tgt - self.zoom_floor) < 0.01
+        if not at_stop and cur > 0.0 and abs(tgt - cur) <= self.size_deadband * cur:
             return cur
-        return cur + (1 - (1 - self.size_smooth) ** self._periods) * (tgt - cur)
+        # Tighten gently after a lean or a brief change in pose. Widen promptly.
+        rate = self.size_smooth * 0.5 if self._portrait and tgt < cur else self.size_smooth
+        return cur + (1 - (1 - rate) ** self._periods) * (tgt - cur)

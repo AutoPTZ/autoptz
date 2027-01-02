@@ -466,3 +466,30 @@ class TestLeadRoom:
             offset = abs(crop_cx - bbox_cx)
             bx += 60
         assert offset <= 0.15 * w  # small bias, can't destabilise framing
+
+
+def test_portrait_holds_brief_shoulder_loss_without_leaking_to_another_target():
+    framer = DigitalFramer()
+    framer.set_sensor_size(1920, 1080)
+    framer.subject_top = 120
+
+    def shot(now, tid, span=None):
+        framer.begin_frame(now)
+        framer.min_frac, framer.max_frac = 0.2, 0.74
+        framer.auto_size(1080, 120, 3000, (tid, "face", 1080), span)
+        return framer.max_frac
+
+    first = shot(1, 1, (380, 350))
+    assert first < 0.5
+    assert shot(1.3, 1) == first
+    assert shot(1.4, 2) == 1
+    assert shot(2, 2, (380, 350)) == first
+    assert shot(2.6, 2) == 1
+
+
+def test_stop_returns_to_exact_widest_shot_on_four_three_camera():
+    framer = DigitalFramer()
+    framer.frame_for((140, 100, 210, 160), 640, 480)
+    for _ in range(120):
+        rect = framer.full_frame(640, 480)
+    assert rect == (0, 60, 640, 360)

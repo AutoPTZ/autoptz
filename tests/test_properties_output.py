@@ -592,3 +592,15 @@ def test_reset_preserves_connections_and_outputs(qtapp, tmp_path):
     assert after["ptz"]["shot_x"] == 0.5 and after["tracking"]["detect_interval"] == 1
     assert client.getSetting("experimental_features") == {}
     panel.deleteLater()
+
+
+def test_current_zoom_accounts_for_sensor_aspect():
+    from types import SimpleNamespace
+
+    from autoptz.ui.widgets.live_status import crop_zoom
+
+    assert crop_zoom(None) == "—"
+    tel = SimpleNamespace(width=640, height=480, digital_crop_rect=(0, 60, 640, 360))
+    assert crop_zoom(tel) == "1.00×"
+    tel.digital_crop_rect = (160, 150, 320, 180)
+    assert crop_zoom(tel) == "2.00×"

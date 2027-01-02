@@ -102,28 +102,9 @@ def _advance_gate(now: float, last: float, period: float) -> float:
     return now if last <= 0 or now - last >= 2 * period else last + period
 
 
-# Center Stage crop tightness per "Framing" preset → (subject fill of crop,
-# max crop as a fraction of the frame, headroom). A smaller ``max_frac`` forces a
-# tighter zoom even on a close subject that already fills the sensor; the live
-# "Framing" dropdown (tracking.framing) picks the preset, so the user dials the
-# shot without a restart. ``upper_body`` is the default head-and-shoulders look.
-#
-# ``headroom`` is shot-size-aware: a tight face/closeup wants only a sliver of
-# space above the head, while a full-body shot wants more margin so the subject
-# isn't jammed against the top. Closer shots → less headroom, wider shots → more.
-# The old fixed 0.10 is kept for ``upper_body`` as the midpoint.
-# (subject fill of crop, MIN crop frac, MAX crop frac, headroom). ``min_frac`` is
-# the tight-zoom floor: it must be small for closer framings or a FAR subject can
-# never be zoomed in (the crop floors out and the subject stays a speck). Tighter
-# framings allow a tighter crop; full_body stays conservative so a whole-person
-# shot doesn't over-zoom. True specks are already dropped upstream by
-# ``tracking.min_detection_size_frac``, so a low floor here is safe.
-# ``fill`` comes from the SHARED composition table (framing_target.
-# SUBJECT_HEIGHT_TARGETS) so the Center Stage crop and the physical auto-zoom
-# compose the SAME shot per preset — the crop is sized so the subject occupies
-# exactly the fraction of it that physical PTZ zooms the subject to occupy of
-# the frame.  (The old per-actuator fills 0.86/0.80/… framed noticeably tighter
-# than physical and were user-reported as "intense".)
+# Auto Crop fallback per shot: subject fill, minimum and maximum crop
+# height fractions, headroom. Portraits with usable pose landmarks use
+# crown-to-shoulder distance instead of estimating standing height.
 _CENTERSTAGE_FRAMING: dict[str, tuple[float, float, float, float]] = {
     "face": (SUBJECT_HEIGHT_TARGETS["face"], 0.18, 0.50, MIN_HEADROOM["face"]),
     "head_shoulders": (
@@ -4620,6 +4601,7 @@ class CameraWorker:
 
             framer = self._digital_framer = DigitalFramer(out_aspect=aspect)
         framer.begin_frame(time.monotonic() if now is None else now)
+        framer.set_sensor_size(w, h)
         # Crop tightness AND shot-size-aware headroom follow the live "Framing"
         # dropdown (set live so a preset change re-composes without a restart).
         framing = getattr(self.config.tracking, "framing", "upper_body")
@@ -4629,12 +4611,15 @@ class CameraWorker:
         # Subtle digital lead-room ("nose room"): bias the crop toward the
         # subject's motion. Conservative default; 0 reproduces centred framing.
         zoom_limit = float(getattr(self.config.ptz, "digital_max_zoom", 0.0))
+        # Measure magnification against the widest in-bounds output shot.
+        # On a 4:3 input the widest 16:9 shot already trims top and bottom.
+        framer.zoom_floor = min(h, w / aspect) / zoom_limit if zoom_limit >= 1 else 0.0
         if zoom_limit >= 1:
-            framer.min_frac = max(framer.min_frac, 1.0 / zoom_limit)
+            framer.min_frac = framer.zoom_floor / h
             framer.max_frac = max(framer.min_frac, framer.max_frac)
         if not self.config.ptz.digital_auto_zoom:
             # With no user cap use the wide end of the selected preset.
-            fixed = 1 / zoom_limit if zoom_limit >= 1 else framer.max_frac
+            fixed = framer.zoom_floor / h if zoom_limit >= 1 else framer.max_frac
             framer.min_frac = framer.max_frac = fixed
         from autoptz.engine.composition import placement
 
@@ -4686,18 +4671,21 @@ class CameraWorker:
                 framer.subject_top = None
             framer.protected_height = 0.0
             if pz.digital_auto_zoom:
-                # Keep room for panning until the person needs more of the sensor.
-                # A torso box can start below the crown, especially at close range.
-                top = framer.subject_top if framer.subject_top is not None else target[1]
-                needed = (target[3] - top) / max(0.1, 1 - framer.headroom)
-                framer.max_frac = min(1.0, max(framer.max_frac, needed / h))
-                if framer.subject_top is not None:
-                    framer.min_frac = min(1.0, max(framer.min_frac, needed / h))
-                    # Keep the upper half visible on a sudden approach. The
-                    # remaining zoom-out eases at the normal rate.
-                    framer.protected_height = max(
-                        needed * 0.5, h / max(1, zoom_limit) if zoom_limit else 0
-                    )
+                portrait = None
+                key = None
+                tid = self._digital_primary_track_id
+                if (
+                    tid is not None
+                    and framer.subject_top is not None
+                    and self.config.tracking.aim_body_mode == "torso"
+                ):
+                    from autoptz.engine.pipeline.framing import portrait_span
+
+                    key = (tid, framing, h)
+                    pose = self._fresh_target_kps(tid)
+                    if pose:
+                        portrait = portrait_span(pose, framer.subject_top, framing, h)
+                framer.auto_size(h, target[1], target[3], key, portrait)
             x, y, cw, ch = framer.frame_for(
                 target,
                 w,
