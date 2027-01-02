@@ -1,6 +1,10 @@
 # Desktop release check
 
-**Status — hold the release for hardware verification.** The UDP contribution was [merged into main](https://github.com/AutoPTZ/autoptz/pull/156). The panel, framing and capacity changes are in the working checkout. No release was published.
+**2.3.0-rc1 · test builds only.** Review [PR #168](https://github.com/AutoPTZ/autoptz/pull/168) and the [build procedure](../building.md#ci-release) before publishing. The desktop installer does not install the separate Mac camera extension.
+
+- Verify [Direct and Traditional VISCA IP](../live-cameras.md#choosing-motor-control) with compatible hardware. Exercise TCP and UDP, pan and zoom stops, preset recall, interrupted links and travel limits. The local socket replay measures traffic only.
+- Check old Direct profiles remain on TCP even with a saved Traditional UDP preference.
+- Review dependency alerts against the actual packaged dependencies before distribution.
 
 ## Operator walkthrough
 

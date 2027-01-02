@@ -67,7 +67,7 @@ These outlines are movement guides. The crop compares desired and current crop c
 - **Fit group** applies while nobody is locked. Multiple people use a combined box. A selected person takes priority. Selecting a shot size cannot guarantee a full body if the input already cuts off the legs.
 - **Set space above the head** switches to a margin above the top of the person box. Try 12% headroom. A raised hand, a clipped head or the sensor edge can limit this estimate.
 - **Resize crop as people move** changes the digital shot size within the limit. Turn it off to choose a fixed digital magnification. **Zoom the lens automatically** moves the physical lens and defaults off. In hybrid mode it aims wider and only tightens when the motor controller is holding. Leave it off when the subject frequently crosses other people.
-- **PTZ connection → Control** is independent of the video cable. Select **USB · VISCA serial** and enter the serial device and baud rate, even with NDI video. A USB video device alone does not imply serial control. **Direct VISCA · TCP** supports raw TCP cameras with no configured position limits. Use the correct port for the camera. Pause tracking before switching hardware.
+- **PTZ connection → Control** is independent of the video cable. Select **USB · VISCA serial** and enter the serial device and baud rate, even with NDI video. A USB video device alone does not imply serial control. Both [VISCA IP profiles](#choosing-motor-control) use a network connection. Use the correct port for the camera. Pause tracking before switching hardware.
 
 Drag a percentage slider, click the track or type the exact value beside it. With the slider focused, use the arrow keys for one-point changes. Dragging previews the guide on your monitor. Releasing applies the change. The two movement sizes are saved separately for crop and camera movement. Disable the movement checkbox to hide the size controls. Manual PTZ and presets appear when the running engine reports an active physical control connection. The serial dropdown lists likely USB adapters without sending commands. Network control offers the video host when the address contains one. Confirm the correct device before moving the camera.
 
@@ -104,7 +104,7 @@ Only download the models the job calls for. The Models dialog reports file sizes
 
 On this M4 Pro, the best first step for one presenter was to keep Body framing and skip identity matching when names and crossing recovery were unnecessary. Use hardware acceleration where available. Check detection rate as well as tracking FPS. A tracker can update a box between fresh scans.
 
-| Test | Tracking fps | Scans/s | Tracking age | App RSS |
+| Test | Tracking fps | Scans/s | Tracking age | App footprint |
 | --- | ---: | ---: | ---: | ---: |
 | One CPU stream, essentials | 29.7 | 14.9 | 26.8 ms | 550 MiB |
 | Three CPU streams, essentials | 26.8 | 8.4 | 24.9 ms | 860 MiB |
@@ -171,14 +171,19 @@ Start with **Auto**. **General → Control** shows what actually connected. With
 | Under Properties → PTZ connection | When to choose it |
 | --- | --- |
 | USB · VISCA serial | A dedicated serial connection. Match the baud rate to the camera. A USB video cable alone may carry no control. |
-| VISCA over IP → Transport → TCP | First manual choice for compatible IP cameras. Supports position checks. Match the camera port, for example `camera.local:52381`. |
-| VISCA over IP → Transport → UDP | Only for raw VISCA datagrams. Delivery is unconfirmed. Verify movement and Stop with the camera in view. A camera requiring a [Sony packet header](https://pro.sony/s3/2022/09/03065933/VISCA_Command_List_v4.pdf) needs a different packet format. |
-| Direct VISCA · TCP | A raw TCP preset with a shorter timeout and port 5678 by default. Skips position queries. Unavailable with software travel limits. |
+| VISCA IP · Direct → TCP | Try first for continuous tracking on a raw TCP camera without software limits. Sends changes immediately and skips duplicate speed steps. Default port 5678. |
+| VISCA IP · Direct → UDP | For cameras expecting raw UDP. Keeps moving updates, skips repeated idle commands briefly and repeats Stop. Default port 5678. |
+| VISCA IP · Traditional → TCP | Compatibility fallback. Choose this for position feedback, travel limits or a camera that needs both commands on each update. Default port 52381. |
+| VISCA IP · Traditional → UDP | Same full command pairs over raw UDP. Position checks depend on camera support. Default port 52381. |
 | NDI PTZ | Try first if your NDI camera already offers motor control. |
 | ONVIF | Useful for cameras with ONVIF PTZ. Check control port and credentials. |
 
 With tracking travel limits configured, movement pauses if position feedback is unavailable. The status shows **paused for position feedback**. Check the control address, transport and position support. Travel limits apply only to automated tracking commands. Manual controls and presets operate independently.
 
-Test regular wired VISCA or serial before trying Direct. A shorter timeout helps detect a stalled connection. Motor speed depends on camera firmware and mechanics. Compare the same source, zoom, speed and pan distance. Measure command to first visible movement and stop to rest over repeated trials, including the slowest responses.
+**Enter the camera's actual control port**, for example `camera.local:5678`. The defaults are app presets. Match the camera's raw VISCA mode. Neither profile in this menu adds the [Sony IP packet header](https://pro.sony/s3/2022/09/03065933/VISCA_Command_List_v4.pdf). Both remember their transport separately. Auto uses Traditional TCP when it selects network VISCA.
+
+**UDP ready** means a local socket opened. It cannot confirm that a camera is listening. Repeating Stop cannot guarantee delivery. Check motion, direction and Stop with the camera in view before enabling tracking. Use TCP when both are available unless testing shows a reason to switch.
+
+[Direct reduces repeated commands](research/live-hardware.md#direct-visca-command-counts) and uses a shorter socket timeout. Motor speed depends on camera firmware and mechanics. Compare the same source, zoom, speed and pan distance. Measure command to first visible movement and stop to rest over repeated trials, including the slowest responses.
 
 See the [side-by-side replay](research/live-hardware.md#auto-crop-and-hybrid-comparison), [desktop release check](review/next-release.md), [live camera and OBS tests](research/live-hardware.md) and [clip benchmarks and memory fixes](research/live-capacity.md).

@@ -193,3 +193,24 @@ python -m tools.bench.live_wall --cameras 5 --webcams --minimized --seconds 1800
 ```
 
 Open each new camera in OBS once the devices appear. Record the time the last reader connects. Every two seconds, check `minimized`, `webcams`, `webcam_writes`, `mem` and `temporary_bytes`. Divide each counter change by elapsed seconds. Start a new interval when a sink restarts. New demos have fresh IDs. For restart testing use the same persistent profile or an isolated copy of the demo database. Keep a separate record of OBS and extension memory.
+
+## Direct VISCA command counts
+
+A local TCP listener and a UDP receiver captured raw commands on the same Mac. Each backend received 100 calls to `move_velocity` at 20 Hz. Pan was `0.31 + 0.15 * sin(i * 0.09)` for i from 0 to 99, tilt 0.12 and zoom zero. The counts include an explicit Stop and exclude close. Both receivers saw the pan/tilt and lens halt commands at the end.
+
+| Profile | Commands | VISCA payload bytes |
+| --- | ---: | ---: |
+| Traditional TCP | 202 | 1,515 |
+| Direct TCP | 63 | 480 |
+| Traditional UDP | 202 | 1,515 |
+| Direct UDP | 134 | 1,110 |
+
+Direct TCP sent 69% fewer commands in this pan. It compares encoded steps per channel and allows an unchanged step through again on the next update after 150 ms. Direct UDP sent 34% fewer commands. Moving channels remain eligible every update. Repeated idle commands are reduced and Stop is duplicated. Neither profile adds a periodic sender. Network overhead, physical movement, packet loss and stop latency were outside this test. Pan, tilt and zoom changing simultaneously can leave much less room for savings.
+
+See `tests/test_visca_ip_udp.py` for loopback checks of datagram boundaries, encoded steps and Stop. For hardware tests compare the same zoom, pan distance, camera firmware and port on both profiles.
+
+## Five-output soak
+
+An earlier development build submitted five native webcam streams on Apple Silicon for 103 minutes. Average accepted writes were 29.88–29.94 per second per output. During minutes 1–40 with the app minimized, sampled app footprint ranged from 1,332 to 1,366 MiB. After reopening the window it reached 1,936 MiB. The temporary settings database and its sidecars peaked at 1.3 MB.
+
+This records sender throughput and a subset of storage. It cannot establish continuous OBS rendering, stable total disk use or absence of a memory leak. Repeat with the release installer and measure the receiving application separately.

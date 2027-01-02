@@ -67,7 +67,7 @@ would add exactly the things clips cannot:
 That is a substantial new subsystem (a renderer, a virtual-camera-motion model, and
 ground-truth plumbing). It is worth building **only when a tracking-quality gate
 demands closed-loop evidence** — see the control-quality direction in the PTZ-parity
-work and `docs/MASTER-PLAN.md`. Until then, the current clips remain the right tool
+work and `docs/review/2026-06-29-master-plan.md`. Until then, the current clips remain the right tool
 for throughput/scaling, and real cameras remain the check for control quality.
 
 A concrete, cheaper-first design for that closed-loop rig — a 2D "virtual PTZ over

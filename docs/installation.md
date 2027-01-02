@@ -97,8 +97,7 @@ Update existing source environments with the same install command and options us
 
 ### Model setup
 
-Release builds may start without bundled model weights. Use **Engine →
-Models...** or run `python -m tools.fetch_models` to cache the detector
+Release builds may start without bundled model weights. Use **Services → Manage Models** or run `python -m tools.fetch_models` to cache the detector
 tiers, pose model, and InsightFace face pack before going offline. In that window
 you can download or remove the detector/pose models **and the face recognition
 pack** (the face pack has its own row with Download / Remove); ReID weights stay

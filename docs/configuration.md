@@ -5,7 +5,7 @@ Settings live in a per-user SQLite database in the platform app-data dir
 `~/.config/AutoPTZ` on Linux). Per-camera settings (source, tracking, PTZ) are edited
 in the **Properties** panel; app-wide settings (hardware/EP and the shared detector
 model) are in the **Services** panel. This page documents what each knob does.
-Defaults are the validated, broadcast-sane starting point; one concept = one control.
+Saved camera settings override the defaults below.
 
 ## Source
 
@@ -40,13 +40,16 @@ Defaults are the validated, broadcast-sane starting point; one concept = one con
 | `aim_smoothing` | `0.5` | 0 = snappiest, 1 = smoothest (maps to the one-euro filter cutoff). |
 | `safe_zone_enabled` | `true` | Hold inside zone. While the target stays inside it, PTZ holds still to avoid jitter-driven bobbing. |
 | `safe_zone_x/y/w/h` | centred, `0.15`×`0.22` | Motor zone centre and half-extents relative to the half-frame. The inspector displays total width and height as percentages. |
-| `safe_zone_roundness` | `1.0` | Motor zone shape. The optional guide shows an oval at the default setting. |
+| `safe_zone_roundness` | `1.0` | Shared shape for motor and crop holds. The default is an oval. |
 | `deadzone_x` / `deadzone_y` | `0.05` | Per-axis circular deadzone (used when the safe zone is off). |
 | `auto_zoom` | `false` | Optional motorized zoom in Properties → Framing + PTZ. Keep it off for fixed optical zoom. |
-| `visca_transport` | `tcp` | Set `udp` for a camera that expects raw VISCA datagrams. Applies to explicit `visca_ip` only. Direct VISCA uses TCP. |
+| `visca_transport` | `tcp` | Traditional VISCA IP (`visca_ip`). Raw TCP or UDP, default port 52381. |
+| `direct_transport` | `tcp` | Direct VISCA IP (`visca_direct`). Raw TCP or UDP, default port 5678. Older profiles stay on TCP. No position queries or software limits. |
 | `hybrid_framing` | `false` | Combine a moving digital crop with a motor. The source stays full size for detection. |
 | `motor_backend` | `auto` | Motor choice remembered while Auto Crop alone is active. |
-| `framing_guide` | `false` | Draw the composition marker and active zone on the tile only. |
+| `framing_guide` | `false` | Fixed shot pointer and headroom guide on the monitor. |
+| `show_movement_zones` | `false` | Optional motor and crop outlines, independent of the shot guide. |
+| `shot_x` | `0.5` | Position of a single subject from the left edge, 0.2 to 0.8. |
 | `head_framing` / `headroom` | `false` / `0.11` | Place the top of the subject box at the selected margin. |
 | `shot_height` | `0` | Vertical placement of the tracked point in the crop. Zero follows the framing preset. |
 | `crop_zone_w/h` | `0.08` × `0.08` | Digital quiet area, relative to the crop size. |

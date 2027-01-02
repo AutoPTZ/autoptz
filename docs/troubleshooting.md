@@ -1,5 +1,11 @@
 # Troubleshooting
 
+## VISCA motor is idle or moves inconsistently
+
+Check **Camera Info → Control** and confirm the address and motor port match the camera. Direct and Traditional both use raw IP commands. USB requires a serial endpoint. Pause tracking before changing the connection. If Direct misses movement, try Traditional with the same host, port and transport. For software limits, use Traditional and verify position replies. A UDP status alone cannot confirm a camera is receiving commands. See [motor setup](live-cameras.md#choosing-motor-control).
+
+## Diagnostics
+
 Start with **Camera Info** for capture, tracking and output rates. Open **Logs** for recent warnings. To also see messages in a terminal, run
 
 ```bash

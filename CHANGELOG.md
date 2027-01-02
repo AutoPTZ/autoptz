@@ -4,7 +4,11 @@ All notable changes to AutoPTZ are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project aims to
 follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## 2.3.0-rc1 (candidate)
+
+- Direct VISCA IP supports TCP and UDP with independent transport preferences. Traditional VISCA IP remains available for compatibility and position feedback.
+- The shot guide and movement zones are separate. Single-person shots support horizontal placement and headroom. Lower-body recovery checks repeated pose evidence.
+- Manual release workflows build installers without publishing. Mac bundle versions follow the app version.
 
 ### Added
 
@@ -836,5 +840,4 @@ multi-threaded, multi-camera real-time tracking engine.
   `ui/list_models`, `camera_tile` → `ui/widgets/tile_helpers`, `properties_panel`
   → `ui/widgets/properties_helpers`.
 
-[Unreleased]: https://github.com/AutoPTZ/autoptz/compare/v2.0.0...HEAD
 [2.0.0]: https://github.com/AutoPTZ/autoptz/releases/tag/v2.0.0

@@ -17,13 +17,13 @@ pre-commit install                  # optional but recommended
 
 ## Quality gates (what CI runs)
 
-All five must pass on macOS, Windows, and Linux:
+Run these checks locally. CI runs tests on macOS, Windows and Linux and checks formatting and types on Linux.
 
 ```bash
 ruff check autoptz/ tests/ tools/          # lint
 ruff format --check autoptz/ tests/ tools/ # formatting
 mypy autoptz/engine/runtime/ autoptz/config/   # strict types on the typed core
-pytest tests/ -v --timeout=60              # unit tests
+python -m pytest tests/ -q                 # unit tests
 python -m autoptz --selftest               # smoke test
 ```
 
@@ -52,7 +52,7 @@ to strict annotations (see the `tests.*` mypy override).
 ## Branching
 
 `main` is the trunk. Branch from `main`, keep the suite green, and open a PR back
-into `main`. Releases are cut by pushing a `vX.Y.Z` tag, which must match
+into `main`. Manual Release workflow runs build test artifacts. Publication requires pushing a `vX.Y.Z` or `vX.Y.Z-rcN` tag, which must match
 `autoptz.__version__` (CI enforces this). See
 [docs/architecture.md](docs/architecture.md) for the layout and
 [docs/building.md](docs/building.md) for release/installer builds.
