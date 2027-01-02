@@ -16,7 +16,7 @@ import sys
 import time
 from typing import Any
 
-from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QSignalBlocker, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPixmap
 from PySide6.QtWidgets import (
     QButtonGroup,
@@ -347,6 +347,7 @@ class PropertiesPanel(QWidget):
         _connect(self._client, "engineStateChanged", self._update_effective_detection)
         # Re-grey Mode▸Stable live when the global ReID feature is toggled.
         _connect(self._client, "featuresChanged", self._refresh_reid_gating)
+        _connect(self._client, "featuresChanged", self._update_effective_detection)
         _connect(self._client, "featuresChanged", self._update_tracking_state_row)
         # Re-render preset tiles when this camera's config changes (e.g. after a
         # save/clear writes the new ``preset_slots`` back asynchronously).
@@ -824,12 +825,15 @@ class PropertiesPanel(QWidget):
         for value, caption in _FRAMING_CHOICES:
             self._framing.addItem(caption, value)
         self._framing.currentIndexChanged.connect(self._schedule)
+        self._framing.currentIndexChanged.connect(
+            lambda: None if self._loading else self._update_effective_detection()
+        )
         pf.addRow(
             "Frame on",
             _with_chip(
                 self._framing,
                 HelpBadge(
-                    "Where to aim. When automatic zoom is on this also sets how much of the person to include."
+                    "Choose a body region to aim at. Face works without name recognition. Zoom can change the shot size only when enabled."
                 ),
             ),
         )
@@ -843,15 +847,19 @@ class PropertiesPanel(QWidget):
         )
         self._guide = self._option(
             "Show guide on preview",
-            "The cross shows where to place the target. The outline shows how far they can move before following. The guide stays out of OBS and NDI.",
+            "The white cross marks desired placement. Outlines show movement thresholds, not the output edges. Open Clean preview to check the finished shot.",
         )
         self._portrait = self._option(
             "Set space above the head",
             "Place the top of the person at a fixed distance from the top edge. This replaces target height. Raised hands can affect the estimate.",
             change,
         )
-        for box in (self._ignore_arms, self._group_framing):
-            self._check_row(pf, box)
+        self._check_row(pf, self._ignore_arms)
+        self._pose_hint = QLabel()
+        self._pose_hint.setWordWrap(True)
+        self._muted_captions.append(self._pose_hint)
+        pf.addRow(self._pose_hint)
+        self._check_row(pf, self._group_framing)
         tune = CollapsibleGroup("Framing adjustments", expanded=False)
         _, pf = section("Position", tune)
         self._check_row(pf, self._portrait)
@@ -922,6 +930,10 @@ class PropertiesPanel(QWidget):
             "Moves the camera lens to keep the chosen shot size. Requires a zoom lens. In Hybrid mode, the lens stays wider and waits for panning to settle before zooming in.",
         )
         self._check_row(lf, self._auto_zoom)
+        self._lens_hint = QLabel("Automatic lens zoom needs a connected motor with zoom support.")
+        self._lens_hint.setWordWrap(True)
+        self._muted_captions.append(self._lens_hint)
+        lf.addRow(self._lens_hint)
 
         self._zone_section, zf = section("When to follow", tune)
         self._zone_form = zf
@@ -931,6 +943,14 @@ class PropertiesPanel(QWidget):
             change,
         )
         self._check_row(zf, self._guide)
+        self._zone_key = QLabel()
+        self._zone_key.setWordWrap(True)
+        zf.addRow(self._zone_key)
+        self._guide.toggled.connect(self._zone_key.setVisible)
+        self._zone_editor = QComboBox()
+        self._zone_editor.addItems(["Camera motor", "Digital crop"])
+        self._zone_editor.currentIndexChanged.connect(self._select_zone)
+        zf.addRow("Adjust", self._zone_editor)
         self._check_row(zf, self._zone)
         self._guide_w, self._width_field = percent(
             zf,
@@ -946,6 +966,10 @@ class PropertiesPanel(QWidget):
             90,
             "Vertical freedom before following. Increase this for a person who often nods.",
         )
+        self._zone_hint = QLabel()
+        self._zone_hint.setWordWrap(True)
+        self._muted_captions.append(self._zone_hint)
+        zf.addRow(self._zone_hint)
         return pz, tune
 
     def _build_manual(self) -> None:
@@ -1623,6 +1647,8 @@ class PropertiesPanel(QWidget):
             _set_combo_data(self._backend, pz.get("motor_backend", "auto") if digital else backend)
             self._digital_zoom.setChecked(pz.get("digital_auto_zoom", True))
             self._guide.setChecked(pz.get("framing_guide", False))
+            with QSignalBlocker(self._zone_editor):
+                self._zone_editor.setCurrentIndex(0)
             self._zone_mode = not digital
             self._zone_draft = {
                 True: (
@@ -1733,7 +1759,7 @@ class PropertiesPanel(QWidget):
         rec = _safe(lambda: self._client.cameraModel.get_record(self._camera_id), None)
         if not rec or not rec.camera_config:
             return
-        zone = "crop_zone_" if self._center_stage.isChecked() else "safe_zone_"
+        zone = "safe_zone_" if self._zone_mode else "crop_zone_"
         rec.guide_preview = rec.camera_config.ptz.model_copy(
             update={
                 "framing_guide": True,
@@ -1781,8 +1807,6 @@ class PropertiesPanel(QWidget):
         motor = not self._center_stage.isChecked()
         crop = not self._ptz_only.isChecked()
         wide = crop and self._zoom_limit.currentData() == 1
-        selected = self._follow_mode.checkedButton()
-        self._mode_hint.setText(selected.toolTip() if selected else "")
         self._motor_section.setVisible(motor)
         self._backend.setEnabled(motor)
         mode = self._backend.currentData()
@@ -1819,22 +1843,14 @@ class PropertiesPanel(QWidget):
             self._height_field, crop and not wide and not self._portrait.isChecked()
         )
         self._zone_section.setVisible(motor or not wide)
-        self._zone.setText(
-            "Keep camera still inside guide" if motor else "Keep crop still inside guide"
-        )
-        if not self._loading and self._zone_mode != motor:
-            self._zone_draft[self._zone_mode] = (
-                self._guide_w.value(),
-                self._guide_h.value(),
-                self._zone.isChecked(),
-            )
-            self._zone_mode = motor
-            width, height, enabled = self._zone_draft[motor]
-            self._guide_w.setValue(width)
-            self._guide_h.setValue(height)
-            self._zone.setChecked(enabled)
-        for field in (self._width_field, self._zone_height_field):
-            self._zone_form.setRowVisible(field, self._zone.isChecked())
+        self._portrait.setEnabled(motor or not wide)
+        self._head_field.setEnabled(motor or not wide)
+        dual = self._hybrid.isChecked() and not wide
+        self._zone_form.setRowVisible(self._zone_editor, dual)
+        if not dual:
+            with QSignalBlocker(self._zone_editor):
+                self._zone_editor.setCurrentIndex(0)
+        self._select_zone(self._zone_editor.currentIndex())
         rec = _safe(lambda: self._client.cameraModel.get_record(self._camera_id), None)
         self._refresh_connection(
             getattr(rec, "telemetry", None)
@@ -1842,6 +1858,76 @@ class PropertiesPanel(QWidget):
             else None
         )
         self._schedule()
+
+    def _select_zone(self, index: int) -> None:
+        """Switch the editor without switching the camera or sending a command."""
+        crop = not self._ptz_only.isChecked() and self._zoom_limit.currentData() != 1
+        motor = not self._center_stage.isChecked()
+        edit_motor = motor and not (crop and index == 1)
+        if not self._loading and self._zone_mode != edit_motor:
+            self._zone_draft[self._zone_mode] = (
+                self._guide_w.value(),
+                self._guide_h.value(),
+                self._zone.isChecked(),
+            )
+            self._zone_mode = edit_motor
+            width, height, enabled = self._zone_draft[edit_motor]
+            self._loading = True
+            try:
+                self._guide_w.setValue(width)
+                self._guide_h.setValue(height)
+            finally:
+                self._loading = False
+            with QSignalBlocker(self._zone):
+                self._zone.setChecked(enabled)
+        self._zone.setText(
+            "Hold camera for small movements" if edit_motor else "Hold crop for small movements"
+        )
+        enabled = self._zone.isChecked()
+        for field in (self._width_field, self._zone_height_field):
+            self._zone_form.setRowVisible(field, enabled)
+
+        def status(key):
+            on = enabled if key == edit_motor else self._zone_draft.get(key, (0, 0, False))[2]
+            return "" if on else " (off)"
+
+        lines = ["Box · selected person", "Dot · current aim   + · desired position"]
+        if crop:
+            lines.append("Solid cyan rectangle · crop" + status(False))
+        if motor:
+            shape = self._cfg.get("ptz", {}).get("safe_zone_roundness", 1)
+            label = "oval" if shape == 1 else "rectangle" if shape == 0 else "rounded zone"
+            lines.append(f"Dashed gold {label} · motor" + status(True))
+        self._zone_key.setText("\n".join(lines))
+        self._zone_key.setVisible(self._guide.isChecked())
+        self._zone_hint.setText(
+            "Custom motor zone off. The camera keeps a small central tolerance."
+            if edit_motor and not enabled
+            else "Crop hold is off. The crop still glides."
+            if not enabled
+            else "Size uses the full sensor. The dashed line includes 25% extra travel to prevent repeated starts. The camera can keep moving until settled."
+            if edit_motor
+            else "Size uses the cropped picture. Either axis can start a correction. Headroom and frame edges can keep the dot away from the cross."
+        )
+
+    def _refresh_pose_hint(self, live) -> None:
+        features = _safe(lambda: self._client.features(), {}) or {}
+        pose = next(
+            (row for row in getattr(live, "runtime_services", ()) if row.key == "pose"), None
+        )
+        if not features.get("detection", True):
+            reason = "Turn on Find people in Services first."
+        elif not features.get("pose", True):
+            reason = "Body framing is off in Services. Using the person box."
+        elif pose and pose.state in {"failed", "disabled"}:
+            reason = "Body framing unavailable. Check the pose model in Manage Models. Using the person box."
+        else:
+            reason = ""
+        self._ignore_arms.setEnabled(not reason)
+        self._pose_hint.setText(
+            reason or "Face aims near the head. Recognize faces is only needed for names."
+        )
+        self._pose_hint.setVisible(bool(reason) or self._framing.currentData() == "face")
 
     def _refresh_connection(self, tel=None):
         mode = self._backend.currentData()
@@ -1851,6 +1937,23 @@ class PropertiesPanel(QWidget):
             and current in {"visca_usb", "visca_ip", "visca_direct", "onvif", "ndi"}
             and mode in ("auto", current)
         )
+        if self._hybrid.isChecked() and not linked and self._zoom_limit.currentData() == 1:
+            self._mode_hint.setText(
+                "Motor disconnected and Full view selected. Increase digital zoom or connect a motor to follow."
+            )
+        elif self._hybrid.isChecked() and not linked:
+            self._mode_hint.setText(
+                "Motor disconnected. Only the crop can follow. The dashed guide previews motor settings."
+            )
+        elif self._ptz_only.isChecked() and not linked:
+            self._mode_hint.setText(
+                "Connect a motor under PTZ connection to move the camera. The guide is a preview."
+            )
+        else:
+            selected = self._follow_mode.checkedButton()
+            self._mode_hint.setText(selected.toolTip() if selected else "")
+        self._lens_hint.setVisible(not linked)
+        self._auto_zoom.setEnabled(linked or self._auto_zoom.isChecked())
         self._manual.setVisible(linked)
         self._motor_pad.setVisible(linked)
         self._motor_presets.setVisible(linked)
@@ -2125,6 +2228,7 @@ class PropertiesPanel(QWidget):
 
         live = tel if getattr(self._client, "engineRunning", False) else None
         self._refresh_connection(live)
+        self._refresh_pose_hint(live)
         self._refresh_route(live)
         if self._browser_out.isChecked():
             port = getattr(live, "browser_port", 0)

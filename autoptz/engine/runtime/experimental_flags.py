@@ -60,12 +60,9 @@ EXPERIMENTAL_FLAGS: tuple[ExperimentalFlag, ...] = (
     ),
     ExperimentalFlag(
         env_key="AUTOPTZ_ASYNC_APPEARANCE",
-        label="Async appearance pass",
-        description=(
-            "Run face recognition and appearance ReID on their own thread so the "
-            "heavy appearance work overlaps inference instead of stalling it. "
-            "On by default; turn off to diagnose appearance-thread issues."
-        ),
+        label="Background face and body matching",
+        section="Devices & tuning",
+        description="Keep on for live work. Turn off only to diagnose a problem with recognition or recovery.",
         default="1",
         kind="bool",
         choices=(),
@@ -73,12 +70,8 @@ EXPERIMENTAL_FLAGS: tuple[ExperimentalFlag, ...] = (
     ),
     ExperimentalFlag(
         env_key="AUTOPTZ_PTZ_PUMP",
-        label="Background PTZ command pump",
-        description=(
-            "Drive PTZ commands from a dedicated background loop instead of "
-            "inline on the inference thread, to keep aim latency steady under "
-            "load. Experimental — validate on real cameras before relying on it."
-        ),
+        label="Separate motor command loop",
+        description="Test motor timing under load. Applies to physical PTZ movement only. Validate stop and reconnect behavior before live use.",
         default="0",
         kind="bool",
         choices=(),
@@ -86,7 +79,8 @@ EXPERIMENTAL_FLAGS: tuple[ExperimentalFlag, ...] = (
     ),
     ExperimentalFlag(
         env_key="AUTOPTZ_PTZ_SERIAL_AUTOPROBE",
-        label="Auto-probe USB PTZ serial port",
+        label="Find USB motor ports automatically",
+        section="Devices & tuning",
         description=(
             "Scan serial ports for a companion VISCA control port when a USB PTZ "
             "camera opens, so pan/tilt/zoom and the camera menu work without "
@@ -99,12 +93,8 @@ EXPERIMENTAL_FLAGS: tuple[ExperimentalFlag, ...] = (
     ),
     ExperimentalFlag(
         env_key="AUTOPTZ_REID_DEVICE",
-        label="ReID compute device",
-        description=(
-            "Force the OSNet appearance (ReID) model onto a specific device. "
-            "Auto picks the best available (Apple mps / CUDA, else CPU); pin "
-            "'cpu' if an OSNet op misbehaves on the GPU."
-        ),
+        label="Body matching hardware",
+        description="Used for Stable target with Recover after crossings. Auto uses CPU on Apple Silicon. Use MPS only for comparison on a compatible Mac.",
         default="",
         kind="choice",
         choices=("", "cpu", "mps", "cuda"),
@@ -113,13 +103,8 @@ EXPERIMENTAL_FLAGS: tuple[ExperimentalFlag, ...] = (
     ),
     ExperimentalFlag(
         env_key="AUTOPTZ_COREML_UNITS",
-        label="CoreML compute units (macOS)",
-        description=(
-            "Target for the CoreML execution provider on Apple/Intel-Mac builds. "
-            "Auto uses ALL; 'CPUOnly' measures whether the GPU helps, 'CPUAndGPU' "
-            "pins the discrete GPU, 'CPUAndNeuralEngine' targets the Apple Neural "
-            "Engine. Invalid values fall back to ALL."
-        ),
+        label="Core ML hardware",
+        description="macOS only. Auto lets Core ML choose the hardware. Use CPUOnly for a baseline when comparing speed and memory.",
         default="",
         kind="choice",
         choices=("", "ALL", "CPUAndGPU", "CPUOnly", "CPUAndNeuralEngine"),
@@ -128,13 +113,8 @@ EXPERIMENTAL_FLAGS: tuple[ExperimentalFlag, ...] = (
     ),
     ExperimentalFlag(
         env_key="AUTOPTZ_TRUE_LATENCY_LEAD",
-        label="True end-to-end latency lead",
-        description=(
-            "Lead the PTZ aim by the MEASURED whole-pipeline dead time (capture "
-            "age + command send + configured actuation estimate) instead of just "
-            "the ingest+inference latency. Off by default; the decomposition is "
-            "always measured for telemetry, but only steers the lead when on."
-        ),
+        label="Predict motor delay",
+        description="Estimate where a moving subject will be when the camera responds. Includes estimated motor delay. Too much prediction can overshoot.",
         default="0",
         kind="bool",
         choices=(),
@@ -156,17 +136,8 @@ EXPERIMENTAL_FLAGS: tuple[ExperimentalFlag, ...] = (
     ),
     ExperimentalFlag(
         env_key="AUTOPTZ_MODEL_SERVER",
-        label="Shared detection server (multi-camera)",
-        description=(
-            "Run one shared detection server process that every camera delegates "
-            "to, instead of each camera loading its own model set. Validated as "
-            "the best-scaling mode for many cameras (54 ms end-to-end at 16 "
-            "cameras vs. 1.6 s for the threaded path) and now self-healing: the "
-            "server auto-respawns on crash, fails fast during an outage instead "
-            "of hanging cameras, and cameras fall back to their own local "
-            "detector after repeated failures. Still experimental — off by "
-            "default; validate on your hardware before relying on it."
-        ),
+        label="Separate detector process",
+        description="For performance tests. Standard mode already shares models. Moving detection into a separate process adds frame transfers. Compare tracking age and recovery before using it live.",
         default="0",
         kind="bool",
         choices=(),
@@ -215,11 +186,8 @@ EXPERIMENTAL_FLAGS: tuple[ExperimentalFlag, ...] = (
     # ── Diagnostics ──────────────────────────────────────────────────────────
     ExperimentalFlag(
         env_key="AUTOPTZ_MS_DIAG",
-        label="Shared-server diagnostics logging",
-        description=(
-            "Emit periodic shared-detection-server health logs (queue depth, "
-            "round-trip timing) to help diagnose model-server issues. Off by default."
-        ),
+        label="Detector process logs",
+        description="Requires Separate detector process. Adds queue and timing logs while diagnosing delays.",
         default="0",
         kind="bool",
         choices=(),

@@ -59,12 +59,12 @@ _FEATURE_TOGGLES = (
     (
         "pose",
         "Body framing",
-        "Estimate shoulders and joints for steadier shots. Requires the pose model.",
+        "Estimate joints for steadier crop and motor aim. Ignore raised arms needs this. Without pose the camera uses the person box.",
     ),
     (
         "face_recognition",
         "Recognize faces",
-        "Match visible faces to saved names. Double-click a person to add a name. Needs the face pack and extra processing.",
+        "Match people to saved names. Face framing works without this. Double-click a person to add a name.",
     ),
     (
         "reid",
@@ -191,6 +191,7 @@ class ServicesPanel(QWidget):
         self._hint.setWordWrap(True)
         root.addWidget(self._hint)
 
+        self._feature_reasons: dict[str, QLabel] = {}
         self._feature_pills: dict[str, QLabel] = {}
         for key, label, tip in _FEATURE_TOGGLES:
             row = QHBoxLayout()
@@ -198,7 +199,9 @@ class ServicesPanel(QWidget):
             if key == "pose":
                 root.addWidget(hline())
                 root.addWidget(section_label("Optional features"))
-                note = QLabel("Enable only what you use. Each extra model takes memory.")
+                note = QLabel(
+                    "Body framing steadies the shot. Face recognition identifies people. Recovery helps keep the same person selected."
+                )
                 note.setWordWrap(True)
                 root.addWidget(note)
             box = QCheckBox(label)
@@ -214,6 +217,11 @@ class ServicesPanel(QWidget):
             self._feature_pills[key] = pill
             row.addWidget(pill, 0, Qt.AlignmentFlag.AlignVCenter)
             root.addLayout(row)
+            reason = QLabel()
+            reason.setWordWrap(True)
+            reason.hide()
+            self._feature_reasons[key] = reason
+            root.addWidget(reason)
         _connect(client, "featuresChanged", self._refresh_features)
 
         # ── models (compact summary; full controls live in Manage Models) ────────
@@ -444,19 +452,27 @@ class ServicesPanel(QWidget):
             available = own_ok and (detector_ok or not needs_detector)
             box.setEnabled(available)
             pill = pills.get(feature)
+            caption = self._feature_reasons[feature]
+            caption.hide()
             if not available:
                 if needs_detector and not detector_ok:
                     reason = "Requires the detector model — open Manage Models to download it."
                 elif component is not None:
-                    reason = f"Disabled until the {component} component is available."
+                    reason = (
+                        "Install BoxMOT and its body matching weights."
+                        if component == "reid"
+                        else f"Install the {component} model in Manage Models."
+                    )
                 else:
                     reason = "Unavailable."
+                caption.setText(reason)
+                caption.show()
                 box.setToolTip(f"{self._feature_tips.get(feature, '')}\n\n{reason}")
                 if pill is not None:
                     self._set_feature_pill(pill, "UNAVAILABLE", T.WARNING)
                 continue
-            if feature == "tracking" and not detector_on and box.isChecked():
-                box.setToolTip("Turn on Find people to follow a person.")
+            if needs_detector and not detector_on and box.isChecked():
+                box.setToolTip("Turn on Find people to use this service.")
                 if pill is not None:
                     self._set_feature_pill(pill, "WAITING", T.WARNING)
                 continue

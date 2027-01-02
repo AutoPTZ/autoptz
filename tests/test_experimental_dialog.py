@@ -201,3 +201,18 @@ def test_legacy_apply_still_just_persists(qtapp) -> None:
     assert client.getSetting("experimental_features", {}).get("AUTOPTZ_PTZ_PUMP") == "1"
     assert calls["confirm"] == 0  # pure persist never offers a restart
     dlg.close()
+
+
+def test_server_logs_only_available_with_server(qtapp):
+    from autoptz.ui.widgets.dialogs.experimental import ExperimentalFeaturesDialog
+
+    dlg = ExperimentalFeaturesDialog(_client())
+    logs = dlg._bool_boxes["AUTOPTZ_MS_DIAG"]
+    server = dlg._bool_boxes["AUTOPTZ_MODEL_SERVER"]
+    assert not logs.isEnabled()
+    server.setChecked(True)
+    assert logs.isEnabled()
+    logs.setChecked(True)
+    server.setChecked(False)
+    assert logs.isChecked() and not logs.isEnabled()
+    dlg.deleteLater()

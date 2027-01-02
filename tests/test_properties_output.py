@@ -450,3 +450,35 @@ def test_mac_setup_action_tracks_delivery(qtapp, tmp_path, monkeypatch):
     assert panel._setup_webcams.isHidden()
     panel._refresh_route(SimpleNamespace(native_camera_state="Enable AutoPTZ Cameras"))
     assert not panel._setup_webcams.isHidden()
+
+
+def test_hybrid_edits_both_zones_without_switching_modes(qtapp, tmp_path):
+    client, cid, panel = _panel_with_camera(tmp_path)
+    panel.set_camera(cid)
+    panel._center_stage.setChecked(True)
+    panel._hybrid.setChecked(True)
+    assert not panel._zone_editor.isHidden()
+    panel._guide_w.setValue(27)
+    panel._zone_editor.setCurrentIndex(1)
+    panel._guide_w.setValue(9)
+    assert "crop" in panel._zone.text().lower()
+    panel._zone_editor.setCurrentIndex(0)
+    assert panel._guide_w.value() == 27
+    panel._push()
+    cfg = client.getCameraConfig(cid)["ptz"]
+    assert cfg["hybrid_framing"] and cfg["safe_zone_w"] == 0.27 and cfg["crop_zone_w"] == 0.09
+    panel._zoom_limit.setCurrentIndex(panel._zoom_limit.findData(1))
+    assert panel._zone_editor.isHidden() and panel._zone_mode
+    panel.deleteLater()
+
+
+def test_pose_reason_preserves_choice(qtapp, tmp_path, monkeypatch):
+    client, cid, panel = _panel_with_camera(tmp_path)
+    monkeypatch.setattr(client, "features", lambda: {"pose": False})
+    panel.set_camera(cid)
+    assert panel._ignore_arms.isChecked() and not panel._ignore_arms.isEnabled()
+    assert "Body framing" in panel._pose_hint.text()
+    monkeypatch.setattr(client, "features", lambda: {"pose": True})
+    panel._update_effective_detection()
+    assert panel._ignore_arms.isEnabled() and panel._ignore_arms.isChecked()
+    panel.deleteLater()

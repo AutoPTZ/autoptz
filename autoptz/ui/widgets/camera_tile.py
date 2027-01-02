@@ -821,48 +821,13 @@ class CameraTile(QWidget):
     def _paint_framing_guide(self, p: QPainter, rec: Any) -> None:
         camera = getattr(rec, "camera_config", None)
         cfg = getattr(rec, "guide_preview", None) or getattr(camera, "ptz", None)
-        if not getattr(cfg, "framing_guide", False):
+        if not getattr(cfg, "framing_guide", False) or (
+            cfg.backend == "digital" and cfg.digital_max_zoom == 1
+        ):
             return
-        from autoptz.engine.composition import placement
+        from autoptz.ui.widgets.framing_guides import paint
 
-        r = self._painted_rect
-        digital = cfg.backend == "digital"
-        x, y = (
-            placement(cfg, camera.tracking.framing)
-            if digital or cfg.hybrid_framing or cfg.head_framing
-            else (0.5, 0.5)
-        )
-        dot = QPointF(r.left() + x * r.width(), r.top() + y * r.height())
-        w, h = (cfg.crop_zone_w, cfg.crop_zone_h) if digital else (cfg.safe_zone_w, cfg.safe_zone_h)
-        sx, sy = r.width(), r.height()
-        centre = QPointF(dot)
-        if not digital:
-            tel = getattr(rec, "telemetry", None)
-            crop = getattr(tel, "digital_crop_rect", None)
-            if cfg.hybrid_framing and crop and tel.width > 0 and tel.height > 0:
-                left, top, cw, ch = crop
-                sx *= tel.width / max(cw, 1)
-                sy *= tel.height / max(ch, 1)
-                centre = dot + QPointF(
-                    (tel.width / 2 - left - cw / 2) * sx / tel.width,
-                    (tel.height / 2 - top - ch / 2) * sy / tel.height,
-                )
-            centre += QPointF(cfg.safe_zone_x * sx / 2, -cfg.safe_zone_y * sy / 2)
-        guide = QRectF(0, 0, w * sx, h * sy)
-        guide.moveCenter(centre)
-        p.save()
-        p.setClipRect(r)
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        for color, width in ((QColor(0, 0, 0, 160), 3), (QColor(103, 232, 249, 235), 1.25)):
-            p.setPen(QPen(color, width))
-            if cfg.hold_crop if digital else cfg.safe_zone_enabled:
-                if digital or cfg.safe_zone_roundness < 0.5:
-                    p.drawRect(guide)
-                else:
-                    p.drawEllipse(guide)
-            p.drawLine(dot - QPointF(6, 0), dot + QPointF(6, 0))
-            p.drawLine(dot - QPointF(0, 6), dot + QPointF(0, 6))
-        p.restore()
+        paint(p, self._painted_rect, cfg, camera.tracking.framing, getattr(rec, "telemetry", None))
 
     def _paint_tracks(self, p: QPainter, rec: Any) -> None:
         tracks = _tracks(rec)

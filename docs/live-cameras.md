@@ -27,7 +27,7 @@ Auto Crop is the new name for Center Stage in AutoPTZ. New built-in, Desk View a
 
 To check the new controls with temporary settings, run `python -m tools.bench.live_wall --cameras 3 --preview --distant --seconds 120`. The second clip uses **Detection settings → Find distant people**. This option is for BoT-SORT on wide shots. It lets weaker candidates start after three matching scans. Leave it off for close shots or if false matches increase. It does not switch the detector or loosen face matching.
 
-**Start with Upper body, Ignore raised arms, Show guide on preview, and a 1.5× zoom limit.** The cyan guide is only on your monitor. Video sent to OBS stays clean. Check the shot with a full turn and a walk to each edge.
+**Start with Upper body, Ignore raised arms, Show guide on preview, and a 1.5× zoom limit.** The guides appear only on your monitor. Video sent to OBS stays clean. Check the shot with a full turn and a walk to each edge.
 
 | Mode | What moves | When to use it |
 | --- | --- | --- |
@@ -35,9 +35,27 @@ To check the new controls with temporary settings, run `python -m tools.bench.li
 | PTZ | The physical camera and optionally its lens | Keep the full sensor view |
 | Hybrid | Crop for small shifts, camera for larger moves | Follow a moving subject with a motorized camera |
 
-- **Frame on** controls shot size and aim. **Target height** positions the aim point in the output, measured from the top. Preset gives 26% for face, 32% for head and shoulders, 38% for upper body and 50% for full body.
+### What the shapes mean
+
+Run `python -m tools.bench.live_wall --guides` to see the same clip in three tiles with temporary settings. Hybrid shows the crop plus a motor guide. PTZ shows the original video with a motor guide. The demo has no motor connection. Use **Framing adjustments → When to follow** to change the guides. **Clean preview** shows what viewers get.
+
+| Mark | Meaning |
+| --- | --- |
+| Large colored box and dot | The selected person and current aim. The box stays visible when other detection boxes are hidden. Red means following, green means selected and idle. |
+| White cross | Desired placement of the aim point, or the top of the person box when headroom is enabled. |
+| Solid cyan rectangle | Digital crop hold. Width and height are independent limits in the cropped picture. With 8% width there is 4% room on each side. Either axis can start a correction. |
+| Dashed gold oval | Motor hold, measured against the full sensor. Diagonal motion counts on both axes, so it crosses an oval sooner than a rectangle with the same dimensions. Older configurations can also use rectangular or blended motor zones. |
+
+In **Hybrid**, choose **Adjust → Camera motor** or **Digital crop**. Each has its own switch and size. The motor guide shifts as the crop moves because the underlying sensor stays fixed. A disconnected motor can only preview its settings. Full view leaves no digital zoom travel at matching aspect ratios.
+
+These outlines are movement guides. The crop compares desired and current crop centers. Head protection, subject size, smoothing and picture edges can keep the dot away from the cross. The motor's outer line includes the extra 25% travel required to leave a settled hold. A brief crossing can be ignored. The motor may continue until it settles near center, and edge protection can override a hold. Disabling the custom motor zone leaves a small central tolerance.
+
+### Which settings overlap
+
+- **Frame on** selects the same body region in all three modes. Face aims near the head even with Recognize faces off. **Target height** sets its desired output position for Auto Crop and Hybrid. The presets are 26% for face, 32% for head and shoulders, 38% for upper body and 50% for full body. PTZ alone centers the chosen region by default.
+- **Ignore raised arms** uses reliable torso landmarks for a single subject. If Body framing is off or landmarks are unreliable, the person box is the fallback. Raised hands can still affect the top of that box.
+- **Fit group** applies while nobody is locked. Multiple people use a combined box. A selected person takes priority. Selecting a shot size cannot guarantee a full body if the input already cuts off the legs.
 - **Set space above the head** switches to a margin above the top of the person box. Try 12% headroom. A raised hand, a clipped head or the sensor edge can limit this estimate.
-- **Keep camera still inside guide** or **Keep crop still inside guide** suppresses small corrections. The width and height are fractions of the picture. In crop-only mode these set the crop's quiet area. In hybrid mode the oval shows the motor zone mapped from the full sensor into the moving crop. A larger motor zone means fewer corrections. Start near 15% wide and 22% high.
 - **Resize crop as people move** changes the digital shot size within the limit. Turn it off to choose a fixed digital magnification. **Zoom the lens automatically** moves the physical lens and defaults off. In hybrid mode it aims wider and only tightens when the motor controller is holding. Leave it off when the subject frequently crosses other people.
 - **PTZ connection → Control** is independent of the video cable. Select **USB · VISCA serial** and enter the serial device and baud rate, even with NDI video. A USB video device alone does not imply serial control. **Direct VISCA · TCP** supports raw TCP cameras with no configured position limits. Use the correct port for the camera. Pause tracking before switching hardware.
 
@@ -57,6 +75,10 @@ The normal desktop app starts its own workers. No separate inference service or 
 | Recover a person after a crossing | Recover after crossings + Stable mode | Optional BoxMOT appearance network. Its weights are managed separately. A similar outfit can still confuse recovery |
 | Names or face confirmation | Recognize faces | Buffalo L detection and embedding run in the background. A visible face is needed. Skip this pack when local track IDs suffice |
 | Debug drawings | View → Overlays | Drawing happens on the GUI thread. Hiding drawings leaves the corresponding service running |
+
+**Tracking mode** controls how to keep the target. Responsive skips appearance recovery. Stable uses it when Recover after crossings is available. **Detection settings → Tracker** selects the algorithm for maintaining local tracks between scans. Start with BoT-SORT. Changing trackers can rebuild tracks and clear a manual selection. **Framing** controls where that target appears. Switching the shot from Face to Full body does not change the identity model.
+
+For a single presenter, start with Find people, Follow a person and Body framing. Add Stable recovery for frequent crossings. Add face recognition only for named people or face confirmation. Keep separate detector processes, alternative motor timing and extra diagnostic logging off until a measured test justifies them. See [how comparable controls work](research/framing-controls.md).
 
 On Apple Silicon, body matching defaults to CPU. To compare the GPU path on your Mac, launch with `AUTOPTZ_REID_DEVICE=mps python -m autoptz` and watch memory and frame age. Detection can still use Core ML in either case.
 

@@ -21,6 +21,8 @@ from dataclasses import dataclass
 from enum import Enum, auto
 from typing import TYPE_CHECKING, Any
 
+from autoptz.engine.composition import MOTOR_RELEASE_SCALE
+from autoptz.engine.composition import zone_norm as _zone_norm
 from autoptz.engine.framing_target import SUBJECT_HEIGHT_TARGETS
 from autoptz.engine.ptz.deadtime import DeadTimeModel
 
@@ -83,7 +85,7 @@ _ACCEL_LEAD_MAX = 0.3  # hard cap on the acceleration-term contribution to the a
 # Framing-box hold hysteresis: once parked inside the box, the subject must move
 # this fraction *beyond* the box edge before following resumes — kills the
 # start/stop chatter when they hover right on the boundary.
-_HOLD_HYSTERESIS = 0.25
+_HOLD_HYSTERESIS = MOTOR_RELEASE_SCALE - 1.0
 # Safe-zone CENTERING: the inner no-move deadband as a fraction of the zone's
 # half-extent.  Inside it the camera holds (anti-jitter); beyond it the subject
 # is eased back toward the zone centre (Center-Stage feel) instead of being
@@ -194,23 +196,6 @@ def _catch_up_boost(error: float, velocity: float, latency_s: float, strength: f
     lag = min(1.0, max(0.0, latency_s) / _DYN_LATENCY_REF_S)
     urgency = max(e, 0.65 * v, 0.55 * lag)
     return 1.0 + _DYN_GAIN * strength * urgency
-
-
-def _zone_norm(dx: float, dy: float, hw: float, hh: float, roundness: float) -> float:
-    """Normalized distance from a zone centre; ``<= 1.0`` means inside the zone.
-
-    Blends an ellipse (``roundness=1`` → ``(dx/hw)²+(dy/hh)²``) and a rectangle
-    (``roundness=0`` → ``max((dx/hw)², (dy/hh)²)``) so a configured "square" zone
-    actually contains its corners instead of being treated as an ellipse.  Both
-    forms equal 1.0 on the axis-aligned edge, so the boundary semantics are stable
-    across ``roundness``.
-    """
-    hw = max(1e-6, hw)
-    hh = max(1e-6, hh)
-    nx = (dx / hw) ** 2
-    ny = (dy / hh) ** 2
-    r = _clamp(roundness, 0.0, 1.0)
-    return r * (nx + ny) + (1.0 - r) * max(nx, ny)
 
 
 def _smoothstep(t: float) -> float:

@@ -52,3 +52,24 @@ def motor_error(
     # The crown must have room above it, just as in DigitalFramer.frame_for.
     crown_limit = 1 - 2 * crown_y - (1 - 2 * headroom) * fraction
     return x, min(1.0, max(-1.0, centre, crown_limit))
+
+
+# Extra travel before the motor leaves a settled hold.
+MOTOR_RELEASE_SCALE = 1.25
+
+
+def zone_norm(dx: float, dy: float, hw: float, hh: float, roundness: float) -> float:
+    """Normalized distance from a zone centre; ``<= 1.0`` means inside the zone.
+
+    Blends an ellipse (``roundness=1`` → ``(dx/hw)²+(dy/hh)²``) and a rectangle
+    (``roundness=0`` → ``max((dx/hw)², (dy/hh)²)``) so a configured "square" zone
+    actually contains its corners instead of being treated as an ellipse.  Both
+    forms equal 1.0 on the axis-aligned edge, so the boundary semantics are stable
+    across ``roundness``.
+    """
+    hw = max(1e-6, hw)
+    hh = max(1e-6, hh)
+    nx = (dx / hw) ** 2
+    ny = (dy / hh) ** 2
+    r = max(0.0, min(1.0, roundness))
+    return r * (nx + ny) + (1.0 - r) * max(nx, ny)

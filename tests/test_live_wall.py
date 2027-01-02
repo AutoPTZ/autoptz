@@ -45,3 +45,13 @@ def test_demo_webcam_sharing_is_explicit():
 def test_minimized_soak_keeps_sharing_opt_in():
     args = live_wall.parse_args(["--minimized", "--cameras", "5"])
     assert args.minimized and not args.webcams
+
+
+def test_guide_wall_uses_only_three_local_previews():
+    import pytest
+
+    args = live_wall.parse_args(["--guides"])
+    assert args.cameras == 3
+    for flag in ("--obs", "--webcams", "--compare"):
+        with pytest.raises(SystemExit):
+            live_wall.parse_args(["--guides", flag])

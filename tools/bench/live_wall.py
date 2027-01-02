@@ -36,6 +36,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument("--snapshot", type=Path)
     parser.add_argument(
+        "--guides",
+        action="store_true",
+        help="Compare Hybrid, Auto Crop and PTZ guides on one clip. No motor connection.",
+    )
+    parser.add_argument(
         "--minimized",
         action="store_true",
         help="Minimize the demo after startup for background tests",
@@ -76,6 +81,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     args = parser.parse_args(argv)
     if len(set(args.usb)) != len(args.usb) or len(args.usb) > args.cameras:
         parser.error("Choose distinct cameras, up to the requested tile count")
+    if args.guides:
+        if args.usb or args.compare or args.webcams or args.obs or args.distant:
+            parser.error("--guides uses local clips and preview only")
+        args.cameras = 3
     if args.compare:
         if args.usb or not 0 <= args.motor_delay <= 2000:
             parser.error("Comparison uses recorded video only and a motor delay of 0–2000 ms")
@@ -185,6 +194,8 @@ def main() -> None:
                 ids.append(cid)
                 continue
             scene = ("faces", "crowd", "pedestrians", "cinematic_60")[(i - len(args.usb)) % 4]
+            if args.guides:
+                scene = "faces"
             clip = CLIP_LIBRARY[scene]
             if not (assets / clip.filename).is_file():
                 raise SystemExit(f"Missing demo clip: {clip.filename}")
@@ -196,6 +207,21 @@ def main() -> None:
                 address=str(assets / clip.filename),
                 native_fps=30,
             )
+            if args.guides:
+                client.updateCameraConfigPatch(
+                    cid,
+                    {
+                        "name": ("Hybrid · motor preview", "Auto Crop", "PTZ · motor preview")[i],
+                        "ptz": {
+                            "backend": "digital" if i == 1 else "auto",
+                            "hybrid_framing": i == 0,
+                            "framing_guide": True,
+                            "digital_max_zoom": 1.5,
+                        },
+                    },
+                )
+                ids.append(cid)
+                continue
             client.updateCameraConfigPatch(
                 cid,
                 {
@@ -225,7 +251,7 @@ def main() -> None:
         signal.signal(signal.SIGTERM, lambda *_: window.close())
         window._wall.select_camera_exclusive(ids[0])
         window._on_camera_info_requested(ids[0])
-        if args.compare:
+        if args.compare or args.guides:
             for key in client.overlays():
                 client.setOverlay(key, False)
         else:
@@ -234,6 +260,17 @@ def main() -> None:
                 if group._toggle.text() == section and not group._expanded:
                     group._toggle.click()
             client.setOverlay("pose", True)
+        if args.guides:
+            panel = window._properties
+            for group in panel.findChildren(CollapsibleGroup):
+                if (
+                    group._toggle.text() in ("FRAMING ADJUSTMENTS", "FRAMING + PTZ")
+                    and not group._expanded
+                ):
+                    group._toggle.click()
+            QTimer.singleShot(
+                500, window, lambda: panel._scroll.ensureWidgetVisible(panel._zone_hint)
+            )
         client.startEngine()
         if args.preview:
             QTimer.singleShot(1500, window._properties._show_preview)

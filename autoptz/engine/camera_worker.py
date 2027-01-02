@@ -6428,7 +6428,6 @@ class CameraWorker:
         cap = self._source_fps_cap()
         target_fps = self._target_fps()
         tracking = self.config.tracking
-        ignore_arms = getattr(tracking, "aim_body_mode", "torso") == "torso"
         # When detection is on but no detector built and the pool knows why, show
         # "failed" + the reason instead of a generic disabled/idle state — so a
         # silent model fall-back doesn't read as "the tier doesn't exist".
@@ -6504,17 +6503,7 @@ class CameraWorker:
                 detail=face_detail,
             ),
             self._pose_service_row(pool),
-            RuntimeServiceInfo(
-                key="framing",
-                name="Framing",
-                configured=str(getattr(tracking, "framing", "upper_body")),
-                enabled=bool(getattr(self.config.ptz, "safe_zone_enabled", True)),
-                active=bool(getattr(self.config.ptz, "safe_zone_enabled", True)),
-                state="active"
-                if getattr(self.config.ptz, "safe_zone_enabled", True)
-                else "disabled",
-                detail="ignore arms" if ignore_arms else "include arms",
-            ),
+            self._framing_service_row(),
             RuntimeServiceInfo(
                 key="fps",
                 name="FPS cap",
@@ -6526,6 +6515,61 @@ class CameraWorker:
                 confidence="trusted" if cap else "unknown",
             ),
         ]
+
+    def _framing_service_row(self) -> RuntimeServiceInfo:
+        """A hold is only a movement threshold. Follow can run without either hold."""
+        cfg = self.config.ptz
+        digital = cfg.backend == "digital"
+        crop = (digital or cfg.hybrid_framing) and cfg.digital_max_zoom != 1
+        backend = self._ptz_backend
+        linked = (
+            not digital and backend is not None and getattr(backend, "connected", True) is not False
+        )
+        limits_waiting = linked and bool(getattr(self._ptz, "limits_waiting", False))
+        manual = linked and self._manual_override_active(time.monotonic())
+        motor = linked and not limits_waiting and not manual
+        motor_reason = (
+            "Manual control"
+            if manual
+            else "Waiting for travel limits"
+            if limits_waiting
+            else "Motor disconnected"
+        )
+        mode = "Auto Crop" if digital else "Hybrid" if cfg.hybrid_framing else "PTZ"
+        state = "idle"
+        if not self._feature("detection"):
+            state, reason = "disabled", "Turn on Find people in Services"
+        elif not self._feature("tracking"):
+            state, reason = "disabled", "Turn on Follow a person in Services"
+        elif not self._tracking_enabled:
+            state, reason = "disabled", "Press Track for this camera"
+        elif not crop and not motor:
+            reason = "Full view · increase digital zoom" if digital else motor_reason
+        elif (
+            self._target_track_id is None
+            and self._target_identity_id is None
+            and not self.config.tracking.group_framing
+        ):
+            reason = "Select a person or enable group framing"
+        elif (
+            not any(not t.lost and t.track_id == self._target_track_id for t in self._last_tracks)
+            and self._group_ptz_target(self._last_tracks) is None
+        ):
+            reason = "Waiting for a visible target"
+        else:
+            state = "active"
+            reason = "Crop + motor" if crop and motor else "Motor only" if motor else "Crop only"
+            if cfg.hybrid_framing and not motor:
+                reason += f" · {motor_reason}"
+        return RuntimeServiceInfo(
+            key="framing",
+            name="Framing",
+            configured=self.config.tracking.framing,
+            enabled=state != "disabled",
+            active=state == "active",
+            state=state,
+            detail=f"{mode} · {reason}",
+        )
 
     def _pose_service_row(self, pool: Any) -> RuntimeServiceInfo:
         """Pose status, surfacing a 'present but failed to load' reason.
@@ -6548,11 +6592,15 @@ class CameraWorker:
             state = self._stage_status(
                 "pose", enabled=enabled, available=loaded or not self._pose_probed
             )
-            detail = "PTZ aim point" if enabled else "disabled"
+            detail = (
+                "Body landmarks for crop and motor"
+                if enabled
+                else "Body framing off · using person box"
+            )
         return RuntimeServiceInfo(
             key="pose",
             name="Pose",
-            configured="on",
+            configured="on" if enabled else "off",
             enabled=enabled,
             active=bool(enabled and loaded),
             state=state,
