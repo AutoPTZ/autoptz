@@ -34,6 +34,17 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--seconds", type=int, default=0, help="Close after this many seconds. Default stays open"
     )
+    parser.add_argument(
+        "--repeat-face",
+        action="store_true",
+        help="Use the same portrait clip on all synthetic tiles for load comparisons",
+    )
+    parser.add_argument("--cpu-only", action="store_true", help="Force ONNX Runtime CPU inference")
+    parser.add_argument(
+        "--essentials",
+        action="store_true",
+        help="Keep pose, disable face recognition and body matching",
+    )
     parser.add_argument("--snapshot", type=Path)
     parser.add_argument(
         "--guides",
@@ -140,7 +151,12 @@ def main() -> None:
     app.setApplicationName("AutoPTZ")
     with tempfile.TemporaryDirectory(prefix="autoptz-wall-") as tmp:
         store = ConfigStore(db_path=Path(tmp) / "demo.db", debounce_s=0)
+        if args.cpu_only:
+            store.set_setting("hardware", {"force_ep": "CPUExecutionProvider", "precision": "fp32"})
         client = EngineClient(store=store)
+        if args.essentials:
+            for key in ("face_recognition", "reid"):
+                client.setFeatureEnabled(key, False)
         frames = ShmFrameSource()
         logs = LogListModel()
         handler = QtLogHandler(logs)
@@ -194,7 +210,7 @@ def main() -> None:
                 ids.append(cid)
                 continue
             scene = ("faces", "crowd", "pedestrians", "cinematic_60")[(i - len(args.usb)) % 4]
-            if args.guides:
+            if args.guides or args.repeat_face:
                 scene = "faces"
             clip = CLIP_LIBRARY[scene]
             if not (assets / clip.filename).is_file():
@@ -216,6 +232,9 @@ def main() -> None:
                             "backend": "digital" if i == 1 else "auto",
                             "hybrid_framing": i == 0,
                             "framing_guide": True,
+                            "head_framing": True,
+                            "headroom": 0.14,
+                            "shot_x": 0.40,
                             "digital_max_zoom": 1.5,
                         },
                     },
@@ -269,7 +288,7 @@ def main() -> None:
                 ):
                     group._toggle.click()
             QTimer.singleShot(
-                500, window, lambda: panel._scroll.ensureWidgetVisible(panel._zone_hint)
+                500, window, lambda: panel._scroll.ensureWidgetVisible(panel._x_field)
             )
         client.startEngine()
         if args.preview:
@@ -321,6 +340,9 @@ def main() -> None:
                         next((t.track_id for t in tel.tracks if t.is_target), None),
                         tel.width,
                         tel.height,
+                        tel.ep,
+                        round(tel.pose_ms, 2),
+                        next((t.aim_source for t in tel.tracks if t.is_target), ""),
                     ]
                 )
             print(

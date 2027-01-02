@@ -21,6 +21,15 @@ Categories:
 
 ## Experimental Features dialog (Help → Experimental Features…)
 
+**What is worth testing**
+
+Keep background appearance enabled if you use identity features. Serial probing helps with USB setup and has little value on a network-only rig. Leave the four experiments below off for a show.
+
+- Try unified pose first on a CPU bottleneck. One pass could save time, but changes detector behavior and ties fresh landmarks to scan frequency. Compare small faces, occlusions and crossings.
+- Try the command pump only when a slow motor connection stalls tracking. Check manual takeover, stop and reconnect on the actual camera.
+- Try latency lead only after measuring motor lag. Watch for overshoot when the presenter stops or reverses.
+- Reserve the model server for isolation tests. The desktop app already shares inference sessions. Extra process communication has to earn its cost.
+
 **Experiments**
 
 | Name | Meaning | Default |

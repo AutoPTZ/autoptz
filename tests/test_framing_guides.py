@@ -65,3 +65,29 @@ def test_hybrid_reports_real_connection_and_limit_state():
     assert "Waiting for travel limits" in worker._framing_service_row().detail
     worker._ptz.limits_waiting = False
     assert "Crop + motor" in worker._framing_service_row().detail
+
+
+def test_crop_and_motor_share_diagonal_boundary():
+    from autoptz.engine.pipeline.digital_framer import DigitalFramer
+    from autoptz.ui.widgets.framing_guides import layout
+
+    for shape in (0.0, 0.5, 1.0):
+        cfg = PTZConfig(hybrid_framing=True, shot_x=0.33, safe_zone_roundness=shape)
+        dot, crop, motor = layout(cfg, "face", None)
+        assert dot[0] == crop[0] == motor[0] == 0.33
+        framer = DigitalFramer(hold_xy=(0.04, 0.04), hold_roundness=shape)
+        framer._step((100, 100, 800, 450))
+        framer._step((125.6, 114.4, 800, 450))
+        assert framer._following == (_zone_norm(0.8, 0.8, 1, 1, shape) > 1)
+
+
+def test_headroom_distinguishes_measured_and_requested_margin():
+    from autoptz.ui.widgets.framing_guides import headroom_mark
+
+    t = SimpleNamespace(is_target=True, lost=False, bbox=SimpleNamespace(y1=54))
+    tel = SimpleNamespace(height=1080, tracks=[t])
+    assert headroom_mark(PTZConfig(), "face", tel) == (0.05, "Top gap")
+    t.lost = True
+    assert headroom_mark(PTZConfig(), "face", tel) is None
+    assert headroom_mark(PTZConfig(backend="digital"), "face", tel) == (0.06, "Min. headroom")
+    assert headroom_mark(PTZConfig(head_framing=True), "face", tel) == (0.11, "Headroom")

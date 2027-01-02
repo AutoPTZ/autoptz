@@ -40,7 +40,9 @@ import numpy as np
 from numpy.typing import NDArray
 
 from autoptz.config.models import AIM_REGION_FRACTION
+from autoptz.engine.composition import MIN_HEADROOM
 from autoptz.engine.framing_target import SUBJECT_HEIGHT_TARGETS
+from autoptz.engine.pipeline.head_recovery import HeadRecovery
 from autoptz.engine.runtime.messages import (
     BBox,
     FaceBox,
@@ -123,10 +125,15 @@ def _advance_gate(now: float, last: float, period: float) -> float:
 # the frame.  (The old per-actuator fills 0.86/0.80/… framed noticeably tighter
 # than physical and were user-reported as "intense".)
 _CENTERSTAGE_FRAMING: dict[str, tuple[float, float, float, float]] = {
-    "face": (SUBJECT_HEIGHT_TARGETS["face"], 0.18, 0.50, 0.06),
-    "head_shoulders": (SUBJECT_HEIGHT_TARGETS["head_shoulders"], 0.20, 0.62, 0.08),
-    "upper_body": (SUBJECT_HEIGHT_TARGETS["upper_body"], 0.22, 0.74, 0.10),
-    "full_body": (SUBJECT_HEIGHT_TARGETS["full_body"], 0.34, 0.94, 0.14),
+    "face": (SUBJECT_HEIGHT_TARGETS["face"], 0.18, 0.50, MIN_HEADROOM["face"]),
+    "head_shoulders": (
+        SUBJECT_HEIGHT_TARGETS["head_shoulders"],
+        0.20,
+        0.62,
+        MIN_HEADROOM["head_shoulders"],
+    ),
+    "upper_body": (SUBJECT_HEIGHT_TARGETS["upper_body"], 0.22, 0.74, MIN_HEADROOM["upper_body"]),
+    "full_body": (SUBJECT_HEIGHT_TARGETS["full_body"], 0.34, 0.94, MIN_HEADROOM["full_body"]),
 }
 
 _DEFAULT_TELEMETRY_HZ = 10.0
@@ -630,6 +637,8 @@ class CameraWorker:
         self._last_good_kps: list[Any] | None = None
         self._last_good_kps_track_id: int | None = None
         self._last_pose_good_t = 0.0
+        self._leg_recovery = HeadRecovery()
+        self._recovery_detections = None
         # Throttle for the head-out-of-view recovery log line.
         self._last_head_recover_log_t = 0.0
         # Head-recovery hysteresis state (see _head_recovery_bias).
@@ -1876,6 +1885,7 @@ class CameraWorker:
         coasting_fast = (
             target is not None
             and target.lost
+            and not self._recovery_action(target.track_id, now)
             and (math.hypot(target.vx, target.vy) >= _COAST_FOLLOW_MIN_V)
         )
         if (
@@ -1898,7 +1908,18 @@ class CameraWorker:
                 usable = self._target_box_usable_for_ptz(target, frame)
                 box_h_frac = (float(target.bbox.y2) - float(target.bbox.y1)) / fh if usable else 0.0
                 occluded = usable and self._target_box_collapsed(box_h_frac)
-                if usable and not occluded:
+                # Aim annotation already sampled pose this tick, even for
+                # a collapsed box. Never run another pose pass to steer.
+                recovery = (
+                    self._recovery_action(target.track_id, now)
+                    if usable and target.bbox.y1 <= 0.05 * fh
+                    else ""
+                )
+                if recovery:
+                    # No pan, velocity lead or lens correction from a partial body.
+                    err = (0.0, _CLIPPED_HEAD_TILT_UP if recovery == "raise" else 0.0)
+                    height, vel, active = 0.0, (0.0, 0.0), True
+                elif usable and not occluded:
                     err, height = self._track_error(target, frame, now, tracks=tracks)
                     if self._aim_jump_ok(target, err, now):
                         vel = self._estimate_aim_velocity(err, now)
@@ -2171,6 +2192,14 @@ class CameraWorker:
                 if reset_reid:
                     self._reset_reid()
             self._target_track_id = track_id
+
+    def _recovery_action(self, track_id: int | None, now: float) -> str:
+        if not self._feature("pose") or not (
+            self.config.ptz.head_framing
+            or _resolve_framing(self.config.tracking) in _HEAD_RECOVERY_FRAMINGS
+        ):
+            return ""
+        return self._leg_recovery.action(track_id, now)
 
     def _target_box_collapsed(self, height_frac: float) -> bool:
         """True when the target box height suddenly collapsed vs its recent healthy
@@ -2932,6 +2961,12 @@ class CameraWorker:
         h = int(frame.shape[0]) if frame is not None else 0
         if h <= 0:
             return err
+        # Pan error spans two units across the sensor. In Hybrid the
+        # operator's placement is measured across the narrower output.
+        pz = self.config.ptz
+        crop = self._last_digital_crop_rect if pz.hybrid_framing else None
+        span = crop[2] / max(1, frame.shape[1]) if crop else 1.0
+        err = max(-1.0, min(1.0, err[0] - (2 * pz.shot_x - 1) * span)), err[1]
         if not getattr(self.config.ptz, "tilt_head_anchor", True):
             return self._motor_composition(track, err, h)
         tb = None
@@ -3351,6 +3386,16 @@ class CameraWorker:
             self._pose_ms = (time.perf_counter() - pose_t0) * 1000.0
             self._record_stage("pose", self._pose_ms)
             self._last_pose_t = now
+            # The unified estimator can reuse one detection across several
+            # pose ticks. Only a new detection can corroborate the first.
+            if (
+                not self._unified_pose_active
+                or self._recovery_detections is not self._last_detections
+            ):
+                self._leg_recovery.observe(track, tracks, kps, h, now)
+                self._recovery_detections = (
+                    self._last_detections if self._unified_pose_active else None
+                )
             if kps is not None and self._pose_keypoints_consistent(
                 kps,
                 track,
@@ -3495,6 +3540,8 @@ class CameraWorker:
         self._last_good_kps = None
         self._last_good_kps_track_id = None
         self._last_pose_good_t = 0.0
+        self._leg_recovery = HeadRecovery()
+        self._recovery_detections = None
         self._head_recovery_active = False
         with self._torso_box_smoother_lock:
             if self._torso_box_smoother is not None:
@@ -4584,9 +4631,14 @@ class CameraWorker:
         # Keep the original crop response by default. A custom guide makes the
         # two deadbands explicit. Hybrid uses the larger zone for motors only.
         pz = self.config.ptz
+        framer.hold_roundness = pz.safe_zone_roundness
         framer.hold_xy = (pz.crop_zone_w / 2, pz.crop_zone_h / 2) if pz.hold_crop else (0.0, 0.0)
         framer.lead = float(getattr(self.config.tracking, "lead_room", 0.0))
         target = self._current_digital_target()
+        if not self._digital_target_is_group and self._recovery_action(
+            self._digital_primary_track_id, time.monotonic()
+        ):
+            target = None
         if target is not None:
             # fit_width only for a multi-person group UNION (so it auto-widens to
             # keep everyone in shot); a single locked/standalone person stays on
@@ -6559,6 +6611,13 @@ class CameraWorker:
         else:
             state = "active"
             reason = "Crop + motor" if crop and motor else "Motor only" if motor else "Crop only"
+            recovery = self._recovery_action(self._target_track_id, time.monotonic())
+            if recovery:
+                reason += (
+                    " · Head above frame"
+                    if motor and recovery == "raise"
+                    else " · Check camera angle for missing head"
+                )
             if cfg.hybrid_framing and not motor:
                 reason += f" · {motor_reason}"
         return RuntimeServiceInfo(

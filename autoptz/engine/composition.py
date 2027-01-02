@@ -20,11 +20,14 @@ DOT_PLACEMENT: dict[str, tuple[float, float]] = {
 }
 
 
+MIN_HEADROOM = {"face": 0.06, "head_shoulders": 0.08, "upper_body": 0.10, "full_body": 0.14}
+
+
 def placement(cfg: PTZConfig, framing: str) -> tuple[float, float]:
     if cfg.head_framing:
-        return 0.5, cfg.headroom
-    x, y = DOT_PLACEMENT.get(framing, (0.5, 0.38))
-    return x, cfg.shot_height or y
+        return cfg.shot_x, cfg.headroom
+    _, y = DOT_PLACEMENT.get(framing, (0.5, 0.38))
+    return cfg.shot_x, cfg.shot_height or y
 
 
 def motor_error(

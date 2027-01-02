@@ -128,3 +128,75 @@ def test_hybrid_headroom_preserves_clipped_head_guard() -> None:
     assert w._head_anchored_tilt(clipped, err, FRAME, 100.2) == plain._head_anchored_tilt(
         clipped, err, FRAME, 100.2
     )
+
+
+def test_horizontal_placement_scales_with_actual_crop_width():
+    for hybrid, expected in ((False, 0.30), (True, 0.15)):
+        w = _worker(shot_x=0.35, hybrid_framing=hybrid)
+        w._last_digital_crop_rect = (480, 270, 960, 540)
+        x, _ = w._head_anchored_tilt(_track(240, 950), (0.0, 0.0), FRAME, 1)
+        assert abs(x - expected) < 1e-6
+        x, _ = w._head_anchored_tilt(_track(240, 950), (-expected, 0.0), FRAME, 2)
+        assert abs(x) < 1e-6
+
+
+def _legs():
+    from autoptz.engine.pipeline.framing import Keypoint
+
+    return [Keypoint(0, 0, 0)] * 13 + [Keypoint(x, y, 0.85) for y in (100, 320) for x in (890, 990)]
+
+
+def test_lower_body_requires_two_clear_samples_and_times_out():
+    from autoptz.engine.pipeline.head_recovery import HeadRecovery
+
+    r = HeadRecovery()
+    t = _track(0, 400)
+    for at in (1.0, 1.1):
+        r.observe(t, [t, _track(0, 400, 6)], _legs(), H, at)
+        assert r.action(5, at) == "hold"
+    r = HeadRecovery()
+    r.observe(t, [t], _legs(), H, 2)
+    assert r.action(5, 2) == "hold"
+    r.observe(t, [t], _legs(), H, 2.1)
+    assert r.action(5, 2.1) == "raise"
+    assert not r.action(6, 2.1)
+    r.observe(t, [t], None, H, 2.15)
+    r.observe(t, [t], _legs(), H, 2.2)
+    assert r.action(5, 2.2) == "hold"
+    r.observe(t, [t], _legs(), H, 2.25)
+    assert r.action(5, 2.25) == "raise"
+    assert r.action(5, 2.6) == "hold"
+    for at in (3.3, 3.4):
+        r.observe(t, [t], _legs(), H, at)
+        assert r.action(5, at) == "hold"
+    visible = _legs()
+    visible[0] = visible[13]
+    r.observe(t, [t], visible, H, 3.5)
+    assert not r.action(5, 3.5)
+    for at in (4.0, 4.1):
+        r.observe(_track(90, 400), [], _legs(), H, at)
+        assert not r.action(5, at)
+
+
+def test_collapsed_lock_can_recover_without_pan_or_zoom():
+    from unittest.mock import Mock
+
+    w = _worker(head_framing=True)
+    w._ptz = Mock(last_cmd_send_ms=lambda: 0)
+    w._tracking_enabled = True
+    w._target_track_id = 5
+    w._target_h_ref = 0.95
+    w._pose_probed = True
+    w._pose = Mock(available=True)
+    w._pose.estimate.return_value = _legs()
+    w._features["pose"] = True
+    w._publish_ptz = Mock()
+    t = _track(0, 400)
+    for now in (10.0, 10.25):
+        w._annotate_target_aim([t], FRAME, now)
+        w._drive_ptz_auto([t], FRAME, now)
+    args = w._publish_ptz.call_args.args
+    assert args[1:] == ((0.0, 0.35), (0.0, 0.0), 0.0)
+    w._features["pose"] = False
+    w._drive_ptz_auto([t], FRAME, 10.3)
+    assert not w._publish_ptz.call_args.kwargs["track_active"]

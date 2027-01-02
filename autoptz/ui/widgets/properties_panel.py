@@ -801,8 +801,8 @@ class PropertiesPanel(QWidget):
         mode_row = QHBoxLayout()
         mode_row.setSpacing(3)
         for button, tip in (
-            (self._center_stage, "Follow people digitally without moving the camera."),
             (self._ptz_only, "Move the camera and keep the full sensor view."),
+            (self._center_stage, "Follow people digitally without moving the camera."),
             (
                 self._hybrid,
                 "One shot. The crop follows small shifts. The motor follows larger moves. Share this shot from Outputs.",
@@ -876,6 +876,13 @@ class PropertiesPanel(QWidget):
             return spin, field
 
         self._shot_form = pf
+        self._shot_x, self._x_field = percent(
+            pf,
+            "Subject position",
+            20,
+            80,
+            "One person, measured from the left edge. Try 33% for left third, 50% for centre or 67% for right third. Groups stay centred.",
+        )
         self._headroom, self._head_field = percent(
             pf,
             "Headroom",
@@ -1667,6 +1674,7 @@ class PropertiesPanel(QWidget):
             self._zone.setChecked(self._zone_draft[not digital][2])
             self._portrait.setChecked(pz.get("head_framing", False))
             self._headroom.setValue(round(100 * pz.get("headroom", 0.11)))
+            self._shot_x.setValue(round(100 * pz.get("shot_x", 0.5)))
             self._shot_height.setValue(round(100 * pz.get("shot_height", 0)))
             self._guide_w.setValue(self._zone_draft[not digital][0])
             self._guide_h.setValue(self._zone_draft[not digital][1])
@@ -1765,6 +1773,7 @@ class PropertiesPanel(QWidget):
                 "framing_guide": True,
                 "head_framing": self._portrait.isChecked(),
                 "headroom": self._headroom.value() / 100,
+                "shot_x": self._shot_x.value() / 100,
                 "shot_height": self._shot_height.value() / 100,
                 zone + "enabled": self._zone.isChecked(),
                 zone + "w": self._guide_w.value() / 100,
@@ -1843,6 +1852,7 @@ class PropertiesPanel(QWidget):
             self._height_field, crop and not wide and not self._portrait.isChecked()
         )
         self._zone_section.setVisible(motor or not wide)
+        self._x_field.setEnabled(motor or not wide)
         self._portrait.setEnabled(motor or not wide)
         self._head_field.setEnabled(motor or not wide)
         dual = self._hybrid.isChecked() and not wide
@@ -1892,11 +1902,11 @@ class PropertiesPanel(QWidget):
             return "" if on else " (off)"
 
         lines = ["Box · selected person", "Dot · current aim   + · desired position"]
+        shape = self._cfg.get("ptz", {}).get("safe_zone_roundness", 1)
+        label = "oval" if shape == 1 else "rectangle" if shape == 0 else "rounded zone"
         if crop:
-            lines.append("Solid cyan rectangle · crop" + status(False))
+            lines.append(f"Solid cyan {label} · crop" + status(False))
         if motor:
-            shape = self._cfg.get("ptz", {}).get("safe_zone_roundness", 1)
-            label = "oval" if shape == 1 else "rectangle" if shape == 0 else "rounded zone"
             lines.append(f"Dashed gold {label} · motor" + status(True))
         self._zone_key.setText("\n".join(lines))
         self._zone_key.setVisible(self._guide.isChecked())
@@ -1907,7 +1917,7 @@ class PropertiesPanel(QWidget):
             if not enabled
             else "Size uses the full sensor. The dashed line includes 25% extra travel to prevent repeated starts. The camera can keep moving until settled."
             if edit_motor
-            else "Size uses the cropped picture. Either axis can start a correction. Headroom and frame edges can keep the dot away from the cross."
+            else "Size uses the cropped picture. Small shifts inside the zone are ignored. Headroom and frame edges can keep the dot away from the cross."
         )
 
     def _refresh_pose_hint(self, live) -> None:
@@ -2065,6 +2075,8 @@ class PropertiesPanel(QWidget):
             for key, value in ((zone + "w", width), (zone + "h", height)):
                 if round(pz.get(key, 0) * 100) != value:
                     pz[key] = value / 100
+        if round(100 * pz.get("shot_x", 0.5)) != self._shot_x.value():
+            pz["shot_x"] = self._shot_x.value() / 100
         if round(100 * pz.get("shot_height", 0)) != self._shot_height.value():
             pz["shot_height"] = self._shot_height.value() / 100
         pz["native_camera_out"] = self._native_out.isChecked()

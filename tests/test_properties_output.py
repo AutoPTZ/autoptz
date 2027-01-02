@@ -95,6 +95,7 @@ def test_usb_motor_remembered_and_hybrid_framing(qtapp, tmp_path):
     panel._guide.setChecked(True)
     panel._guide_w.setValue(11)
     panel._shot_height.setValue(33)
+    panel._shot_x.setValue(67)
     panel._push()
     panel.set_camera(cid)
     assert panel._backend.currentData() == "visca_usb"
@@ -108,6 +109,7 @@ def test_usb_motor_remembered_and_hybrid_framing(qtapp, tmp_path):
     assert cfg["baud"] == 115200 and cfg["address"] == "/dev/cu.example"
     assert cfg["safe_zone_w"] == 0.25 and cfg["crop_zone_w"] == 0.11
     assert cfg["shot_height"] == 0.33
+    assert cfg["shot_x"] == 0.67
     panel.deleteLater()
 
 

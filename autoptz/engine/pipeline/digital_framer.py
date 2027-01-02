@@ -16,6 +16,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from autoptz.engine.composition import zone_norm
+
 
 def _clamp(v: float, lo: float, hi: float) -> float:
     return lo if v < lo else hi if v > hi else v
@@ -152,6 +154,7 @@ class DigitalFramer:
     size_smooth: float = 0.08  # slower EMA weight for crop SIZE (w, h) → calmer zoom
     deadzone: float = 0.04  # hold centre while desired moves < this frac of crop w/h
     # Optional per-axis thresholds as fractions of the visible crop.
+    hold_roundness: float = 1.0
     hold_xy: tuple[float, float] | None = None
     size_deadband: float = 0.03  # ignore size changes under this fraction
     headroom: float = 0.10
@@ -318,15 +321,13 @@ class DigitalFramer:
         des_cx, des_cy = tx + tw * 0.5, ty + th * 0.5
         dx, dy = self.hold_xy or (self.deadzone, self.deadzone)
         outer_x, outer_y = dx * cw, dy * ch
-        inner_x = outer_x * self._INNER_BAND_FRAC
-        inner_y = outer_y * self._INNER_BAND_FRAC
         moved_x, moved_y = abs(des_cx - held_cx), abs(des_cy - held_cy)
 
+        distance = zone_norm(moved_x, moved_y, outer_x, outer_y, self.hold_roundness)
         if self._following:
-            # Keep following until BOTH axes settle back inside the inner band.
-            if moved_x <= inner_x and moved_y <= inner_y:
+            if distance <= self._INNER_BAND_FRAC**2:
                 self._following = False
-        elif moved_x > outer_x or moved_y > outer_y:
+        elif distance > 1.0:
             self._following = True
 
         if self._following:

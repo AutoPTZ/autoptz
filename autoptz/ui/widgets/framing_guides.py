@@ -9,7 +9,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF
 
 from autoptz.config.models import PTZConfig
-from autoptz.engine.composition import MOTOR_RELEASE_SCALE, placement, zone_norm
+from autoptz.engine.composition import MIN_HEADROOM, MOTOR_RELEASE_SCALE, placement, zone_norm
 from autoptz.engine.runtime.messages import TelemetryMsg
 
 Zone = tuple[float, float, float, float]
@@ -20,7 +20,7 @@ def layout(
 ) -> tuple[tuple[float, float], Zone | None, Zone | None]:
     digital = cfg.backend == "digital"
     hybrid = cfg.hybrid_framing and not digital
-    dot = placement(cfg, framing) if digital or hybrid or cfg.head_framing else (0.5, 0.5)
+    dot = placement(cfg, framing) if digital or hybrid or cfg.head_framing else (cfg.shot_x, 0.5)
     crop = None
     if (digital or hybrid) and cfg.hold_crop and cfg.digital_max_zoom != 1:
         crop = (*dot, cfg.crop_zone_w, cfg.crop_zone_h)
@@ -55,6 +55,21 @@ def outline(roundness: float) -> tuple[tuple[float, float], ...]:
     return tuple(points)
 
 
+def headroom_mark(
+    cfg: PTZConfig, framing: str, tel: TelemetryMsg | None
+) -> tuple[float, str] | None:
+    """Distinguish a requested margin from a measurement of the selected box."""
+    if cfg.head_framing:
+        return cfg.headroom, "Headroom"
+    if (cfg.backend == "digital" or cfg.hybrid_framing) and cfg.digital_max_zoom != 1:
+        return MIN_HEADROOM.get(framing, 0.10), "Min. headroom"
+    if tel and tel.height > 0:
+        for track in tel.tracks:
+            if track.is_target and not track.lost:
+                return max(0.0, min(1.0, track.bbox.y1 / tel.height)), "Top gap"
+    return None
+
+
 def paint(p: QPainter, r: QRectF, cfg: PTZConfig, framing: str, tel: TelemetryMsg | None) -> None:
     dot, crop, motor = layout(cfg, framing, tel)
     p.save()
@@ -67,7 +82,7 @@ def paint(p: QPainter, r: QRectF, cfg: PTZConfig, framing: str, tel: TelemetryMs
             x, y, w, h = zone
             box = QRectF(0, 0, w * r.width(), h * r.height())
             box.moveCenter(QPointF(r.x() + x * r.width(), r.y() + y * r.height()))
-            shape = cfg.safe_zone_roundness if is_motor else 0
+            shape = cfg.safe_zone_roundness
             color = QColor("#ffc15c" if is_motor else "#67e8f9")
             polygon = None
             if 0 < shape < 1:
@@ -88,6 +103,25 @@ def paint(p: QPainter, r: QRectF, cfg: PTZConfig, framing: str, tel: TelemetryMs
                     p.drawEllipse(box)
                 else:
                     p.drawRect(box)
+        mark = headroom_mark(cfg, framing, tel)
+        if r.width() >= 260 and mark:
+            gap, title = mark
+            label = f"{title} {gap:.0%}"
+            y = r.top() + gap * r.height()
+            p.setPen(QPen(QColor(255, 255, 255, 190), 1, Qt.PenStyle.DashLine))
+            p.drawLine(QPointF(r.left(), y), QPointF(r.right(), y))
+            badge = QRectF(
+                0, 0, p.fontMetrics().horizontalAdvance(label) + 14, p.fontMetrics().height() + 4
+            )
+            badge.moveCenter(
+                QPointF(
+                    r.left() + (0.74 if dot[0] <= 0.5 else 0.26) * r.width(),
+                    max(r.top() + badge.height() / 2, y),
+                )
+            )
+            p.fillRect(badge, QColor(0, 0, 0, 180))
+            p.setPen(QColor("white"))
+            p.drawText(badge, Qt.AlignmentFlag.AlignCenter, label)
         centre = QPointF(r.x() + dot[0] * r.width(), r.y() + dot[1] * r.height())
         for color, width in ((QColor(0, 0, 0, 170), 3.0), (QColor("white"), 1.5)):
             p.setPen(QPen(color, width))

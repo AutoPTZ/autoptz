@@ -198,6 +198,8 @@ class PTZConfig(BaseModel, frozen=True):
     head_framing: bool = False
     headroom: float = Field(default=0.11, ge=0.04, le=0.35)
     framing_guide: bool = False
+    # Horizontal single-person placement in output coordinates.
+    shot_x: float = Field(default=0.5, ge=0.2, le=0.8)
     # Place the tracked point this far down the output. Zero follows the preset.
     shot_height: float = Field(default=0, ge=0, le=0.9)
     digital_auto_zoom: bool = True

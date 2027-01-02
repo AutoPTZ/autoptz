@@ -6,7 +6,7 @@
 2. In **Services → Manage Models**, start with **Fast**. One detector is enough. **Auto** starts with YOLO11n. Larger downloads are optional. Use **Balanced** or **Accurate** when distant subjects are missed, then recheck frame age. Enabling automatic downloads permits downloading a missing tier you select.
 3. Add the camera and confirm **Camera Info → Capture fps**, then **Detection rate**. Moving video alone only proves that capture works. If the selected detector was missing at startup, the engine tries Fast. Check **Services** and the active filename in **Camera Info**. If neither model is available, install Fast to restore person detection.
 4. Click a person to select them. Clicking the same target again keeps the lock. Use **Stop** to pause following or **Clear** to release the target. Verify the target and control backend before enabling physical motion.
-5. In **Properties → Framing + PTZ**, enable **Auto Crop**, choose **Frame on** and set **Zoom limit**. Full view keeps the entire frame at matching aspect ratios. A 1.5× ceiling leaves more room around the subject. Physical auto-zoom is optional and defaults off.
+5. In **Properties → Framing + PTZ**, choose **PTZ** for a motor or **Auto Crop** for a fixed camera. Choose **Frame on** and, for a digital crop, set **Zoom limit**. Full view keeps the entire frame at matching aspect ratios. A 1.5× ceiling leaves more room around the subject. Physical auto-zoom is optional and defaults off.
 6. Add one camera at a time. Test a crossing, an occlusion, a fast turn and a disconnected source before adding another. Watch for identity swaps, delayed reacquisition and rising frame age. **Detection settings → Auto-set tracking rate** restores adaptive scanning with an interval of one. It keeps the chosen model, source and outputs. Existing camera settings are retained on restart.
 
 ## Finding a setting
@@ -17,7 +17,7 @@
 
 ## Framing + PTZ
 
-Auto Crop is the new name for Center Stage in AutoPTZ. New built-in, Desk View and Continuity cameras start with Auto Crop limited to 1.5×. Existing camera settings are retained.
+Auto Crop is the new name for Center Stage in AutoPTZ. New cameras start in PTZ with automatic motor selection. Recognized Built-in, Desk View and Continuity inputs start with Auto Crop limited to 1.5×. Existing camera settings are retained.
 
 **Auto Crop and Hybrid always make one local shot.** Open **Properties → General → Clean preview** for a resizable view without boxes, guides or controls. The wall and clean preview share the same monitor frame. The preview can run slower than the output. It goes blank if video stops. **Preview only** means no video destination is enabled.
 
@@ -31,8 +31,8 @@ To check the new controls with temporary settings, run `python -m tools.bench.li
 
 | Mode | What moves | When to use it |
 | --- | --- | --- |
-| Auto Crop | A crop within the picture | Fixed webcam or digital zoom only |
 | PTZ | The physical camera and optionally its lens | Keep the full sensor view |
+| Auto Crop | A crop within the picture | Fixed webcam or digital zoom only |
 | Hybrid | Crop for small shifts, camera for larger moves | Follow a moving subject with a motorized camera |
 
 ### What the shapes mean
@@ -43,8 +43,13 @@ Run `python -m tools.bench.live_wall --guides` to see the same clip in three til
 | --- | --- |
 | Large colored box and dot | The selected person and current aim. The box stays visible when other detection boxes are hidden. Red means following, green means selected and idle. |
 | White cross | Desired placement of the aim point, or the top of the person box when headroom is enabled. |
-| Solid cyan rectangle | Digital crop hold. Width and height are independent limits in the cropped picture. With 8% width there is 4% room on each side. Either axis can start a correction. |
-| Dashed gold oval | Motor hold, measured against the full sensor. Diagonal motion counts on both axes, so it crosses an oval sooner than a rectangle with the same dimensions. Older configurations can also use rectangular or blended motor zones. |
+| White dashed line | **Headroom** marks the requested gap. **Min. headroom** marks a crop preset's minimum. In plain PTZ, **Top gap** measures the space above the selected box, which may include raised hands. |
+| Solid cyan outline | Crop hold, measured in the output picture. An 8% width gives 4% on each side at mid-height. |
+| Dashed gold outline | Motor hold, measured on the full sensor. |
+
+Both holds use the same shape. The default oval catches diagonal drift earlier than a rectangle. Older rectangular and blended shapes apply to both. The person box remains rectangular because it shows what the detector found.
+
+**Framing adjustments → Subject position** places a single subject horizontally. For an interview, put a presenter facing right at 33% to leave room for their gaze. Try 67% for the reverse angle or 50% for a centered shot. A group stays centered. Full view with a fixed camera leaves no travel.
 
 In **Hybrid**, choose **Adjust → Camera motor** or **Digital crop**. Each has its own switch and size. The motor guide shifts as the crop moves because the underlying sensor stays fixed. A disconnected motor can only preview its settings. Full view leaves no digital zoom travel at matching aspect ratios.
 
@@ -62,6 +67,12 @@ These outlines are movement guides. The crop compares desired and current crop c
 Drag a percentage slider, click the track or type the exact value beside it. With the slider focused, use the arrow keys for one-point changes. Dragging previews the guide on your monitor. Releasing applies the change. The two movement sizes are saved separately for crop and camera movement. Disable the movement checkbox to hide the size controls. Manual PTZ and presets appear when the running engine reports an active physical control connection. The serial dropdown lists likely USB adapters without sending commands. Network control offers the video host when the address contains one. Confirm the correct device before moving the camera.
 
 Double-click a person to add a name. Under **People**, disable **Suggest new faces** to recognize saved people without proposing new ones. Dismissing a suggestion suppresses it for the current track. A new track can prompt a new suggestion. AutoPTZ does not keep a separate face template for dismissed people. The preview freezes the first click before the shot moves. The face model still needs a clear view to learn their identity.
+
+### When the head is missing
+
+Pose can find a head without recognizing the face. Face, Head and shoulders, Upper body and explicit headroom also look for two upright legs against the top 5% of the input. Two consecutive clear pose observations can request a gentle upward tilt for up to 1.25 seconds from the first observation. The request goes through the normal motor controller and travel limits. A competing box, missing pose updates or a collapsed box alone cannot authorize this recovery. Auto Crop opens toward the widest view. If the head is outside the sensor, adjust the physical angle or widen the lens.
+
+This special recovery does not apply to plain Full body. Normal top-edge protection still operates independently. A box can be a partial person, an obstacle or a raised hand. Test the framing in a rehearsal before relying on it.
 
 ## What needs to run
 
@@ -83,6 +94,21 @@ For a single presenter, start with Find people, Follow a person and Body framing
 On Apple Silicon, body matching defaults to CPU. To compare the GPU path on your Mac, launch with `AUTOPTZ_REID_DEVICE=mps python -m autoptz` and watch memory and frame age. Detection can still use Core ML in either case.
 
 Only download the models the job calls for. The Models dialog reports file sizes and where the face pack lives. A home-directory pack can be shared by other apps. Check the path before removing it.
+
+### CPU-only planning
+
+On this M4 Pro, the best first step for one presenter was to keep Body framing and skip identity matching when names and crossing recovery were unnecessary. Use hardware acceleration where available. Check detection rate as well as tracking FPS. A tracker can update a box between fresh scans.
+
+| Test | Tracking fps | Scans/s | Tracking age | App RSS |
+| --- | ---: | ---: | ---: | ---: |
+| One CPU stream, essentials | 29.7 | 14.9 | 26.8 ms | 550 MiB |
+| Three CPU streams, essentials | 26.8 | 8.4 | 24.9 ms | 860 MiB |
+| Three CPU streams, default services | 26.0 | 6.7 | 24.7 ms | 1,017 MiB |
+| Three Core ML streams, essentials | 29.9 | 14.9 | 8.2 ms | 680 MiB |
+
+Reproduce with `python -m tools.bench.live_wall --repeat-face --cameras 3 --seconds 42 --cpu-only --essentials`. Drop `--cpu-only` to test the automatic provider or drop `--essentials` to include default identity services. The CPU flag forces ONNX inference onto CPU. Video decode and display may use platform acceleration.
+
+These are sample medians across tiles from seconds 12–42, using the same 720p30 portrait recording, Fast detector, pose active and an offscreen Qt window. Other demo feeds ran concurrently. Every sampled tile had a target. Tracking age measures the app's latest tracking result, excluding the physical motor and downstream video path. Short runs on one machine cannot establish sustained capacity, memory stability or identity accuracy on other hardware.
 
 ## Reading Camera Info
 
