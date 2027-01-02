@@ -4634,6 +4634,20 @@ class CameraWorker:
             self._digital_primary_track_id, time.monotonic()
         ):
             target = None
+        if (
+            target is not None
+            and framing == "full_body"
+            and pz.digital_auto_zoom
+            and not self._digital_target_is_group
+        ):
+            # A partial detection at the bottom edge (e.g. someone ducking
+            # out of view) must not suddenly pull the camera into a close-up.
+            if (
+                target[1] > 0.75 * h
+                and target[3] >= 0.98 * h
+                and not self._fresh_target_kps(self._digital_primary_track_id)
+            ):
+                target = None
         if target is not None:
             # fit_width only for a multi-person group UNION (so it auto-widens to
             # keep everyone in shot); a single locked/standalone person stays on
@@ -4643,14 +4657,15 @@ class CameraWorker:
             # preset's composition point — move, and the crop glides to
             # re-compose you.  Group unions keep the classic box-centred crop.
             anchor = None
+            visible = None
             if not self._digital_target_is_group:
                 anchor = self._digital_aim_anchor(target, framing)
                 # A torso anchor can place the top of the crop below the hairline.
                 # Keep the original person's head in view even when the torso
                 # supplies the stable crop height.
-                head_top = next(
+                visible = next(
                     (
-                        t.bbox.y1
+                        t.bbox
                         for t in self._last_tracks
                         if t.track_id == self._digital_primary_track_id
                         and not t.lost
@@ -4660,8 +4675,9 @@ class CameraWorker:
                     ),
                     None,
                 )
-                if head_top is not None:
-                    framer.subject_top = float(head_top)
+                if visible is not None:
+                    head_top = float(visible.y1)
+                    framer.subject_top = head_top
                     if pz.head_framing and anchor is not None:
                         anchor = (anchor[0], float(head_top))
                         framer.headroom = pz.headroom
@@ -4670,7 +4686,10 @@ class CameraWorker:
             else:
                 framer.subject_top = None
             framer.protected_height = 0.0
-            if pz.digital_auto_zoom:
+            framer.subject_bottom = None
+            if pz.digital_auto_zoom and framing == "full_body" and visible is not None:
+                framer.fit_visible_body(h, float(visible.y1), float(visible.y2))
+            elif pz.digital_auto_zoom:
                 portrait = None
                 key = None
                 tid = self._digital_primary_track_id
@@ -4971,7 +4990,10 @@ class CameraWorker:
         """This tick's shared framing target (used by Center Stage AND physical PTZ)."""
         from autoptz.engine.framing_target import select_framing_target
 
-        tb = getattr(self._target_lock, "trusted_bbox", None)
+        # The lock keeps its last box for re-identification. Stop composing
+        # that old location when the same one-second tracking hold expires.
+        lock = self._target_lock
+        tb = lock.trusted_bbox if time.monotonic() - lock.trusted_t <= _TARGET_HOLD_S else None
         trusted = (tb.x1, tb.y1, tb.x2, tb.y2) if tb is not None else None
         return select_framing_target(
             self._last_tracks,

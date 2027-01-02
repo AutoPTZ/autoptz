@@ -506,3 +506,53 @@ def test_desk_shots_size_from_visible_landmarks_not_estimated_legs():
         assert y <= 110 and y + h >= 540
         heights.append(h)
     assert heights[0] < heights[1] < heights[2] < heights[3] == 1080
+
+
+def test_full_body_uses_visible_extent_even_when_legs_are_off_camera():
+    from autoptz.engine.ptz.digital import DigitalPTZBackend
+
+    cam = worker()
+    cam.config = CameraConfig(
+        name="USB",
+        tracking={"framing": "full_body"},
+        ptz={"backend": "digital", "head_framing": True, "headroom": 0.11, "digital_max_zoom": 6},
+    )
+    cam._ptz_backend = DigitalPTZBackend()
+    cam._tracking_enabled = True
+    cam._target_track_id = 1
+    frame = np.zeros((1080, 1920, 3), np.uint8)
+    cam._torso_stable_box = lambda tid: (600, 580, 1100, 1800)
+    for top, bottom in [(598, 1075), (150, 1070), (10, 1078)]:
+        cam._last_tracks = [
+            TrackInfo(
+                track_id=1,
+                bbox=BBox(x1=600, y1=top, x2=1100, y2=bottom),
+                aim_x=850,
+                aim_y=800,
+                is_target=True,
+            )
+        ]
+        cam._framed_output(frame)
+        _, y, _, height = cam._last_digital_crop_rect
+        assert y <= top and y + height >= bottom
+        if top == 598:
+            assert 1.7 < 1080 / height < 2.1
+
+
+def test_full_body_does_not_punch_in_on_bottom_edge_fragment():
+    from autoptz.engine.ptz.digital import DigitalPTZBackend
+
+    cam = worker()
+    cam.config = CameraConfig(
+        name="USB",
+        tracking={"framing": "full_body"},
+        ptz={"backend": "digital", "digital_max_zoom": 4},
+    )
+    cam._ptz_backend = DigitalPTZBackend()
+    cam._tracking_enabled = True
+    cam._target_track_id = 1
+    cam._last_tracks = [
+        TrackInfo(track_id=1, bbox=BBox(x1=600, y1=858, x2=1100, y2=1079), is_target=True)
+    ]
+    cam._framed_output(np.zeros((1080, 1920, 3), np.uint8))
+    assert cam._last_digital_crop_rect == (0, 0, 1920, 1080)

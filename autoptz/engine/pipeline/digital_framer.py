@@ -177,6 +177,7 @@ class DigitalFramer:
     _LEAD_MAX_FRAC: float = 0.12
 
     subject_top: float | None = None
+    subject_bottom: float | None = None
     # Emergency floor while the slower, normal zoom filter catches up.
     protected_height: float = 0.0
     _last_time: float | None = None
@@ -186,6 +187,16 @@ class DigitalFramer:
     _portrait_key: tuple[int, str, int] | None = None
     _portrait_time: float = 0.0
     _portrait: tuple[float, float] | None = None
+
+    def fit_visible_body(self, height: int, top: float, bottom: float) -> None:
+        """Keep the entire visible person in shot, including a seated subject."""
+        self._portrait = None
+        self.subject_bottom = bottom
+        span = max(1.0, bottom - top)
+        # Allow 6% below the feet in addition to the requested headroom.
+        desired = span / max(0.1, 1.0 - self.headroom - 0.06)
+        self.min_frac = self.max_frac = min(1.0, max(self.min_frac, desired / height))
+        self.protected_height = max(self.zoom_floor, span / max(0.1, 1.0 - self.headroom))
 
     def auto_size(
         self,
@@ -231,6 +242,7 @@ class DigitalFramer:
 
     def reset(self) -> None:
         self.subject_top = None
+        self.subject_bottom = None
         self._portrait = None
         self._portrait_key = None
         self._crop = None
@@ -288,9 +300,12 @@ class DigitalFramer:
             # subject. Protect the crown even inside the movement deadband.
             x, y, w, h = self._crop
             ceiling = max(0.0, self.subject_top - self.headroom * h)
-            if y > ceiling:
-                self._crop = (x, ceiling, w, h)
-                return (result[0], round(ceiling), result[2], result[3])
+            safe_y = min(y, ceiling)
+            if self.subject_bottom is not None:
+                safe_y = min(frame_h - h, max(safe_y, self.subject_bottom - h))
+            if safe_y != y:
+                self._crop = (x, safe_y, w, h)
+                return (result[0], round(safe_y), result[2], result[3])
         return result
 
     def full_frame(self, frame_w: int, frame_h: int) -> tuple[int, int, int, int]:

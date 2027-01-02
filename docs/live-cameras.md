@@ -27,7 +27,7 @@ Auto Crop is the new name for Center Stage in AutoPTZ. New cameras start in PTZ 
 
 To check the new controls with temporary settings, run `python -m tools.bench.live_wall --cameras 3 --preview --distant --seconds 120`. The second clip uses **Detection settings → Find distant people**. This option is for BoT-SORT on wide shots. It lets weaker candidates start after three matching scans. Leave it off for close shots or if false matches increase. It does not switch the detector or loosen face matching.
 
-**Current zoom** shows the actual crop. If it reads 1.2× with a 2× limit, raising the limit will do nothing. Choose **Head & Shoulders** or **Face** for a closer shot. With body pose and Ignore raised arms on, Auto Crop uses the distance from the top of your head to your shoulders. If those landmarks disappear it falls back to the person box. Full body can only show what the camera sees.
+**Current zoom** shows the actual crop. If it reads 1.2× with a 2× limit, raising the limit will do nothing. Choose **Head & Shoulders** or **Face** for a closer shot. With body pose and Ignore raised arms on, Auto Crop uses the distance from the top of your head to your shoulders. If those landmarks disappear it falls back to the person box. **Full body** fits the entire visible person, leaving space above and below when possible. If your legs are outside the picture, Auto Crop cannot bring them back. If the person disappears for a second, the shot widens while the selection stays active.
 
 **Start with Upper body, Ignore raised arms, Show shot guide, and a 1.5× zoom limit.** The guides appear only on your monitor. Video sent to OBS stays clean. Check the shot with a full turn and a walk to each edge.
 
